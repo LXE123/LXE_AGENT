@@ -20,6 +20,8 @@ stdout 只写协议消息，日志写 stderr。桌面 Renderer ↔ Electron 的 
 
 业务协议 v28 移除了后台任务唤醒接口。`run_turn` 只接受带有消息 ID 的普通回合。
 
+业务协议 v36 新增 `run_turn.job.response_stream`。需要实时回复时，调用方同时提供响应路由和流式设置。仅提供路由时，agent-cli 交付最终答复或错误。v35 会拒绝带有新字段的任务，因此两端在初始化时检查版本。
+
 agent-cli 在创建 runtime host 前验证业务版本；Gateway 核对响应并完成产品 MCP 配置同步后才标记 ready。
 版本不匹配立即失败，不自动重启同一不兼容程序。初始化期间复用同一个 Promise，
 完成后重复初始化返回当前健康信息；初始化前只允许 `initialize` 与 `shutdown`。
@@ -43,7 +45,7 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 
 省略 `platforms` 等同于 `["desktop", "feishu"]`。只允许桌面时写 `["desktop"]`，只允许飞书时写 `["feishu"]`，空数组表示两个平台都不可用。握手时会拒绝重复或未知的平台。这个列表控制服务对哪些回合可见和可调用，`enabled` 控制服务的全局开关。
 
-从业务协议 v36 起，Host MCP 可以用 `tool_timeout_ms` 声明单次工具调用的超时，单位为毫秒，取值为 1 到 2,147,483,647 的整数。agentcli 对未声明的服务沿用 30 秒，包括 `scheduler`。`browser` 声明 45 秒，给最长 30 秒的条件等待留出检查和返回时间。各服务的连接启动超时仍为 10 秒。升级时需同步更新 Electron 和 agentcli。
+从业务协议 v37 起，Host MCP 可以用 `tool_timeout_ms` 声明单次工具调用的超时，单位为毫秒，取值为 1 到 2,147,483,647 的整数。agentcli 对未声明的服务沿用 30 秒，包括 `scheduler`。`browser` 声明 45 秒，给最长 30 秒的条件等待留出检查和返回时间。各服务的连接启动超时仍为 10 秒。升级时需同步更新 Electron 和 agentcli。
 
 处理函数收到 `name`、`arguments`、`caller`、`signal` 和 `assertCurrent()`，返回 MCP 的 `CallToolResult`。agentcli 从当前回合生成 `_meta["lxe.desktop/caller"]`，其中包含平台、会话、回合和工具调用 ID。Electron 逐次检查工具名和服务允许的平台，并核对调度器中该会话的活跃回合 ID、真实来源平台及取消状态。服务还要校验具体参数、资源归属和业务权限，把 `signal` 传给可取消操作，异步等待后在写入前调用 `assertCurrent()`。处理函数抛出的异常经脱敏和限长后以工具错误返回。
 
@@ -51,7 +53,7 @@ Harness 在配置文件锁内补齐条目、更新传入的连接字段和简介
 
 注册 `desktopHostMcp` 时可与 `description` 一起传入可选的 `instructions` 字符串。简介说明服务能做什么，使用说明交代选择工具、复用现有状态和与用户协作的原则。具体参数仍写在工具的 `description` 和 `inputSchema` 中。示例见 [browser 的注册代码](../../../apps/desktop/src/main/gateway/browser-mcp.ts)。
 
-Electron 在 MCP 的 `server/discover` 握手中返回使用说明，Gateway 启动清单保持原样。agentcli 从当前会话的连接读取说明，按[服务目录的规则](../../harness/runtime/tools/mcp.md)加入模型指令。停用、断开或切换到未开放的平台时，新目录不再包含该服务的使用说明。说明是服务级静态文本，所有使用同一连接的会话都能读到，请勿放入账号、页面或其他会话数据。
+Electron 在 MCP 的 `server/discover` 握手中返回使用说明，Gateway 启动清单保持原样。agentcli 在[服务目录](../../harness/runtime/tools/mcp.md)里保留简介，完整说明由 CodeMode 按需提供。只有当前会话能发现该服务的工具时，才能通过 `describeNamespace` 读取指南。说明是服务级静态文本，所有使用同一连接的会话都能读到，请勿放入账号、页面或其他会话数据。
 
 ### 消息和生命周期
 

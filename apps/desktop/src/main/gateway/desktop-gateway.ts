@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { pipeRecord } from "@lxe/desktop-protocol/local-pipe";
 import { IMAGE_CREDENTIAL_METHOD, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN, BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
@@ -58,7 +58,7 @@ import {
   resolveDataServerRuntimeEnvironment,
   withoutDataServerEnvironment,
 } from "../cloud/data-server-policy";
-import { withoutRetiredAgentTraceEnvironment } from "./runtime-environment-policy";
+import { gatewayChildEnvironments, withoutRetiredAgentTraceEnvironment } from "./runtime-environment-policy";
 
 class SplitGatewayStorage implements DirectGatewayStorage {
   constructor(
@@ -257,9 +257,13 @@ export class DesktopGateway {
           LXE_USAGE_OWNER: this.options.usageOwner?.() ?? "device" },
       }),
     }), this.options.paths.managedPath);
+    const bootId = randomUUID().replaceAll("-", "");
+    const { agentEnvironment, lxeskillEnvironment } = gatewayChildEnvironments(environment, bootId);
     void this.lxeskillHealth?.stop();
     this.lxeskillQueryOptions = {
-      executablePath: this.options.paths.lxeskillExecutablePath, cwd: this.options.paths.dataRoot, environment: { ...environment },
+      executablePath: this.options.paths.lxeskillExecutablePath,
+      cwd: this.options.paths.dataRoot,
+      environment: lxeskillEnvironment,
     };
     this.lxeskillHealth = new DesktopLxeSkillHealth({
       client: desktopLxeSkillClient(this.options.paths),
@@ -270,7 +274,6 @@ export class DesktopGateway {
     const feishu = loadFeishuConfig(environment);
     const allowedSkillTypes = this.options.allowedSkillTypes();
     let composition: DirectGatewayComposition | undefined;
-    const agentEnvironment = { ...environment };
     const activeRun = (sessionId: string) => composition?.parts.scheduler.activeRun(sessionId);
     const hostMcpServers = (this.options.hostMcpServers ?? []).map(register => register(activeRun));
     const runtime = new ProcessAgentRuntime({
@@ -342,6 +345,7 @@ export class DesktopGateway {
     store.start(join(this.options.paths.dataRoot, "attachments", "pasted-text"));
     const splitStorage = new SplitGatewayStorage(store, runtime);
     composition = createDirectGatewayComposition({
+      bootId,
       projectRoot: this.options.paths.dataRoot,
       defaultWorkspace: () => resolveWorkspaceContext(this.options.config.state().workspace_root),
       environment,
@@ -475,6 +479,11 @@ export class DesktopGateway {
     this.composition = undefined;
     this.store?.stop(); this.store = undefined; this.runtime = undefined;
     await this.start();
+  }
+
+  async retryFeishuConnection(): Promise<void> {
+    if (this.stopping || this.updatePreparing) return;
+    await this.composition?.parts.retryFeishuConnection?.();
   }
 
   async restart(): Promise<void> {

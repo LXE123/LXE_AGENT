@@ -233,13 +233,33 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
   });
 
   const dirty = ".desktop-settings-nav-item[aria-current=page] .desktop-settings-dirty-dot";
-  await step("editing the Feishu App ID marks the section dirty and offers Save", async () => {
+  await step("switching Feishu bots hides the old code and requires the new secret", async () => {
+    await js("window.behavior.failFeishuConnection()");
+    await js("window.behavior.setHealth({ gateway: 'ready', agent_cli: 'ready' })");
     await selectSection("Feishu integration");
     assert.equal(await js(`Boolean(document.querySelector('${dirty}'))`), false);
-    await focus(".desktop-settings-content input");
-    await win.webContents.insertText("-edited");
+    await waitFor("document.querySelector('.desktop-feishu-owner [role=alert]')?.textContent.includes('fixture connection rejected')", "failed socket");
+    assert.equal(await js("document.querySelector('.desktop-feishu-owner button').textContent"), "Reconnect");
+    await click(".desktop-feishu-owner button");
+    await waitFor("document.querySelector('.desktop-feishu-actions button')", "pairing available");
+    assert.equal(await js("window.settingsSaveCalls"), 0);
+    await click(".desktop-feishu-actions button");
+    await waitFor("document.querySelector('.desktop-feishu-owner code')?.textContent === '012345'", "old code");
+    assert.ok(await js("document.querySelector('.desktop-feishu-chat-link').href.endsWith('appId=cli_0123456789abcdef')"));
+    await focus("[data-setting=app-id]");
+    await js("document.querySelector('[data-setting=app-id]').select()");
+    await win.webContents.insertText("cli_bad");
     await waitFor(`Boolean(document.querySelector('${dirty}'))`, "dirty indicator");
-    assert.equal(await js("document.querySelector('.desktop-integration-fields button[type=submit]').textContent"), "Save");
+    await waitFor("document.querySelector('[data-setting=app-id]').getAttribute('aria-invalid') === 'true'", "invalid App ID");
+    await js("document.querySelector('[data-setting=app-id]').select()");
+    await win.webContents.insertText("cli_fedcba9876543210");
+    assert.equal(await js("Boolean(document.querySelector('.desktop-feishu-owner'))"), false);
+    const submit = ".desktop-integration-fields button[type=submit]";
+    assert.equal(await js(`document.querySelector('${submit}').textContent`), "Save and connect bot");
+    assert.equal(await js(`document.querySelector('${submit}').disabled`), true);
+    await focus("[data-setting=app-secret]");
+    await win.webContents.insertText("fixture-secret");
+    await waitFor(`!document.querySelector('${submit}').disabled`, "new bot credentials");
   });
 
   await step("cancelling Clear leaves the draft and the settings dialog open", async () => {
@@ -326,7 +346,16 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     assert.ok(await js("Boolean(document.querySelector('.desktop-settings-modal:modal'))"));
     assert.equal(await js(`Boolean(document.querySelector('${dirty}'))`), false);
     assert.equal(await js("'ziniao' in window.savedSettings"), false);
-    assert.ok(await js("window.savedSettings.feishu.app_id.includes('-edited')"));
+    assert.equal(await js("window.savedSettings.feishu.app_id"), "cli_fedcba9876543210");
+    assert.equal(await js("window.savedSettings.feishu.app_secret"), "fixture-secret");
+    assert.equal(await js("document.querySelector('[data-setting=app-secret]').value"), "");
+    await waitFor("document.querySelector('.desktop-feishu-actions button')", "new bot pairing available");
+    assert.equal(await js("Boolean(document.querySelector('.desktop-feishu-owner code'))"), false);
+    await click(".desktop-feishu-actions button");
+    await waitFor("document.querySelector('.desktop-feishu-chat-link')?.href.endsWith('appId=' + window.savedSettings.feishu.app_id)", "new bot chat");
+    await js("window.behavior.completeFeishuPairing()");
+    await waitFor("document.querySelector('.desktop-feishu-bound-account strong')?.textContent === 'ou_fi…ure'", "paired status refresh");
+    assert.equal(await js("Boolean(document.querySelector('.desktop-feishu-owner code'))"), false);
     await click(".desktop-settings-dismiss");
   });
 

@@ -63,7 +63,6 @@ import {
   type TurnOutcome,
 } from "@lxe/runtime";
 import { DashboardService } from "./dashboard-service";
-import { loadAgentFeishuConfig } from "./feishu-runtime-config";
 
 type Environment = Record<string, string | undefined>;
 
@@ -166,7 +165,6 @@ export function createAgentRuntimeHost(
     localAuthPath,
     () => managedLlmState,
   );
-  const feishu = loadAgentFeishuConfig(environment);
   const tools = new ToolRegistry();
 
   const questions = new UserQuestionService(sessionId => {
@@ -205,7 +203,7 @@ export function createAgentRuntimeHost(
     environment,
     skillCatalog,
     store,
-    gatewayId: feishu.appId || crypto.randomUUID().replaceAll("-", ""),
+    gatewayId: environment.LXE_GATEWAY_ID?.trim() || crypto.randomUUID().replaceAll("-", ""),
   });
   const execShell = new ExecShellAdapter({ environment, binDirectory: cliBin });
   const processes = registerCodingTools(tools, {
@@ -335,7 +333,6 @@ export function createAgentRuntimeHost(
     display: {
       model: providerDescriptor.model,
       contextWindowTokens: providerDescriptor.contextWindowTokens,
-      toolUseMode: feishu.cardDisplay.toolUseMode,
     },
     emitter: options.emitter,
     ...(options.onSessionChanged ? { onSessionChanged: options.onSessionChanged } : {}),

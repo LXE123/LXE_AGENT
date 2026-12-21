@@ -2,6 +2,10 @@
 
 服务器按已验证的账号或设备记录用量。每批含 `protocol_version`、`gateway_id`、`hostname` 和 `turns`。带有官方 Skill 中文名时还会发送 `client_version`。客户端不再发送 `machine_id`，这个 ID 只用于桌面身份和激活。
 
+Electron 将 Gateway 本次启动的 `boot_id` 通过 `LXE_GATEWAY_ID` 传给 agentcli，作为上传批次的 `gateway_id`。独立运行时缺省生成随机 ID。这个字段用于标记上传实例。飞书机器人的 App ID 仍可作为回合来源信息记录。
+
+本地按 `LXE_USAGE_OWNER` 区分设备和各登录账号，按身份和服务器地址分别保存上传进度。账号尚未确认时标为 `unattributed`，暂停上传。服务端通过请求认证确认统计归属，切换机器人不会改变归属。
+
 ## 启用与数据范围
 
 安装版、预览版和开发版都自动上传，都使用 agentcli 的定时上传服务。只要有公司服务器地址，Electron 就把 `LXE_DATA_SERVER_ENABLED` 设为 `1`：导入过接入包的目录用接入包里的地址，其他目录用公司默认地址 `http://10.88.0.1:8000`。只有切换绑定期间地址为空，上传暂停。没连 WireGuard 时上传失败，回合留在本地，按退避间隔重试。见 [桌面云端接入](../../desktop/cloud-access.md)。

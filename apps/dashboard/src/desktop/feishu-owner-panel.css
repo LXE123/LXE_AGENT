@@ -1,0 +1,60 @@
+.desktop-feishu-owner {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-12);
+  padding-top: var(--space-20);
+  border-top: 1px solid var(--fill);
+}
+
+.desktop-feishu-heading,
+.desktop-feishu-bound-account,
+.desktop-feishu-owner-code,
+.desktop-feishu-code-control,
+.desktop-feishu-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+}
+
+.desktop-feishu-heading h4 {
+  margin: 0;
+  font-size: var(--font-size-body);
+  font-weight: var(--font-weight-semibold);
+}
+
+.desktop-feishu-owner > p,
+.desktop-feishu-owner time {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: var(--font-size-ui);
+  line-height: var(--line-height-read);
+  overflow-wrap: anywhere;
+}
+
+.desktop-feishu-bound-account strong { color: var(--text); font-weight: var(--font-weight-medium); }
+.desktop-feishu-owner time { font-size: var(--font-size-small); }
+
+.desktop-feishu-code-control code {
+  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-title-sm);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .12em;
+  user-select: all;
+}
+
+.desktop-feishu-chat-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--accent);
+  font-size: var(--font-size-ui);
+  text-decoration: none;
+}
+.desktop-feishu-chat-link:hover { text-decoration: underline; }
+.desktop-feishu-chat-link:focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-shadow);
+}

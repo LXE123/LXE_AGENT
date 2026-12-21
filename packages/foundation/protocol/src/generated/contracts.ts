@@ -1,5 +1,5 @@
 /** Generated from protocol/schemas. DO NOT EDIT. Run bun run protocol:generate.
- * Schema SHA-256: 7e029f791b298b665422fd2773815b7a8e9ffcc6b0763fb94ffba2f6662caf5c
+ * Schema SHA-256: d6fd1645a36e686134f0b3019ba6e134ce1153a965faab5161fe6867656eae1a
  */
 
 export type ProtocolContracts =
@@ -200,6 +200,12 @@ export type AgentJob = {
   session_id: string;
   session_key: string;
   response_route_id: string;
+  /**
+   * Request live updates for this route. Omit for final-only delivery.
+   */
+  response_stream?: {
+    tool_use_mode: "off" | "on" | "full";
+  };
   user_id: string;
   conversation_id: string;
   is_group: boolean;

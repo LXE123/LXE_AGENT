@@ -2,11 +2,13 @@ import { accessSync, constants, existsSync, statSync } from "node:fs";
 import { extname } from "node:path";
 import { resolveWorkspaceContext } from "@lxe/core";
 import type { DesktopPlatform } from "@lxe/desktop-protocol";
+import { isFeishuAppId } from "@lxe/desktop-protocol/feishu";
 import type { DesktopConfig, DesktopSecrets } from "./model";
 import { text } from "./model";
 import type { DesktopConfigStoreOptions } from "./public-types";
 
 export const ZINIAO_APP_NOT_FOUND = "紫鸟 APP 文件不存在";
+export const INVALID_FEISHU_APP_ID = "飞书 App ID 应以 cli_ 开头，后接 16 位十六进制字符";
 
 export class DesktopConfigValidation {
   readonly platform: DesktopPlatform;
@@ -82,6 +84,7 @@ export class DesktopConfigValidation {
   ): string[] {
     return [
       !feishu.app_id && "缺少 App ID",
+      feishu.app_id && !isFeishuAppId(feishu.app_id) && INVALID_FEISHU_APP_ID,
       !secrets.feishu_app_secret && "缺少 App Secret",
     ].filter((value): value is string => Boolean(value));
   }

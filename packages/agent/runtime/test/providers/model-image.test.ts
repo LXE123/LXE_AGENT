@@ -91,7 +91,7 @@ describe("ModelImageProcessor", () => {
   test("sniffs image content and preserves compliant original bytes", async () => {
     const bytes = fixturePng(2, 1);
     expect(detectReadImageMime(bytes)).toBe("image/png");
-    const result = await new ModelImageProcessor().process(bytes, "read");
+    const result = await new ModelImageProcessor().process(bytes);
     expect(result.bytes).toEqual(bytes);
     expect(result.mediaType).toBe("image/png");
     expect(result.original).toMatchObject({ width: 2, height: 1, hasAlpha: true });
@@ -100,7 +100,7 @@ describe("ModelImageProcessor", () => {
 
   test("preserves compliant JPEG bytes without converting to PNG", async () => {
     const bytes = fixtureJpeg();
-    const result = await new ModelImageProcessor().process(bytes, "read");
+    const result = await new ModelImageProcessor().process(bytes);
     expect(result.bytes).toBe(bytes);
     expect(result.mediaType).toBe("image/jpeg");
     await expectValidReadImage(result);
@@ -120,7 +120,7 @@ describe("ModelImageProcessor", () => {
       expect(bytes.byteLength).toBe(size);
       expect(bytes.byteLength).toBeLessThan(MAX_BASE64_BYTES);
       const encodedSize = Buffer.from(bytes).toString("base64").length;
-      const result = await new ModelImageProcessor().process(bytes, "read");
+      const result = await new ModelImageProcessor().process(bytes);
       if (encodedSize < MAX_BASE64_BYTES) {
         expect(result.bytes).toBe(bytes);
       } else {
@@ -132,7 +132,7 @@ describe("ModelImageProcessor", () => {
   }
 
   test("resizes transparent images without converting them to JPEG", async () => {
-    const result = await new ModelImageProcessor().process(fixturePng(2_100, 2), "read");
+    const result = await new ModelImageProcessor().process(fixturePng(2_100, 2));
     expect(result.mediaType).toBe("image/png");
     expect(result.processed.width).toBeLessThanOrEqual(2_000);
     expect(result.processed.height).toBeLessThanOrEqual(2_000);
@@ -144,7 +144,7 @@ describe("ModelImageProcessor", () => {
   test("prefers a fitting PNG even when a fitting JPEG would be smaller", async () => {
     const fixture = fixtureJpeg();
     const oversized = await new Bun.Image(fixture).resize(2_600, 2_600, { fit: "inside" }).jpeg({ quality: 95 }).bytes();
-    const result = await new ModelImageProcessor().process(oversized, "read");
+    const result = await new ModelImageProcessor().process(oversized);
     expect(result.mediaType).toBe("image/png");
     const jpeg = await new Bun.Image(oversized)
       .resize(result.processed.width, result.processed.height, { fit: "inside" }).jpeg({ quality: 85 }).bytes();
@@ -156,7 +156,7 @@ describe("ModelImageProcessor", () => {
   test("uses JPEG at the same resolution when a real PNG exceeds the budget", async () => {
     const bytes = fixturePng(1_200, 1_200, { alpha: false, noise: true });
     expect(Buffer.from(bytes).toString("base64").length).toBeGreaterThan(MAX_BASE64_BYTES);
-    const result = await new ModelImageProcessor().process(bytes, "read");
+    const result = await new ModelImageProcessor().process(bytes);
     expect(result.mediaType).toBe("image/jpeg");
     expect([result.processed.width, result.processed.height]).toEqual([1_200, 1_200]);
     await expectValidReadImage(result);
@@ -173,7 +173,7 @@ describe("ModelImageProcessor", () => {
       }),
     );
     try {
-      const result = await processor.process(fixturePng(2_100, 20, { alpha: false }), "read");
+      const result = await processor.process(fixturePng(2_100, 20, { alpha: false }));
       expect(result.bytes).toBe(fitting);
       expect(encode.mock.calls.map((call) => call.slice(1))).toEqual([
         [2_000, 19, "png"], [2_000, 19, "jpeg", 85], [2_000, 19, "jpeg", 80],
@@ -192,7 +192,7 @@ describe("ModelImageProcessor", () => {
       }),
     );
     try {
-      const result = await processor.process(fixturePng(2_100, 20, { alpha: false }), "read");
+      const result = await processor.process(fixturePng(2_100, 20, { alpha: false }));
       expect(result.mediaType).toBe("image/png");
       expect(encode.mock.calls.map((call) => call.slice(1))).toEqual([
         [2_000, 19, "png"], ...[85, 80, 70, 55, 40].map((quality) => [2_000, 19, "jpeg" as const, quality]),
@@ -211,7 +211,7 @@ describe("ModelImageProcessor", () => {
       }),
     );
     try {
-      await expect(processor.process(fixturePng(2_100, 20), "read")).rejects.toMatchObject({
+      await expect(processor.process(fixturePng(2_100, 20))).rejects.toMatchObject({
         code: "ERR_IMAGE_OUTPUT_TOO_LARGE",
         message: `processed image must be below ${MAX_BASE64_BYTES} Base64 bytes (smallest=${MAX_BASE64_BYTES} Base64 bytes)`,
       });
@@ -219,19 +219,5 @@ describe("ModelImageProcessor", () => {
         [2_000, 19, "png"], [1_500, 14, "png"], [1_000, 10, "png"], [700, 7, "png"], [500, 5, "png"],
       ]);
     } finally { encode.mockRestore(); }
-  });
-
-  test("preserves the Feishu JPEG quality and resize profile", async () => {
-    const bytes = fixtureJpeg();
-    const result = await new ModelImageProcessor().process(bytes, "feishu");
-    const scale = Math.min(1_024 / result.original.width, 1_024 / result.original.height, 1);
-    const width = Math.max(1, Math.round(result.original.width * scale));
-    const height = Math.max(1, Math.round(result.original.height * scale));
-    const expected = await new Bun.Image(bytes, { autoOrient: true, maxPixels: 40_000_000 })
-      .resize(width, height, { fit: "inside", withoutEnlargement: true, filter: "lanczos3" })
-      .jpeg({ quality: 60, progressive: false }).bytes();
-    expect(Buffer.from(result.bytes).equals(Buffer.from(expected))).toBe(true);
-    expect(result.mediaType).toBe("image/jpeg");
-    expect(Math.max(result.processed.width, result.processed.height)).toBeLessThanOrEqual(1_024);
   });
 });

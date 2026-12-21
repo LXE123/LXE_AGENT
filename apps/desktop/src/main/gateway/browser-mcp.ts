@@ -242,7 +242,7 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
   }
 }
 
-const browserInstructions = `Use LXE's built-in sidebar browser for interactive websites, signed-in pages and tasks the user wants to watch or take over. In codemode, use await describeNamespace("browser") to discover its tools.
+const browserInstructions = `Use LXE's built-in sidebar browser for interactive websites, signed-in pages and tasks the user wants to watch or take over. In codemode, use await api("browser") to list tools and await api("browser.computer") for a tool’s parameters.
 - Use tabs_context to locate an existing page. Open new pages with tabs_create. Set background: true to leave the current view alone. Pass tabId to target a tab and use tabs_select to resume a suspended one.
 - When the user needs to take over, use tabs_select with handoff: true. Check paneState. If it is not displayed, tell the user how to find the tab in this conversation. A cancelled navigation may still complete. Inspect the tab before retrying.
 - Use resize_window for responsive layouts or colorScheme. Respect user-selected sizes in tabs_context. Agent sizes last across navigation until reset, turn end or pane width changes. Use preset=desktop to return to responsive sizing. Take a fresh screenshot after resizing and use its frame coordinates.

@@ -173,7 +173,7 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 | `exposure` | 启用服务后，当前平台的模型入口 |
 | --- | --- |
-| `codemode`（默认） | 提供 `codemode`。脚本用 `searchTools()` 发现工具，再用 `tools[name](args)` 调用。脚本搜索保持模型可直接调用的工具清单稳定。 |
+| `codemode`（默认） | 提供 `codemode`。脚本用 `api()` 查询工具文档，再用 `tools[name](args)` 调用。查询不会改变模型可直接调用的工具清单。 |
 | `deferred` | 提供 `tool_search`。模型搜索后，命中的工具从下一步开始可直接调用。 |
 | `direct` | 连接成功后，模型可直接调用具体工具。 |
 | `hidden` | 工具保留在管理目录中，模型和脚本均无法调用。 |
@@ -188,15 +188,26 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 三个工具均可用 `filename` 指定本地文件名，目录由工作区决定，扩展名按实际格式补为 `.png` 或 `.mp4`。省略或清理后为空时使用本地时间命名，如 `图片-20261212-153300.png`。重名时从 `-2` 开始追加序号，实际路径以返回的 `path` 为准。视频只在提交时传入文件名，视频 MCP 在本地按工作区、百炼业务空间和任务 ID 缓存名字 24 小时，续查时只传 `task_id`。
 
-agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__scheduler (codemode): Manage scheduled tasks in the desktop app.`。简介取配置 `connector_description` 的首行。对于 stdio 和 HTTP 服务，未配置简介时沿用服务端 `instructions` 的首行。没有符合条件的服务时省略整段。
+agentcli 在 `mcp_servers` 目录中列出当前平台已启用的 `codemode` 和 `deferred` 服务。每行给出命名空间、发现入口和一句简介，例如 `- mcp__scheduler (codemode): Manage scheduled tasks in the desktop app.`。目录总计最多 4096 字符，优先保留名称和入口。简介取配置 `connector_description` 的首行，最多 250 字符。外部服务缺少简介时可以用当前连接的 instructions 首行。Host MCP 的指南按需读取。没有符合条件的服务时省略整段。
 
-已连接的 Host MCP 可以提供多行 `instructions`。agentcli 在目录末尾按命名空间追加使用说明，每个服务只出现一份。整个目录最多 4096 字符，优先保留服务名称，再按名称顺序放入能完整容纳的说明，剩余空间分给简介。即使说明超出预算，codemode 仍可通过 `await describeNamespace("browser")` 等方式读取该服务的完整说明。浏览器的说明包含标签选择、读取与交互、登录协作等原则，不包含网页状态。
+例如，`return await api("browser")` 列出侧边栏浏览器的工具，并提示如何查阅完整指南。用 `return (await describeNamespace("browser")).instructions` 读取标签选择、页面交互与用户接管等说明。用 `return await api("browser.computer")` 查阅单个工具的参数。
 
 第一轮把目录放在初始指令里。后续每一步模型调用重新检查目录，即使仍在同一轮内。支持中途指令的模型会在观察到变化的位置收到新版目录，最后一个服务撤下时会收到目录已清空的说明。其他模型在开头的指令里收到最新目录。续聊和分叉按各自的历史回放，压缩摘要保存截断处生效的目录和工具清单。各模型的请求布局见 [模型目录与选择](../../llm/provider_catalog.md)。
 
 `codemode` 启用时，系统指令建议用 `Promise.allSettled` 批量执行独立调用、按顺序串联有依赖的调用，或先在脚本里筛选大量结果。模型可以直接调用、同时也能在脚本里调用的工具，会在各自的描述末尾注明脚本调用方式和返回类型。例如 `tools.read(args)` 返回字符串或图片对象。通过 `tool_search` 加载的 MCP 工具也遵循同一规则。
 
-`tool_search` 与脚本里的 `searchTools()` 共用 BM25，索引工具名、描述、参数和所属服务的信息。`tool_search` 只搜索当前分支尚未向模型声明的可用间接工具，默认最多加载 8 个。每个命中项只返回名称和首行简介，完整声明从下一次模型请求起生效。脚本搜索可以反复查询已加载的工具，查询本身不会加载它们。
+脚本中首选 `return await api(...)`，返回值是供模型阅读的 TypeScript 文档。可以一次查询多个名称或搜索条件。每次运行都从当前会话允许脚本调用的工具生成目录。查询不会执行工具或将它们加载到模型的直接工具列表里。
+
+| 想了解的内容 | 脚本中的查询 |
+| --- | --- |
+| 定时任务有哪些工具 | `return await api("scheduler")` |
+| 两个工具的完整参数和返回类型 | `return await api("scheduler.automation_list", "scheduler.automation_runs")` |
+| 按用途搜索 | `return await api({ query: "scheduled tasks" })` |
+| 完整服务指南 | `return (await describeNamespace("scheduler"))?.instructions` |
+
+Pi 会按命名空间的大小展示完整文档、简要签名或名称索引。短指南随文档返回，压缩空白后超过 400 字符的指南会显示 `describeNamespace(...)` 提示。查阅文档后，用签名中的名称调用工具，例如 `await tools.mcp__scheduler__automation_list({})`。
+
+脚本发现和 `tool_search` 共用 `@earendil-works/pi-codemode/discovery` 的 BM25 排序，索引工具名、描述、参数和所属服务的信息。限定命名空间搜索时，排序排除该服务所有工具共用的介绍。`tool_search` 只搜索当前分支尚未向模型声明的可用间接工具，默认最多加载 8 个。每个命中项只返回名称和首行简介，完整声明从下一次模型请求起生效。
 
 成功加载的工具记入 transcript。续聊或从加载之后的轮尾分叉时，agentcli 按当前注册表、平台和权限恢复声明；从更早的轮尾分叉只继承当时已加载的工具。新记录从本版本开始写入，旧版搜索结果保留在原对话历史中。
 
@@ -238,6 +249,6 @@ text(await tools.read({ path: "README.md", limit: 20 }));
 
 ### 在多次脚本调用之间保存数据
 
-脚本可用 `store("taskIds", ["a", "b"])` 保存少量 JSON 数据，同一脚本和本对话后续脚本都能用 `load("taskIds")` 读取。同名写入会覆盖旧值，`store("taskIds", undefined)` 删除该键。读取缺失的键返回 `undefined`。当前 Pi 1.5.0 的沙箱无法跨调用保存名为 `__proto__` 的键。
+脚本可用 `store("taskIds", ["a", "b"])` 保存少量 JSON 数据，同一脚本和本对话后续脚本都能用 `load("taskIds")` 读取。同名写入会覆盖旧值，`store("taskIds", undefined)` 删除该键。读取缺失的键返回 `undefined`。当前 Pi 沙箱无法跨调用保存名为 `__proto__` 的键。
 
 每个成功且有写入的脚本向会话 transcript 追加一条内部记录。脚本报错或执行中被停止时，本次写入会丢弃。重开对话可以恢复已保存的值；从轮尾分叉会继承截至该轮的值，之后两边独立读写。存储记录不会自动进入模型消息，脚本可以用 `return` 或 `text()` 展示需要的部分。

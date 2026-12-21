@@ -9,6 +9,7 @@ import { FeishuAdapter } from "../../../src/channels/feishu/adapter";
 import { buildFinalCard } from "../../../src/channels/feishu/card-builder";
 import type { InboundImageProcessorPort } from "../../../src/channels/feishu/image-contract";
 import type { FeishuSdkCallbacks, FeishuSdkServices } from "../../../src/channels/feishu/sdk";
+import { FEISHU_OWNER_REPLIES, FeishuOwnerAccess, FeishuOwnerFile } from "../../../src/channels/feishu/owner";
 
 const roots: string[] = [];
 afterEach(async () => Promise.all(roots.splice(0).map((path) => rm(path, { recursive: true, force: true }))));
@@ -84,7 +85,9 @@ const finalCard = (
 }, loadFeishuConfig(toolSteps.length > 0 ? { FEISHU_TOOL_USE_MODE: "full" } : {}).cardDisplay);
 
 interface SetupOptions {
+  toolUseMode?: string;
   failStart?: boolean;
+  pendingHandshake?: boolean;
   hangStart?: boolean;
   hangStop?: boolean;
   projectRoot?: string;
@@ -92,6 +95,8 @@ interface SetupOptions {
   apiRequest?: FeishuSdkServices["api"]["request"];
   resourceDownload?: NonNullable<FeishuSdkServices["resources"]>["download"];
   imageProcessor?: InboundImageProcessorPort;
+  owner?: FeishuOwnerAccess;
+  probeBotIdentity?: FeishuSdkServices["probeBotIdentity"];
 }
 
 const setup = (options: SetupOptions = {}) => {
@@ -109,13 +114,13 @@ const setup = (options: SetupOptions = {}) => {
         calls.push("start");
         if (options.failStart) throw new Error("connect failed");
         if (options.hangStart) await new Promise(() => undefined);
-        callbacks.onReady();
+        if (!options.pendingHandshake) callbacks.onReady();
       },
       stop: async (force) => {
         calls.push(`stop:${Boolean(force)}`);
         if (options.hangStop && !force) await new Promise(() => undefined);
       },
-      status: () => ({ state: "connected", reconnectAttempts: 0 }),
+      status: () => ({ state: options.pendingHandshake ? "connecting" : "connected", reconnectAttempts: 0 }),
     },
     api: {
       request: async (method, path, requestOptions) => {
@@ -152,8 +157,10 @@ const setup = (options: SetupOptions = {}) => {
       add: async () => "reaction-1",
       remove: async () => undefined,
     },
-    probeBotIdentity: async () => ({ openId: "ou_bot", name: "LXE" }),
-    ...(options.resourceDownload ? { resources: { download: options.resourceDownload } } : {}),
+    probeBotIdentity: options.probeBotIdentity ?? (async () => ({ openId: "ou_bot", name: "LXE" })),
+    ...(options.resourceDownload ? { resources: {
+      download: options.resourceDownload, listFolder: async () => ({ items: [], total: 0 }),
+    } } : {}),
   };
   const store = {
     getResponseRoute: async (id: string) => id === "route-1" ? route : undefined,
@@ -163,6 +170,7 @@ const setup = (options: SetupOptions = {}) => {
     config: loadFeishuConfig({
       FEISHU_APP_ID: "cli_test",
       FEISHU_APP_SECRET: "secret",
+      FEISHU_TOOL_USE_MODE: options.toolUseMode,
       ...(options.rawDump ? { LOCAL_LOGS_ENABLED: "1" } : {}),
       ...(options.projectRoot ? { LXE_DATA_ROOT: join(options.projectRoot, "var") } : {}),
     }),
@@ -171,11 +179,59 @@ const setup = (options: SetupOptions = {}) => {
     sdkFactory: (value) => { callbacks = value; return services; },
     stopTimeoutMs: 5,
     ...(options.projectRoot ? { projectRoot: options.projectRoot } : {}),
+    ...(options.owner ? { owner: options.owner } : {}),
   });
   return { adapter, calls, apiCalls, apiRequests, get callbacks() { return callbacks; } };
 };
 
 describe("FeishuAdapter lifecycle and delivery", () => {
+  test("only terminal failures allow manual retries, and a retry waits for SDK readiness", async () => {
+    const state = setup({ pendingHandshake: true });
+    const { adapter, calls } = state;
+    adapter.setInboundSink(async () => {});
+    await adapter.start();
+    await adapter.retryFailedConnection();
+    expect(calls).toEqual(["start"]);
+    state.callbacks.onError(new Error("config rejected"));
+    await Promise.all([adapter.retryFailedConnection(), adapter.retryFailedConnection()]);
+    expect(calls).toEqual(["start", "stop:false", "start"]);
+    expect(await adapter.health()).toMatchObject({ ready: false, connection_state: "restarting", last_error: "" });
+    state.callbacks.onReady();
+    await adapter.retryFailedConnection();
+    expect(await adapter.health()).toMatchObject({ ready: true, connection_state: "connected", last_error: "" });
+    state.callbacks.onReconnecting();
+    await adapter.retryFailedConnection();
+    expect(calls).toHaveLength(3);
+    await adapter.stop();
+    await adapter.retryFailedConnection();
+    expect(calls).toHaveLength(4);
+  });
+
+  test("a thrown retry preserves the error and allows another retry", async () => {
+    const options = { failStart: false };
+    const state = setup(options);
+    state.adapter.setInboundSink(async () => {});
+    await state.adapter.start();
+    state.callbacks.onError(new Error("disconnected"));
+    options.failStart = true;
+    await expect(state.adapter.retryFailedConnection()).rejects.toThrow("connect failed");
+    expect(await state.adapter.health()).toMatchObject({ ready: false, connection_state: "failed", last_error: "connect failed" });
+    options.failStart = false;
+    await state.adapter.retryFailedConnection();
+    expect(await state.adapter.health()).toMatchObject({ ready: true, last_error: "" });
+    await state.adapter.stop();
+  });
+
+  test("a resolved SDK start does not mark a pending handshake as connected", async () => {
+    const state = setup({ pendingHandshake: true });
+    state.adapter.setInboundSink(async () => {});
+    await state.adapter.start();
+    expect(await state.adapter.health()).toMatchObject({ ready: false, connection_state: "starting" });
+    state.callbacks.onError(new Error("app_id or app_secret is invalid"));
+    expect(await state.adapter.health()).toMatchObject({ ready: false, connection_state: "failed", last_error: "app_id or app_secret is invalid" });
+    await state.adapter.stop();
+  });
+
   test("registers inbound sink, starts idempotently, handles reconnect health and stops idempotently", async () => {
     const state = setup();
     const inbound: unknown[] = [];
@@ -663,6 +719,10 @@ describe("FeishuAdapter lifecycle and delivery", () => {
     expect(state.calls).toContain("stop:true");
   });
 
+  test.each(["off", "on", "full"])("requests the configured %s tool display for live replies", toolUseMode => {
+    expect(setup({ toolUseMode }).adapter.responseStream).toEqual({ tool_use_mode: toolUseMode });
+  });
+
   test("validates outbound shapes and delegates stream, card, typing and files", async () => {
     const state = setup();
     state.adapter.setInboundSink(async () => undefined);
@@ -725,6 +785,93 @@ describe("FeishuAdapter lifecycle and delivery", () => {
       },
     })).resolves.toBeUndefined();
     expect(await state.adapter.health()).toEqual(expect.objectContaining({ last_error: "sink offline" }));
+    await state.adapter.stop();
+  });
+
+  test("starts when the bot lookup fails and looks the bot up again on the next group message", async () => {
+    let lookups = 0;
+    const state = setup({
+      probeBotIdentity: async () => {
+        lookups += 1;
+        if (lookups <= 2) throw new Error("bot info timed out");
+        return { openId: "ou_bot", name: "LXE" };
+      },
+    });
+    const inbound: InboundEvent[] = [];
+    state.adapter.setInboundSink(async (event) => { inbound.push(event); });
+    await state.adapter.start();
+    expect(await state.adapter.health()).toEqual(expect.objectContaining({ connection_state: "connected", ready: true }));
+    const message = (messageId: string, chatType: "p2p" | "group") => state.callbacks.onMessage({
+      app_id: "cli_test",
+      sender: { sender_type: "user", sender_id: { open_id: "ou_user" } },
+      message: {
+        message_type: "text",
+        content: JSON.stringify({ text: chatType === "group" ? "@_user_1 hello" : "hello" }),
+        chat_type: chatType,
+        chat_id: chatType === "group" ? "oc_group" : "oc_chat",
+        create_time: String(Date.now()),
+        message_id: messageId,
+        mentions: chatType === "group" ? [{ key: "@_user_1", id: { open_id: "ou_bot" }, name: "LXE" }] : [],
+      },
+    });
+
+    await message("om_private", "p2p");
+    expect(lookups).toBe(1);
+    await message("om_group_still_down", "group");
+    await message("om_group_recovered", "group");
+    await message("om_group_known", "group");
+
+    expect(lookups).toBe(3);
+    expect(inbound.map((event) => event.message_id)).toEqual(["om_private", "om_group_recovered", "om_group_known"]);
+    expect(inbound[1]?.source.extra).toEqual(expect.objectContaining({ bot_id: "ou_bot", bot_name: "LXE" }));
+  });
+
+  test("answers refused senders directly and lets only the paired owner reach the Agent", async () => {
+    const root = await mkdtemp(join(tmpdir(), "lxe-feishu-owner-adapter-"));
+    roots.push(root);
+    const owner = new FeishuOwnerAccess({
+      file: new FeishuOwnerFile(join(root, "feishu-owner.json")),
+      appId: "cli_test",
+      code: () => "482915",
+    });
+    const state = setup({ owner });
+    const inbound: InboundEvent[] = [];
+    state.adapter.setInboundSink(async (event) => { inbound.push(event); });
+    await state.adapter.start();
+    const message = (messageId: string, text: string, openId = "ou_user") => state.callbacks.onMessage({
+      app_id: "cli_test",
+      sender: { sender_type: "user", sender_id: { open_id: openId } },
+      message: {
+        message_type: "text",
+        content: JSON.stringify({ text }),
+        chat_type: "p2p",
+        chat_id: "oc_chat",
+        create_time: String(Date.now()),
+        message_id: messageId,
+      },
+    });
+    const replyText = (index: number): string => {
+      const request = state.apiRequests[index]!;
+      return JSON.parse(String(request.options?.body?.content)).elements[0].content;
+    };
+
+    await message("om_before", "hello");
+    owner.startPairing();
+    await message("om_pair", "482915");
+    await message("om_owner", "hello");
+    await message("om_colleague", "hello", "ou_colleague");
+
+    expect(inbound.map((event) => event.message_id)).toEqual(["om_owner"]);
+    expect(state.apiRequests.map((request) => request.path)).toEqual([
+      "/im/v1/messages/om_before/reply",
+      "/im/v1/messages/om_pair/reply",
+      "/im/v1/messages/om_colleague/reply",
+    ]);
+    expect([replyText(0), replyText(1), replyText(2)]).toEqual([
+      FEISHU_OWNER_REPLIES.unpaired,
+      FEISHU_OWNER_REPLIES.paired,
+      FEISHU_OWNER_REPLIES.notOwner,
+    ]);
     await state.adapter.stop();
   });
 });

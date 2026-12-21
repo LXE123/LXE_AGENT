@@ -22,6 +22,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.111.0",
+    "@earendil-works/pi-codemode": "1.10.0",
     "@lxe/core": "workspace:*",
     "@lxe/protocol": "workspace:*",
     "@modelcontextprotocol/client": "2.3.1",

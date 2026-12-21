@@ -343,6 +343,9 @@ let releasePermission: (() => void) | undefined;
 let failApproval = false, holdApproval = false;
 let releaseApproval: (() => void) | undefined;
 let composerLanguage: "en" | "zh" = "en";
+let feishuPairing: { appId: string; code: string; expires_at: string } | undefined;
+let pairedFeishuApp: string | undefined;
+let feishuFailed = false;
 const dashboard = {
   async call(call: { operation: string; input: Record<string, unknown> }) {
     calls.push(structuredClone(call));
@@ -418,6 +421,25 @@ const dashboard = {
       case "models.list": return { items: complete ? [currentModel] : [unconfiguredModel,
         alternativeAvailable ? modelRow("kimi_coding", "local", "Kimi", [modelOption("k3")]) : disabledCloudModel] };
       case "channels.health": return { items: {}, total: 0 };
+      case "channels.feishu.owner":
+      case "channels.feishu.reconnect":
+      case "channels.feishu.owner.pair": {
+        const appId = (await desktop.getSetupState()).feishu.app_id;
+        if (call.operation === "channels.feishu.reconnect") feishuFailed = false;
+        if (feishuFailed) return {
+          available: false, connection_state: "failed", connection_error: "fixture connection rejected",
+          paired: false, owner_open_id_masked: "", paired_at: "", pairing: null,
+        };
+        if (call.operation === "channels.feishu.owner.pair") {
+          feishuPairing = { appId, code: "012345", expires_at: new Date(Date.now() + 600_000).toISOString() };
+        }
+        const paired = pairedFeishuApp === appId;
+        return {
+          available: true, paired, owner_open_id_masked: paired ? "ou_fi…ure" : "",
+          paired_at: paired ? "2026-01-01T00:00:00.000Z" : "",
+          pairing: feishuPairing?.appId === appId ? { code: feishuPairing.code, expires_at: feishuPairing.expires_at } : null,
+        };
+      }
       case "stats.skills.list": case "stats.tools.list": return { items: [], days: call.input.days };
       case "stats.overview": return {
         days: call.input.days, peak_hour: null, daily: [],
@@ -687,6 +709,12 @@ const fixture = {
     if (target === "current") complete = true;
     else alternativeAvailable = true;
     invalidateDashboard("models");
+  },
+  failFeishuConnection() { feishuFailed = true; },
+  completeFeishuPairing() {
+    if (!feishuPairing) throw new Error("No Feishu pairing code issued");
+    pairedFeishuApp = feishuPairing.appId;
+    feishuPairing = undefined;
   },
   setHealth(patch: Partial<DesktopHealth>) {
     if (workspaceMode && patch.workspace_root) registerWorkspace(patch.workspace_root);

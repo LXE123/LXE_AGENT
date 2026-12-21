@@ -5,7 +5,7 @@ import { Notice } from "../shared/ui/notice";
 import { Button } from "../shared/ui/button";
 import { desktopStatusFeedback } from "./notice-model";
 import type { SettingsSaveAction } from "./settings-input";
-import type { DesktopSettingsFormSection } from "./settings-model";
+import { hasSettingsDraft, type DesktopSettingsFormSection } from "./settings-model";
 import type { DesktopSettings } from "./use-desktop-settings";
 
 export function SettingsFeedback({ settings }: { settings: DesktopSettings }) {
@@ -23,34 +23,41 @@ export function SettingsFeedback({ settings }: { settings: DesktopSettings }) {
   </>;
 }
 
-export function SettingsActions({ onCancel, children }: { onCancel: () => void; children: ReactNode }) {
+export function SettingsActions({ onCancel, children }: { onCancel?: () => void; children: ReactNode }) {
   const t = useUiText();
   return (
     <div className="desktop-section-actions">
-      <Button size="lg" variant="ghost" className="desktop-cancel-changes" onClick={onCancel}>{t.desktop.cancel}</Button>
+      {onCancel && <Button size="lg" variant="ghost" className="desktop-cancel-changes" onClick={onCancel}>{t.desktop.cancel}</Button>}
       {children}
     </div>
   );
 }
 
-export function SectionSaveButton({ action, workspace }: { action: SettingsSaveAction; workspace?: boolean }) {
+type SaveLabels = { submit: string; saving: string };
+
+export function SectionSaveButton({ action, workspace, labels }: {
+  action: SettingsSaveAction; workspace?: boolean; labels?: SaveLabels;
+}) {
   const copy = useUiText().desktop.settings;
   if (action === "hidden") return null;
+  const { submit, saving } = labels ?? { submit: workspace ? copy.saveWorkspace : copy.submit, saving: copy.saving };
   return (
     <Button type="submit" size="lg" variant="primary" disabled={action === "saving" || action === "blocked"}>
-      {action === "saving" ? copy.saving : workspace ? copy.saveWorkspace : copy.submit}
+      {action === "saving" ? saving : submit}
     </Button>
   );
 }
 
-export function SettingsSectionForm({ settings, section, children }: {
+export function SettingsSectionForm({ settings, section, saveLabels, children }: {
   settings: DesktopSettings;
   section: DesktopSettingsFormSection;
+  saveLabels?: SaveLabels;
   children: ReactNode;
 }) {
   const t = useUiText();
   const { actions, setup } = settings;
   const action = settings.saveAction(section);
+  const dirty = hasSettingsDraft(settings.form, settings.baseline, section);
   const integration = section !== "general" && section !== "logging" && setup[section].managed ? section : null;
   return (
     <form className="desktop-integration-fields" onSubmit={event => {
@@ -60,8 +67,8 @@ export function SettingsSectionForm({ settings, section, children }: {
       {children}
       <SettingsFeedback settings={settings} />
       {action !== "hidden" && (
-        <SettingsActions onCancel={() => actions.cancelSection(section)}>
-          <SectionSaveButton action={action} workspace={section === "general"} />
+        <SettingsActions onCancel={dirty ? () => actions.cancelSection(section) : undefined}>
+          <SectionSaveButton action={action} workspace={section === "general"} labels={saveLabels} />
         </SettingsActions>
       )}
       {integration && (

@@ -6,8 +6,9 @@ import { join, resolve } from "node:path";
 import type { AgentJob } from "@lxe/protocol";
 import { RunHandle } from "../../gateway/src/orchestration/scheduler";
 import { collectManagedMcps } from "../../agent-cli/src/managed-mcps";
-import { connectHost } from "../../agent-cli/test/host-mcp.fixture";
-import { OfficialMcpConnector } from "../../../packages/agent/runtime/src/tooling/mcp";
+import { connectHost, scheduler } from "../../agent-cli/test/host-mcp.fixture";
+import { renderMcpServerDirectory } from "../../agent-cli/src/mcp-server-directory";
+import { loadMcpConfig, OfficialMcpConnector } from "../../../packages/agent/runtime/src/tooling/mcp";
 import { browserHostMcp } from "../src/main/gateway/browser-mcp";
 import { browserInput } from "../src/main/gateway/browser-tools";
 import { parseKeys } from "../src/main/manual-tools/browser-keys";
@@ -22,7 +23,8 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
     session_id: platform, job_id: "t", response_route_id: "route", source: { platform },
   } as AgentJob)]));
   const host = connectHost(browserHostMcp(() => service)(id => active.get(id)));
-  const config = collectManagedMcps("", {}, host.servers).find(s => s.name === "browser")!;
+  const managed = collectManagedMcps("", {}, [...host.servers, scheduler]);
+  const config = managed.find(s => s.name === "browser")!;
   expect(config).toMatchObject({ enabled: true, transport: "host", shared: true, exposure: "codemode", platforms: ["desktop", "feishu"],
     toolTimeoutMs: 45_000 });
   const client = await new OfficialMcpConnector({}, undefined, undefined, undefined, host.transport).connect(config);
@@ -43,6 +45,14 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
     expect(client.instructions).toContain("read_network_requests");
     expect(client.instructions).toContain("read_console_messages");
     expect(client.instructions).toContain("viewportResetNotice");
+    const servers = [...managed, ...loadMcpConfig("config/mcp_servers.default.json", {}).servers];
+    const directory = renderMcpServerDirectory({ servers }, "desktop", {
+      serverInstructions: name => name === "browser" ? client.instructions : undefined,
+    });
+    expect(servers.map(s => s.name).sort()).toEqual(["browser", "imagegen", "scheduler", "team-skills", "videogen"]);
+    for (const server of servers) expect(directory).toContain(server.connectorDescription);
+    expect(directory.length).toBeLessThanOrEqual(4096);
+    expect(directory).not.toContain("viewportResetNotice");
     expect(client.tools.find(tool => tool.name === "read_console_messages")?.inputSchema).toMatchObject({
       required: [], additionalProperties: false, properties: {
         tabId: { type: "string" }, onlyErrors: { type: "boolean" }, pattern: { type: "string" },

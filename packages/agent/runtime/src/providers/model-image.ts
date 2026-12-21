@@ -8,7 +8,6 @@ export const MODEL_IMAGE_ERROR_CODES = [
 ] as const;
 
 export type ModelImageErrorCode = typeof MODEL_IMAGE_ERROR_CODES[number];
-export type ModelImageProfile = "read" | "feishu";
 
 export class ModelImageError extends Error {
   constructor(
@@ -123,14 +122,6 @@ const sourceFlags = (bytes: Uint8Array, mime: string): { hasAlpha: boolean; anim
   return { hasAlpha: false, animated: false };
 };
 
-const mimeForFormat = (format: string): ModelImageInfo["mime"] => {
-  if (format === "jpeg") return "image/jpeg";
-  if (format === "png") return "image/png";
-  if (format === "gif") return "image/gif";
-  if (format === "webp") return "image/webp";
-  return `image/${format}`;
-};
-
 const fitSize = (width: number, height: number, maxWidth: number, maxHeight: number): [number, number] => {
   const scale = Math.min(maxWidth / Math.max(1, width), maxHeight / Math.max(1, height), 1);
   return [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];
@@ -149,9 +140,9 @@ const outputInfo = (candidate: Candidate, original: ModelImageInfo): ModelImageI
 });
 
 export class ModelImageProcessor {
-  async process(bytes: Uint8Array, profile: ModelImageProfile): Promise<ModelImageResult> {
+  async process(bytes: Uint8Array): Promise<ModelImageResult> {
     if (bytes.byteLength === 0) throw new ModelImageError("ERR_IMAGE_UNKNOWN_FORMAT", "image input is empty");
-    const readMime = detectReadImageMime(bytes);
+    const mime = detectReadImageMime(bytes);
     let image: Bun.Image;
     try {
       image = new Bun.Image(bytes, { autoOrient: true, maxPixels: MAX_PIXELS });
@@ -167,8 +158,7 @@ export class ModelImageProcessor {
     if (!supportedFormats.has(metadata.format)) {
       throw new ModelImageError("ERR_IMAGE_FORMAT_UNSUPPORTED", `unsupported image format: ${metadata.format}`);
     }
-    const mime = readMime ?? mimeForFormat(metadata.format);
-    if (profile === "read" && !readMime) {
+    if (!mime) {
       throw new ModelImageError("ERR_IMAGE_FORMAT_UNSUPPORTED", `unsupported read image format: ${metadata.format}`);
     }
     const flags = sourceFlags(bytes, mime);
@@ -180,15 +170,7 @@ export class ModelImageProcessor {
       sizeBytes: bytes.byteLength,
       ...flags,
     };
-    return profile === "read"
-      ? this.prepareRead(bytes, original)
-      : this.prepareFeishu(bytes, original);
-  }
-
-  private async prepareFeishu(bytes: Uint8Array, original: ModelImageInfo): Promise<ModelImageResult> {
-    const [width, height] = fitSize(original.width, original.height, 1_024, 1_024);
-    const candidate = await this.encode(bytes, width, height, "jpeg", 60);
-    return { bytes: candidate.bytes, mediaType: candidate.mediaType, original, processed: outputInfo(candidate, original) };
+    return this.prepareRead(bytes, original);
   }
 
   private async prepareRead(bytes: Uint8Array, original: ModelImageInfo): Promise<ModelImageResult> {

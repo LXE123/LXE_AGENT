@@ -299,6 +299,7 @@ const jobFor = (
     session_id: sessionId,
     session_key: `agent:main:cli:session:${sessionId}`,
     response_route_id: `cli:${turnId}`,
+    response_stream: { tool_use_mode: "on" },
     user_id: "cli-local",
     conversation_id: sessionId,
     is_group: false,

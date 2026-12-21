@@ -98,6 +98,7 @@ export interface LocalConversationControllerOptions {
 
 export class DesktopConversationChannel implements ChannelAdapter {
   readonly platform = DESKTOP_PLATFORM;
+  readonly responseStream = { tool_use_mode: "full" } as const;
 
   constructor(private readonly outbound: (request: OutboundRequest) => Promise<void> | void) {}
 

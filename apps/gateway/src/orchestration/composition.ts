@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type {
   AgentJob,
   JsonObject,
@@ -14,6 +14,7 @@ import type {
 import { ChannelRegistry, type ChannelAdapter } from "../channels/registry";
 import { GatewayEmitter } from "../channels/emitter";
 import { FeishuAdapter, type FeishuAdapterOptions } from "../channels/feishu/adapter";
+import { FeishuOwnerAccess, FeishuOwnerFile } from "../channels/feishu/owner";
 import { GatewayLifecycle } from "./lifecycle";
 import { SessionRouter } from "./router";
 import { DesktopConversationChannel, LocalConversationController } from "./local-conversation";
@@ -57,7 +58,7 @@ export interface DirectGatewayCompositionOptions {
   runtime: DirectAgentRuntime;
   bootId?: string;
   channels?: readonly ChannelAdapter[];
-  feishu?: Omit<FeishuAdapterOptions, "store" | "hasInflight">;
+  feishu?: Omit<FeishuAdapterOptions, "store" | "hasInflight" | "owner">;
   onRunFailure?: (handle: RunHandle, error: Error) => void;
   onObserverError?: (error: Error) => void;
   onConversationActivity?: (activity: DesktopConversationActivityPayload) => void;
@@ -77,6 +78,9 @@ export interface DirectGatewayComposition {
     channels: ChannelRegistry;
     lifecycle: GatewayLifecycle;
     emitter?: GatewayEmitter;
+    /** Present only when the Feishu channel is configured. */
+    feishuOwner?: FeishuOwnerAccess;
+    retryFeishuConnection?: () => Promise<void>;
   };
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -104,7 +108,12 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
   const active = new Map<string, { handle: RunHandle; promise: Promise<void> }>();
   const runtimePort: RuntimePort = {
     startTurn: async (job, handle) => {
-      const promise = options.runtime.runTurn(job, handle).then(
+      // Resolve at dispatch so queued and requeued turns use their current channel's policy.
+      const stream = channels.responseStreamFor(String(job.source.platform ?? ""));
+      const routedJob = { ...job };
+      if (stream) routedJob.response_stream = stream;
+      else delete routedJob.response_stream;
+      const promise = options.runtime.runTurn(routedJob, handle).then(
         (outcome) => {
           scheduler.handleRuntimeEvent({
             kind: "runtime.turn.completed",
@@ -161,14 +170,22 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
     scheduler.setRuntimeReady(options.runtime.isReady);
   };
 
-  if (options.feishu) {
-    channels.register(new FeishuAdapter({
+  const feishuOwner = options.feishu
+    ? new FeishuOwnerAccess({
+        file: new FeishuOwnerFile(join(dirname(bindingsPath), "feishu-owner.json")),
+        appId: options.feishu.config.appId,
+      })
+    : undefined;
+  const feishuAdapter = options.feishu
+    ? new FeishuAdapter({
       ...options.feishu,
+      ...(feishuOwner ? { owner: feishuOwner } : {}),
       projectRoot: options.projectRoot,
       store: options.storage,
       hasInflight: () => scheduler.hasInflightJobs(),
-    }));
-  }
+    })
+    : undefined;
+  if (feishuAdapter) channels.register(feishuAdapter);
   conversations = new LocalConversationController({
     storage: options.storage,
     scheduler,
@@ -226,6 +243,8 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
     channels,
     lifecycle,
     ...(emitter ? { emitter } : {}),
+    ...(feishuOwner ? { feishuOwner } : {}),
+    ...(feishuAdapter ? { retryFeishuConnection: () => feishuAdapter.retryFailedConnection() } : {}),
   };
   return {
     parts,

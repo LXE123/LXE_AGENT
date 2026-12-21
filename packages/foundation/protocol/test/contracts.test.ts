@@ -20,6 +20,16 @@ describe("protocol contracts", () => {
     expect(validateEmitRequest({ ...validEmitRequest, turn_id: "" })).toBe(false);
   });
 
+  test("accepts an optional response stream with a bounded tool display policy", async () => {
+    const { validateAgentJob } = await loadProtocol();
+    for (const tool_use_mode of ["off", "on", "full"]) {
+      expect(validateAgentJob({ ...validAgentJob, response_stream: { tool_use_mode } })).toBe(true);
+    }
+    for (const response_stream of [null, true, {}, { tool_use_mode: "unknown" }, { tool_use_mode: "on", show_input: true }]) {
+      expect(validateAgentJob({ ...validAgentJob, response_stream })).toBe(false);
+    }
+  });
+
   test("rejects a payload with the wrong field shape", async () => {
     const { validateAgentJob } = await loadProtocol();
 
