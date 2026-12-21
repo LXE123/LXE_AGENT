@@ -37,7 +37,13 @@ for (const cancelled of [false, true]) {
     tools.register({ name: "mcp_image", source: "mcp", exposure: "direct", description: "image fixture", input_schema: { type: "object" }, execute: async () => ({ content: [image] }) });
     const controller = new AbortController();
     const handle = () => ({ signal: controller.signal, get cancelled() { return controller.signal.aborted; }, drainSteering: () => [], registerProcess: () => () => {} });
-    const job = (turn: string, blocks: JsonObject[] = []): AgentJob => ({ job_id: turn, session_id: "s1", session_key: "s1", response_route_id: "r1", user_id: "u1", conversation_id: "c1", is_group: false, message_id: turn, user_input: "look", job_kind: "turn", sender_nick: "test", source: { platform: "desktop" }, raw_data: {}, user_content_blocks: blocks, diagnostics: [], workspace: resolveWorkspaceContext(root) });
+    const job = (turn: string, blocks: JsonObject[] = []): AgentJob => ({
+      job_id: turn, session_id: "s1", session_key: "s1", response_route_id: "r1",
+      response_stream: { tool_use_mode: "full" }, user_id: "u1", conversation_id: "c1", is_group: false,
+      message_id: turn, user_input: "look", job_kind: "turn", sender_nick: "test",
+      source: { platform: "desktop" }, raw_data: {}, user_content_blocks: blocks, diagnostics: [],
+      workspace: resolveWorkspaceContext(root),
+    });
     const requests: RuntimeMessage[][] = [], stream: DesktopStreamBatchRequest[] = [];
     let calls = 0;
     const provider: RuntimeProvider = {

@@ -50,6 +50,7 @@ const job = (overrides: Partial<AgentJob> = {}): AgentJob => ({
   session_id: "s1",
   session_key: "agent:main:feishu:dm:c1",
   response_route_id: "r1",
+  response_stream: { tool_use_mode: "on" },
   user_id: "u1",
   conversation_id: "c1",
   is_group: false,
@@ -1796,7 +1797,7 @@ describe("TypeScriptAgentRuntime", () => {
 
   test("preserves tool paths on every channel while honoring result detail settings", async () => {
     const artifact = "/private/var/artifacts/report.json";
-    const streamFor = async (platform: string): Promise<{ detail: string; results: string[] }> => {
+    const streamFor = async (platform: string, mode: "on" | "full"): Promise<{ detail: string; results: string[] }> => {
       const responses: AssistantMessage[] = [
         messageFixture({
           content: [{ type: "tool_call", id: "tool-1", name: "read", arguments: { path: artifact } }],
@@ -1823,13 +1824,13 @@ describe("TypeScriptAgentRuntime", () => {
         provider: { summarize, turn: async () => responses.shift()! },
         emitter: { emit: async (request) => { emitted.push(request); }, typing: async () => undefined },
         systemPrompt: "test",
-        // The Feishu-owned default, which used to decide this for every platform.
-        display: { model: "m", contextWindowTokens: 200_000, toolUseMode: "on" },
+        display: { model: "m", contextWindowTokens: 200_000 },
       });
       await runtime.start();
       await runtime.runTurn({
         ...job(),
         source: { platform, chat_id: "s1", chat_type: "dm" },
+        response_stream: { tool_use_mode: mode },
         session_key: `agent:main:${platform}:session:s1`,
       }, handle());
       await runtime.stop();
@@ -1847,13 +1848,34 @@ describe("TypeScriptAgentRuntime", () => {
       };
     };
 
-    // Feishu keeps its configured result visibility without rewriting paths.
-    expect(await streamFor("feishu")).toEqual({ detail: artifact, results: [] });
-    // Desktop still includes results for its expandable tool cards.
-    const desktop = await streamFor("desktop");
+    expect(await streamFor("custom", "on")).toEqual({ detail: artifact, results: [] });
+    expect((await streamFor("custom", "full")).results).toEqual([expect.stringContaining("ok")]);
+    const desktop = await streamFor("desktop", "full");
     expect(desktop.detail).toBe(artifact);
     expect(desktop.results).toHaveLength(1);
     expect(desktop.results[0]).toContain("ok");
+  });
+
+  test("delivers a single final reply when the route did not request streaming", async () => {
+    const emitted: EmitRequest[] = [];
+    const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
+      store: new MemoryStore(), tools: new ToolRegistry(), systemPrompt: "test",
+      provider: {
+        summarize,
+        turn: async request => {
+          await request.onEvent?.(eventFixture("text_delta", "text-1", "partial"));
+          return messageFixture({ content: [{ type: "text", text: "done" }], stopReason: "stop", usage: { input_tokens: 1, output_tokens: 1 } });
+        },
+      },
+      emitter: { emit: async request => { emitted.push(request); }, typing: async () => undefined },
+    });
+    const turn = job();
+    delete turn.response_stream;
+    await runtime.start();
+    try {
+      await runtime.runTurn(turn, handle());
+      expect(emitted).toEqual([expect.objectContaining({ emit_kind: "final", content: "done" })]);
+    } finally { await runtime.stop(); }
   });
 
   test("streams a CLI turn through the runtime emitter", async () => {
@@ -3155,7 +3177,7 @@ test("request anchors survive restart and power next-request display without sum
   const emitted: EmitRequest[] = [];
   const makeRuntime = () => new TypeScriptAgentRuntime({ permissionPolicy,
     store, tools: new ToolRegistry(), systemPrompt:"stable",
-    display: { model:"", contextWindowTokens:256000, toolUseMode:"full" },
+    display: { model:"", contextWindowTokens:256000 },
     provider: {
       summarize,
       turn: async request => {

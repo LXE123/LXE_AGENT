@@ -113,6 +113,7 @@ const fakeHostFactory = (fake: FakeHostOptions = {}): CreateHost =>
       health: () => ({ ready: true }),
       updateSkillPermissions: () => undefined,
       runTurn: async (job, handle) => {
+        expect(job.response_stream).toEqual({ tool_use_mode: "on" });
         fake.prompts?.push(job.user_input);
         if (fake.waitForAbort) {
           const unregister = handle.registerProcess({

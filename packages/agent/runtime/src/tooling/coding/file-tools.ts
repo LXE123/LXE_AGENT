@@ -150,7 +150,7 @@ export function createFileTools(dependencies: FileToolDependencies): ToolDefinit
         if (detectReadImageMime(head)) {
           const data = await readFile(path, { signal });
           await assertFileVersionUnchanged(path, version);
-          const prepared = await imageProcessor.process(data, "read");
+          const prepared = await imageProcessor.process(data);
           assertActive(signal);
           ledger.recordVersion(context.session_id, path, version);
           const scale = prepared.processed.width > 0 ? prepared.original.width / prepared.processed.width : 1;

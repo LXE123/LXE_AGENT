@@ -53,6 +53,7 @@ const runtime = new TypeScriptAgentRuntime({ store, tools: registry, permissionP
 } } });
 await runtime.start();
 const job: AgentJob = { job_id: "image-turn", session_id: "image-fixture", session_key: "image-fixture", response_route_id: "route",
+  response_stream: { tool_use_mode: "full" },
   user_id: "test", conversation_id: "test", is_group: false, message_id: "message", user_input: "Read two pictures", job_kind: "turn",
   sender_nick: "Tester", source: { platform: "desktop" }, raw_data: {}, user_content_blocks: [{ type: "local_file", attachment_id: "image-one", turn_id: "image-turn", path: paths[0]!,
     name: "image-0.png", size_bytes: 1, media_type: "image/png", ts: 1 },

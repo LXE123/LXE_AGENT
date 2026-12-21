@@ -38,6 +38,15 @@
     "response_route_id": {
       "type": "string"
     },
+    "response_stream": {
+      "description": "Request live updates for this route. Omit for final-only delivery.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool_use_mode"],
+      "properties": {
+        "tool_use_mode": { "enum": ["off", "on", "full"] }
+      }
+    },
     "user_id": {
       "type": "string",
       "minLength": 1

@@ -104,7 +104,12 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
   const active = new Map<string, { handle: RunHandle; promise: Promise<void> }>();
   const runtimePort: RuntimePort = {
     startTurn: async (job, handle) => {
-      const promise = options.runtime.runTurn(job, handle).then(
+      // Resolve at dispatch so queued and requeued turns use their current channel's policy.
+      const stream = channels.responseStreamFor(String(job.source.platform ?? ""));
+      const routedJob = { ...job };
+      if (stream) routedJob.response_stream = stream;
+      else delete routedJob.response_stream;
+      const promise = options.runtime.runTurn(routedJob, handle).then(
         (outcome) => {
           scheduler.handleRuntimeEvent({
             kind: "runtime.turn.completed",
