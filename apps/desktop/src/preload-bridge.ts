@@ -1,4 +1,5 @@
 import type {
+  TeamCatalogSession,
   BackgroundTaskChangedPayload,
   DesktopCloudState,
   DesktopConversationEvent,
@@ -113,6 +114,14 @@ export function createDesktopBridge(
       },
       listInputAssets: () => ipc.invoke(IPC_CHANNELS.listInputAssets),
       revealInputAssetSlot: (slot) => ipc.invoke(IPC_CHANNELS.revealInputAssetSlot, slot),
+      teamCatalogSession: () => ipc.invoke(IPC_CHANNELS.teamCatalogSession),
+      onTeamCatalogSession: listener => {
+        const handler: IpcListener = (_event, state) => listener(state as TeamCatalogSession);
+        ipc.on(IPC_CHANNELS.teamCatalogSession, handler);
+        return () => ipc.removeListener(IPC_CHANNELS.teamCatalogSession, handler);
+      },
+      teamCatalogList: (epoch, query) => ipc.invoke(IPC_CHANNELS.teamCatalogList, epoch, query),
+      teamCatalogAction: (epoch, request) => ipc.invoke(IPC_CHANNELS.teamCatalogAction, epoch, request),
       teamSkillsBrowser: (mountSrc, command) => ipc.invoke(IPC_CHANNELS.teamSkillsBrowser, mountSrc, command),
       teamSkillsView: action => ipc.invoke(IPC_CHANNELS.teamSkillsView, action),
       teamSkillUseResult: (requestId, error) => ipc.invoke(IPC_CHANNELS.teamSkillUseResult, requestId, error),

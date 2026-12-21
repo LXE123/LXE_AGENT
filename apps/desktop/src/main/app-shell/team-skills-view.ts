@@ -1,3 +1,5 @@
+import type { NativeTeamCatalog } from "./native-team-catalog";
+import type { TeamCatalogQuery, TeamCatalogAction } from "@lxe/desktop-protocol/team-skills";
 import { randomUUID } from "node:crypto";
 import { app, session, shell, type DownloadItem, type NavigationEntry, type WebContents } from "electron";
 import { createLogger } from "@lxe/core";
@@ -10,6 +12,7 @@ const logger = createLogger("desktop.team-skills");
 const partition = "persist:lxe-workbench-team-skills";
 
 interface CatalogHost {
+  catalog?: NativeTeamCatalog;
   preload: string;
   versions(ids: string[]): Promise<Record<string, string>>;
   install(ticket: TeamInstallTicket, replaceLocalName?: string): Promise<TeamInstallResult>;
@@ -92,6 +95,84 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     },
   });
 
+  async function uninstallTeamSkill(host: CatalogHost, id: string, installedVersion: string, checkActive: () => void) {
+    if (changingSkills.has(id)) throw new Error("该技能正在处理，请稍后重试");
+    changingSkills.add(id);
+    try {
+      const target = await host.uninstallTarget(id, installedVersion);
+      checkActive();
+      if (!await host.confirmUninstall(target.name, installedVersion)) return false;
+      checkActive();
+      await host.recycle(target);
+      return true;
+    } finally { changingSkills.delete(id); budget.enforce(); }
+  }
+
+  async function useTeamSkill(host: CatalogHost, id: string, checkActive: () => void) {
+    if (changingSkills.has(id)) throw new Error("该技能正在处理，请稍后重试");
+    changingSkills.add(id);
+    try {
+      const target = await resolveTeamUse(host, id, checkActive);
+      if (!target) return;
+      checkActive();
+      if (dashboard.isDestroyed()) throw new Error("LXE 主窗口已关闭");
+      // Start the acknowledgement timeout only after the user has chosen a destination.
+      const requestId = randomUUID();
+      await new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => settle(new Error("30 秒内没有收到 LXE 主窗口的结果，请检查技能是否已打开")), 30_000);
+        function settle(error?: Error) {
+          clearTimeout(timer);
+          useRequests.delete(requestId);
+          if (error) reject(error); else resolve();
+        }
+        useRequests.set(requestId, settle);
+        try {
+          dashboard.send(IPC_CHANNELS.teamSkillUseRequested, { requestId, ...target } satisfies TeamUseRequest);
+        } catch (error) {
+          settle(error instanceof Error ? error : new Error(String(error)));
+        }
+      });
+    } finally { changingSkills.delete(id); budget.enforce(); }
+  }
+
+  if (host?.catalog) {
+    const catalog = host.catalog;
+    function trusted(event: Electron.IpcMainInvokeEvent) {
+      if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
+    }
+    const unsubscribe = catalog.watch(state => {
+      if (dashboard.isDestroyed()) return;
+      history = undefined;
+      page.setVisible(false);
+      release();
+      dashboard.send(IPC_CHANNELS.teamCatalogSession, state);
+    });
+    dashboard.once("destroyed", unsubscribe);
+    dashboard.ipc.handle(IPC_CHANNELS.teamCatalogSession, event => {
+      trusted(event);
+      return catalog.session();
+    });
+    dashboard.ipc.handle(IPC_CHANNELS.teamCatalogList, (event, epoch: number, query: TeamCatalogQuery) => {
+      trusted(event);
+      return catalog.list(epoch, query, host);
+    });
+    dashboard.ipc.handle(IPC_CHANNELS.teamCatalogAction, async (event, epoch: number, request: TeamCatalogAction) => {
+      const checkActive = () => { trusted(event); catalog.check(epoch); };
+      checkActive();
+      const { action, id, version } = request;
+      if (!validTeamSkillId(id) || !validTeamVersion(version)) throw new Error("Invalid team skill");
+      if (action === "uninstall") return uninstallTeamSkill(host, id, version, checkActive);
+      if (action === "use") {
+        await useTeamSkill(host, id, checkActive);
+        return true;
+      }
+      if (action !== "install" || changingSkills.has(id)) throw new Error("Invalid or busy team skill");
+      changingSkills.add(id);
+      try { return await catalog.install(epoch, id, version, host, request.installed); }
+      finally { changingSkills.delete(id); budget.enforce(); }
+    });
+  }
+
   dashboard.ipc.handle(IPC_CHANNELS.teamSkillsView, (event, action: unknown) => {
     if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
     if (action === "hide") {
@@ -99,6 +180,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       return null;
     }
     if (action !== "show" && action !== "retry") throw new Error("Unknown team skills view action");
+    if (host?.catalog && host.catalog.session().mode !== "device") throw new Error("Use the account catalog");
     page.setVisible(true);
     if (action === "retry") {
       history = undefined;
@@ -211,47 +293,15 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
         if (!Array.isArray(ids) || ids.length > 100 || !ids.every(validTeamSkillId)) throw new Error("无效的技能 ID 列表");
         return host.versions(ids);
       });
-      guest.ipc.handle(IPC_CHANNELS.teamSkillUninstall, async (event, id: unknown, installedVersion: unknown) => {
+      guest.ipc.handle(IPC_CHANNELS.teamSkillUninstall, (event, id: unknown, installedVersion: unknown) => {
         requireCatalog(event);
         if (!validTeamSkillId(id) || !validTeamVersion(installedVersion)) throw new Error("无效的技能 ID 或本机版本");
-        if (changingSkills.has(id)) throw new Error("该技能正在处理，请稍后重试");
-        changingSkills.add(id);
-        try {
-          const target = await host.uninstallTarget(id, installedVersion);
-          requireCatalog(event);
-          if (!await host.confirmUninstall(target.name, installedVersion)) return false;
-          requireCatalog(event);
-          await host.recycle(target);
-          return true;
-        } finally { changingSkills.delete(id); budget.enforce(); }
+        return uninstallTeamSkill(host, id, installedVersion, () => requireCatalog(event));
       });
-      guest.ipc.handle(IPC_CHANNELS.teamSkillUse, async (event, id: unknown) => {
+      guest.ipc.handle(IPC_CHANNELS.teamSkillUse, (event, id: unknown) => {
         requireCatalog(event);
         if (!validTeamSkillId(id)) throw new Error("无效的技能 ID");
-        if (changingSkills.has(id)) throw new Error("该技能正在处理，请稍后重试");
-        changingSkills.add(id);
-        try {
-          const target = await resolveTeamUse(host, id, () => requireCatalog(event));
-          if (!target) return;
-          requireCatalog(event);
-          if (dashboard.isDestroyed()) throw new Error("LXE 主窗口已关闭");
-          // Start the acknowledgement timeout only after the user has chosen a destination.
-          const requestId = randomUUID();
-          await new Promise<void>((resolve, reject) => {
-            const timer = setTimeout(() => settle(new Error("30 秒内没有收到 LXE 主窗口的结果，请检查技能是否已打开")), 30_000);
-            function settle(error?: Error) {
-              clearTimeout(timer);
-              useRequests.delete(requestId);
-              if (error) reject(error); else resolve();
-            }
-            useRequests.set(requestId, settle);
-            try {
-              dashboard.send(IPC_CHANNELS.teamSkillUseRequested, { requestId, ...target } satisfies TeamUseRequest);
-            } catch (error) {
-              settle(error instanceof Error ? error : new Error(String(error)));
-            }
-          });
-        } finally { changingSkills.delete(id); budget.enforce(); }
+        return useTeamSkill(host, id, () => requireCatalog(event));
       });
       const approvals = new Map<string, { token: string; version: string; sha256: string; localName: string }>();
       guest.on("did-start-navigation", event => { if (event.isMainFrame && !event.isSameDocument) approvals.clear(); });

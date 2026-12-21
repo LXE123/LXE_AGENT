@@ -3,6 +3,7 @@ import { sendEditingShortcut, titlebarMenuTemplate } from "./main/app-shell/titl
 import { conversationLinkMenuTemplate, type ConversationMenuCommand } from "./main/conversations/conversation-link-menu";
 import { WINDOWS_TITLEBAR_COLOURS } from "./main/app-shell/window-options";
 import type { DesktopTitlebarAction } from "@lxe/desktop-protocol";
+import { NativeTeamCatalog } from "./main/app-shell/native-team-catalog";
 import { registerTeamSkillsGuest } from "./main/app-shell/team-skills-view";
 import { ManualToolsService } from "./main/manual-tools/service";
 import { dirname } from "node:path";
@@ -766,6 +767,7 @@ async function bootstrap(): Promise<void> {
   if (desktopPlatform !== "darwin") window.setMenuBarVisibility(false);
   const catalogWindow = window;
   registerTeamSkillsGuest(catalogWindow.webContents, manualTools?.browsers, {
+    catalog: new NativeTeamCatalog(account, cloudFetch),
     preload: join(import.meta.dirname, "team-skills-preload.cjs"),
     versions: ids => gateway.dashboardCall({ operation: "skills.team.versions", input: { ids } }),
     install: (ticket, replaceLocalName) => gateway.dashboardCall({ operation: "skills.team.install", input: { ticket, ...(replaceLocalName && { replaceLocalName }) } }),

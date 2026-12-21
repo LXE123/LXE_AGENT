@@ -1,6 +1,9 @@
 export const IPC_CHANNELS = {
   showTitlebarMenu: "lxe:desktop:titlebar-menu",
   conversationLinkMenu: "lxe:desktop:conversation-link-menu",
+  teamCatalogSession: "lxe:desktop:team-catalog-session",
+  teamCatalogList: "lxe:desktop:team-catalog-list",
+  teamCatalogAction: "lxe:desktop:team-catalog-action",
   teamSkillsBrowser: "lxe:workbench:team-skills-browser",
   teamSkillVersions: "lxe:catalog:versions",
   teamSkillUninstall: "lxe:catalog:uninstall",

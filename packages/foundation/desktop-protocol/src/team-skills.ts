@@ -54,3 +54,20 @@ export interface TeamSkillsBrowserState {
   canGoBack: boolean;
   canGoForward: boolean;
 }
+
+export type TeamCatalogSession = { mode: "device" | "account" | "expired"; epoch: number };
+export type TeamCatalogQuery = {
+  page: number; q: string; tag: string | null; department: string | null;
+  sort: "smart" | "downloads" | "updated" | "name";
+};
+export type TeamDepartment = { openId: string; name: string };
+export type TeamCatalogItem = {
+  id: string; name: string; displayName: string | null; description: string; version: string;
+  tags: string[]; departments: TeamDepartment[]; icon: string; iconColor: string;
+  downloadUsers: number; size: number; updatedAt: string;
+};
+export type TeamCatalogPage = {
+  items: TeamCatalogItem[]; departments: (TeamDepartment & { count: number })[];
+  tags: string[]; total: number; page: number; installed: Record<string, string>;
+};
+export type TeamCatalogAction = { action: "install" | "uninstall" | "use"; id: string; version: string; installed?: string };

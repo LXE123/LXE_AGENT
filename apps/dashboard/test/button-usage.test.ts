@@ -53,6 +53,7 @@ const allowed = {
   "features/stats/UsageDailyChart.tsx": 1, // interactive chart bar.
   "features/tools/view.tsx": 2, // catalog section disclosure, catalog item card.
   "features/workbench/skill-task-view.tsx": 1, // two-line run history row.
+  "features/team-skills/native-catalog.tsx": 1, // multi-line skill row opens details, like the workbench tool card.
   "features/workbench/index-view.tsx": 1, // workbench tool card.
   "features/workspace-apps/WorkspaceOpenButton.tsx": 2, // split open-with control.
   "shared/navigation-rail.tsx": 1, // navigation rail item.

@@ -1,3 +1,5 @@
+import { NativeCatalog } from "./native-catalog";
+import type { TeamCatalogSession } from "@lxe/desktop-protocol/team-skills";
 import { Notice } from "../../shared/ui/notice";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
@@ -9,6 +11,32 @@ import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
 import "./theme.css";
 
 export function TeamSkillsPage({ visible }: { visible: boolean }) {
+  const copy = useUiText().teamSkills.catalog;
+  const desktop = window.lxe?.desktop;
+  const [state, setState] = useState<TeamCatalogSession | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!desktop?.teamCatalogSession) return;
+    let active = true;
+    const apply = (session: TeamCatalogSession) => {
+      if (!active) return;
+      setFailed(false);
+      setState(old => !old || session.epoch >= old.epoch ? session : old);
+    };
+    const stop = desktop.onTeamCatalogSession(apply);
+    void desktop.teamCatalogSession().then(apply).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; stop(); };
+  }, [desktop, attempt]);
+  if (!desktop?.teamCatalogSession || state?.mode === "device") return <WebCatalog visible={visible} />;
+  if (!visible) return null;
+  if (failed) return <Notice tone="danger" action={<Button onClick={() => setAttempt(n => n + 1)}>{copy.retry}</Button>}>{copy.error}</Notice>;
+  if (!state) return <LoadingState />;
+  if (state.mode === "expired") return <Notice tone="warning">{copy.expired}</Notice>;
+  return <NativeCatalog key={state.epoch} epoch={state.epoch} />;
+}
+
+function WebCatalog({ visible }: { visible: boolean }) {
   const t = useUiText(), copy = t.teamSkills;
   const viewport = useRef<HTMLDivElement>(null);
   const [confirmed, setConfirmed] = useState(false);
