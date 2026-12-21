@@ -29,6 +29,21 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
       typeof window.browserRefs, typeof require, typeof process]`);
   assert.deepEqual(globals.result, [42, true, "Second page", "undefined", "undefined", "undefined"]);
   assert.deepEqual((await run("return {answer: await Promise.resolve(42)}")).result, { answer: 42 });
+  // The last expression can itself be a Promise even without a top-level await.
+  assert.equal((await run("Promise.resolve(42)")).result, 42);
+  const later = "await new Promise(resolve => setTimeout(resolve, 25))";
+  const asyncResult = await run(`(async () => {
+    window.runs = (window.runs || 0) + 1;
+    ${later};
+    return { runs: window.runs, answer: 42 };
+  })()`);
+  assert.deepEqual(asyncResult.result, { runs: 1, answer: 42 });
+  assert.equal((await run(`(async () => { ${later}; window.finished = true })()`)).type, "undefined");
+  assert.equal(await wc.executeJavaScript("window.finished"), true);
+  await assert.rejects(run(`(async () => {
+    ${later};
+    throw new Error('delayed rejection');
+  })()`), /delayed rejection/);
   assert.equal((await run("void 0")).type, "undefined");
   assert.equal((await run("null")).result, null);
   assert.equal((await run("'a'.repeat(40000)")).truncated, true);
@@ -68,6 +83,38 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
   await assert.rejects(pending, /timeout|timed out/i);
   clean();
   assert.equal((await run("window.calls")).result, 1);
+
+  // Cancel while awaiting the script itself, then while awaiting its returned Promise.
+  // The former creates its result handle only after the tool has already exited.
+  const send = debug.sendCommand.bind(debug);
+  for (const topLevelAwait of [true, false]) {
+    const stop = new AbortController();
+    const waiting = Promise.withResolvers<void>();
+    let evaluation: Promise<{ result: { objectId?: string } }> | undefined;
+    debug.sendCommand = (method, ...args) => {
+      const response = send(method, ...args);
+      if (method === "Runtime.evaluate") evaluation = response;
+      if (method === (topLevelAwait ? "Runtime.evaluate" : "Runtime.callFunctionOn")) waiting.resolve();
+      return response;
+    };
+    try {
+      const text = "new Promise(resolve => { window.finishScript = resolve })";
+      const running = run(topLevelAwait ? "await " + text : text, stop.signal);
+      await Promise.race([waiting.promise, running.then(() => assert.fail("Promise returned early"))]);
+      await assert.rejects(run("window.calls++"), /in progress/);
+      stop.abort();
+      await assert.rejects(running, /abort/i);
+    } finally {
+      debug.sendCommand = send;
+      stop.abort();
+      await wc.executeJavaScript("window.finishScript({ ok: true })");
+    }
+    const objectId = (await evaluation)?.result.objectId;
+    assert(objectId);
+    assert.equal((await run("Promise.resolve(window.calls)")).result, 1);
+    await assert.rejects(send("Runtime.getProperties", { objectId }), /object/i);
+    clean();
+  }
 
   // Detach during a pending evaluation, then verify that the next call can attach.
   const detached = assert.rejects(run("document.title='detach'; await new Promise(() => {})"), /detach|closed|target/i);

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { sanitizeLogValueWithPolicy } from "@lxe/core";
 import { safeErrorText } from "@lxe/desktop-protocol/rpc-error";
 import type { Browser } from "./browsers";
@@ -5,7 +6,7 @@ import { sensitiveValues } from "./browser-mask";
 import { interruptible } from "./browser-page";
 
 interface Evaluation {
-  result: { type: string; value?: unknown; unserializableValue?: string };
+  result: { type: string; objectId?: string; value?: unknown; unserializableValue?: string };
   exceptionDetails?: {
     scriptId?: string;
     stackTrace?: unknown;
@@ -73,7 +74,23 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
     if (event.isMainFrame) stopped.abort(new Error("The page started navigating."));
   };
   const closed = () => stopped.abort(new Error("Browser tab was closed or detached."));
+  const objectGroup = `sidebar-script:${randomUUID()}`;
   let sent = false;
+  function release() {
+    if (!lifetime.aborted && !wc.isDestroyed() && debug.isAttached()) {
+      void debug.sendCommand("Runtime.releaseObjectGroup", { objectGroup }).catch(() => {});
+    }
+  }
+  function evaluate(method: "Runtime.evaluate" | "Runtime.callFunctionOn", params: object): Promise<Evaluation> {
+    current();
+    sent = true;
+    const pending = debug.sendCommand(method, { ...params, awaitPromise: true, objectGroup });
+    return interruptible(pending, signal).catch(error => {
+      // Cancellation stops our wait. Chromium may still create a handle after finally ran.
+      if (signal.aborted) void pending.then(release, () => {});
+      throw error;
+    });
+  }
   wc.on("did-start-navigation", navigate);
   wc.once("destroyed", closed);
   try {
@@ -83,13 +100,11 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
     current();
     const before = await sensitiveValues(wc, signal);
     function run(expression: string, replMode: boolean): Promise<Evaluation> {
-      current();
-      sent = true;
       const start = performance.now();
-      return interruptible(debug.sendCommand("Runtime.evaluate", {
-        expression, uniqueContextId, replMode, awaitPromise: true, returnByValue: true, objectGroup: "sidebar-script",
+      return evaluate("Runtime.evaluate", {
+        expression, uniqueContextId, replMode, returnByValue: !replMode,
         allowUnsafeEvalBlockedByCSP: false, timeout: executionMs,
-      }), signal).catch(error => {
+      }).catch(error => {
         // Chromium may report just "Internal error" for a terminated evaluation.
         const elapsed = Math.round(performance.now() - start);
         if (elapsed >= executionMs && error instanceof Error) {
@@ -106,6 +121,14 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
         error.exception.description === "SyntaxError: Illegal return statement") {
       response = await run(`(async () => {\n${text}\n})()`, false);
     }
+    // REPL mode awaits a wrapper whose last expression can still be a Promise.
+    // Resolve the original handle outside REPL mode without running the script again.
+    if (!response.exceptionDetails && response.result.objectId) {
+      response = await evaluate("Runtime.callFunctionOn", {
+        objectId: response.result.objectId, functionDeclaration: "function() { return this; }",
+        returnByValue: true,
+      });
+    }
     current();
     const after = await sensitiveValues(wc, signal);
     current();
@@ -118,8 +141,6 @@ export async function evaluatePage(tab: Browser, text: string, request: AbortSig
   } finally {
     wc.off("did-start-navigation", navigate);
     wc.off("destroyed", closed);
-    if (!lifetime.aborted && !wc.isDestroyed() && debug.isAttached()) {
-      void debug.sendCommand("Runtime.releaseObjectGroup", { objectGroup: "sidebar-script" }).catch(() => {});
-    }
+    release();
   }
 }
