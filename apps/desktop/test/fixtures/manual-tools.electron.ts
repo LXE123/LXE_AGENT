@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, webContents } from "electron";
 import { strict as assert } from "node:assert";
 import { createServer } from "node:http";
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { IPC_CHANNELS } from "../../src/ipc-channels";
 import { ManualToolsService } from "../../src/main/manual-tools/service";
@@ -12,11 +12,17 @@ app.on("window-all-closed", () => {});
 const profile = process.argv[4]!;
 const restart = process.argv[5] === "restart";
 app.setPath("userData", profile);
+app.setPath("sessionData", profile);
 const wait = async (condition: () => unknown | Promise<unknown>, label: string) => { const deadline = Date.now() + 20000; while (Date.now() < deadline) { if (await condition()) return; await delay(40); } throw new Error(`Timed out: ${label}`); };
 void app.whenReady().then(async () => {
   const root = resolve(process.argv[3]!), workspace = join(profile, "工作区 space"); mkdirSync(workspace, { recursive: true }); writeFileSync(join(workspace, "cwd-marker.txt"), "workspace marker");
   const win = new BrowserWindow({ show: true, width: 1200, height: 820, webPreferences: { preload: join(root, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, webviewTag: true } });
-  const service = new ManualToolsService(() => win, root, async id => id === "missing" ? undefined : id === "isolated" ? profile : workspace); service.register();
+  const index = join(profile, "sidebar-browser", "index.json");
+  if (!restart) {
+    mkdirSync(join(profile, "sidebar-browser"));
+    writeFileSync(index, "{invalid", { flag: "wx" });
+  }
+  const service = new ManualToolsService(() => win, root, async id => id === "missing" ? undefined : id === "other" ? profile : workspace); service.register();
   ipcMain.handle(IPC_CHANNELS.getWorkspaceApplications, () => []);
   registerTeamSkillsGuest(win.webContents, service.browsers);
   const externalRequests: string[] = [];
@@ -51,7 +57,7 @@ void app.whenReady().then(async () => {
   const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const js = (code: string) => win.webContents.executeJavaScript(code);
   const click = (selector: string) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  const activeTab = () => ["a", "b", "isolated"].flatMap(id => service.browsers.tabs(id)).find(tab => tab.budgetPage.visible);
+  const activeTab = () => ["a", "b", "other"].flatMap(id => service.browsers.tabs(id)).find(tab => tab.budgetPage.visible);
   const activeGuest = async () => activeTab()?.contents;
   const hasFavicon = () => js("document.querySelector('.file-tabs [aria-selected=true] img')?.naturalWidth === 32");
   const passed: string[] = [];
@@ -74,15 +80,20 @@ void app.whenReady().then(async () => {
       assert.ok(await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.a')).tabs.find(tab => tab.name === '/popup')?.favicon"), "restored layout contains the saved icon");
       await wait(hasFavicon, "saved favicon before restoring the page");
       await expectSaved("b", "/shared");
-      await expectSaved("isolated", "/isolated");
+      await expectSaved("other", "/other");
       assert.deepEqual(restartPaths, []);
       passed.push("cold launch and session switches show saved titles and URLs without requests or guests");
 
       await click(".tool-browser-restore button");
-      await expectLoaded("/isolated");
+      await expectLoaded("/other");
+      assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), "saved");
+      assert.equal((await (await activeGuest())!.session.cookies.get({ name: "remember" })).length, 1);
       await expectSaved("b", "/shared");
       await click("[data-preview-refresh]");
       await expectLoaded("/shared");
+      assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), "saved");
+      assert.equal((await (await activeGuest())!.session.cookies.get({ name: "remember" })).length, 1);
+      passed.push("persistent cookies and local storage survive restart across workspaces");
       await expectSaved("a", "/popup");
       win.focus();
       await js("document.querySelector('.browser-toolbar input').select()");
@@ -93,13 +104,35 @@ void app.whenReady().then(async () => {
       await win.webContents.insertText(address + "/replacement");
       await click(".browser-toolbar button[type=submit]");
       await expectLoaded("/replacement");
-      assert.deepEqual(restartPaths, ["/isolated", "/shared", "/replacement"]);
+      assert.deepEqual(restartPaths, ["/other", "/shared", "/replacement"]);
       passed.push("restore, refresh and a corrected address each request only the chosen page once");
 
       await win.loadFile(resolve(process.argv[2]!));
       await expectLoaded("/replacement");
       assert.equal(await js("document.querySelector('.tool-browser-restore') === null"), true);
       passed.push("reloading the dashboard in the same process reattaches the existing tab");
+
+      const changeMode = async (confirm: boolean) => {
+        await click('.browser-toolbar [aria-label="浏览器数据"]');
+        await wait(() => js("document.querySelector('.browser-storage-menu [aria-checked=true]')?.textContent.includes('所有对话共享')"), "default mode");
+        assert.equal(await js("document.querySelectorAll('.browser-storage-menu [role=menuitem]').length"), 1);
+        assert.equal(await js("document.querySelector('.browser-storage-menu [role=menuitem]').textContent"), "清除全部侧栏浏览数据");
+        await js("document.querySelectorAll('.browser-storage-menu [role=menuitemradio]')[1].click()");
+        await wait(() => js("document.querySelector('dialog[open]')?.textContent.includes('按对话隔离')"), "confirm scope");
+        await click(`dialog[open] footer button:${confirm ? "last" : "first"}-child`);
+        await wait(() => js("!document.querySelector('dialog[open]')"), "storage confirmation closed");
+      };
+      await changeMode(false);
+      assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), "saved");
+      await changeMode(true);
+      await wait(() => js("!!document.querySelector('.tool-browser-restore button')"), "manual restore after storage switch");
+      assert.equal(service.browsers.storage.mode, "session");
+      assert.equal(await activeGuest(), undefined);
+      assert.equal(service.browsers.tabs("other").length, 0);
+      await click(".tool-browser-restore button");
+      await expectLoaded("/replacement");
+      assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), undefined);
+      passed.push("toolbar confirmation, cancellation and explicit restore with a fresh browser");
 
       win.destroy(); await service.stop(); server.close();
       console.log("LXE_MANUAL_RESULT=" + JSON.stringify({ passed }));
@@ -146,11 +179,27 @@ void app.whenReady().then(async () => {
     await delay(600);
     await service.call({ operation: "terminal.write", input: { sessionId: "a", id: terminalId, data: process.platform === "win32" ? "Write-Output ('CTRL_' + 'OK')\r" : "printf '%s%s\\n' 'CTRL_' 'OK'\r" } });
     await wait(() => terminal().output.includes("CTRL_OK"), "Ctrl+C").catch(error => { console.error(JSON.stringify(terminal())); throw error; }); passed.push("resize and Ctrl+C");
-    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(3) button'); await wait(async () => Boolean(await activeGuest()), "sidebar WebContentsView");
+    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(3) button');
+    await wait(() => js("document.querySelector('.tool-error')?.textContent.includes('index.json')"), "index error on blank tab");
+    assert.equal(await js("document.querySelector('.browser-toolbar input').disabled"), false);
+    const dataMenu = '.browser-toolbar [aria-label="浏览器数据"]';
+    await click(dataMenu);
+    await wait(() => js("document.querySelector('.browser-storage-menu .ui-notice[role=alert]')?.textContent.includes('index.json')"), "storage error notice");
+    await click(dataMenu);
+    await wait(() => js("!document.querySelector('.browser-storage-menu')"), "dismiss storage error");
+    assert.equal(readFileSync(index, "utf8"), "{invalid");
+    unlinkSync(index);
+    await click(dataMenu);
+    await wait(() => js("!!document.querySelector('.browser-storage-menu [aria-checked=true]')"), "reopen after index repair");
+    await click(dataMenu);
     const externalButton = '[aria-label="用系统浏览器打开"]';
     assert.equal(await js(`document.querySelector(${JSON.stringify(externalButton)}).disabled`), true);
     const browserId = await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.a')).active");
-    await service.call({ operation: "browser.navigate", input: { sessionId: "a", id: browserId, url: address + "/first" } });
+    await js("document.querySelector('.browser-toolbar input').focus()");
+    await win.webContents.insertText(address + "/first");
+    await click(".browser-toolbar button[type=submit]");
+    await wait(async () => Boolean(await activeGuest()), "retry in the same blank tab");
+    passed.push("index failure keeps data intact and allows menu and address-bar retry");
     await wait(() => service.browsers.get("a", browserId)?.title === "/first" && !service.browsers.get("a", browserId)?.loading, "browser load");
     const wc = (await activeGuest())!;
     await wait(hasFavicon, "site SVG displayed as the browser tab icon");
@@ -161,7 +210,7 @@ void app.whenReady().then(async () => {
     await wc.loadURL(address + "/first");
     await wait(hasFavicon, "first page icon before navigating away");
     assert.equal(await wc.executeJavaScript("typeof window.lxe + ':' + typeof require"), "undefined:undefined"); passed.push("browser isolation");
-    await wc.executeJavaScript("document.cookie='test_cookie=yes';document.querySelector('#next').click()");
+    await wc.executeJavaScript("document.cookie='test_cookie=yes';document.cookie='remember=yes; Max-Age=3600';localStorage.fixture='saved';document.querySelector('#next').click()");
     await wait(() => wc.getURL() === address + "/second" && !wc.isLoading(), "second page committed");
     const backButton = '.browser-toolbar [aria-label="后退"]';
     const forwardButton = '.browser-toolbar [aria-label="前进"]';
@@ -185,10 +234,11 @@ void app.whenReady().then(async () => {
       return (await activeGuest())!;
     };
     await wc.executeJavaScript("document.querySelector('#entry').value='unfinished draft'");
-    const shared = await newBrowser("b", "/shared"), isolated = await newBrowser("isolated", "/isolated");
+    const shared = await newBrowser("b", "/shared"), other = await newBrowser("other", "/other");
     assert((await shared.session.cookies.get({ name: "test_cookie" })).length === 1);
-    assert((await isolated.session.cookies.get({ name: "test_cookie" })).length === 0);
-    assert.equal(shared.session.isPersistent(), false); passed.push("workspace profiles share and isolate in memory");
+    assert.equal(other.session, shared.session);
+    assert.notEqual(other.id, shared.id);
+    assert.equal(shared.session.isPersistent(), true); passed.push("different workspaces share the profile with independent tabs");
     await js("window.toolsFixture.setSession('a')");
     await wait(async () => (await activeGuest())?.id === wc.id, "switch back to the same live page");
     assert.equal(await wc.executeJavaScript("document.querySelector('#entry').value"), "unfinished draft");
@@ -270,7 +320,7 @@ void app.whenReady().then(async () => {
     await js("document.querySelector('.browser-toolbar input').setSelectionRange(5, 5)");
     win.webContents.sendInputEvent({ type: "keyDown", keyCode: "A", modifiers });
     win.webContents.sendInputEvent({ type: "keyUp", keyCode: "A", modifiers });
-    assert.ok(await js("(() => { const field = document.querySelector('.browser-toolbar input'); return field.selectionStart === 0 && field.selectionEnd === field.value.length; })()"), "select-all covers the entire editable URL");
+    await wait(() => js("(() => { const field = document.querySelector('.browser-toolbar input'); return field.selectionStart === 0 && field.selectionEnd === field.value.length; })()"), "select-all covers the entire editable URL");
     await win.webContents.insertText(address + "/unsubmitted");
     await wait(() => js(`document.querySelector('.browser-toolbar input').value === ${JSON.stringify(address + "/unsubmitted")}`), "typing replaces the selected URL");
     await click(externalButton);

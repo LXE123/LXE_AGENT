@@ -1,4 +1,19 @@
 export const toolsZh = {
+  browserStorage: {
+    menu: "浏览器数据", heading: "保留登录状态 · 全局设置",
+    shared: "所有对话共享", session: "按对话隔离", temporary: "直到退出应用",
+    sharedHint: "所有工作区的桌面和飞书对话共享登录状态，重启后保留",
+    sessionHint: "每个对话独立登录，重启后保留",
+    temporaryHint: "同一工作区共享，完整退出后清除",
+    clearWorkspace: "清除此工作区的浏览数据", clearSession: "清除此对话的浏览数据",
+    clearAll: "清除全部侧栏浏览数据", clear: "清除数据", change: "清除并切换",
+    switchTitle: (mode: string) => `切换到「${mode}」？`,
+    switchNote: "此设置适用于所有工作区。切换将关闭所有侧栏网页，清除原模式下的网站数据，需要重新登录。",
+    clearAllNote: "将关闭所有工作区中桌面和飞书对话的侧栏网页，并清除其 Cookie、登录状态和网站存储。",
+    clearWorkspaceNote: "将关闭此工作区所有对话的侧栏网页，并清除共享的 Cookie、登录状态和网站存储。桌面和飞书对话都会受到影响。",
+    clearSessionNote: "将关闭本对话的侧栏网页，并清除本对话的 Cookie、登录状态和网站存储。",
+    warning: "标签网址会保留，未提交的网页内容将丢失。", cancel: "取消",
+  },
   tools: {
     subtitle: "查看并管理可供 Agent 调用的工具集。",
     parameters: (count: string) => `${count} 个参数`,
@@ -31,6 +46,21 @@ export const toolsZh = {
 };
 
 export const toolsEn: typeof toolsZh = {
+  browserStorage: {
+    menu: "Browser data", heading: "Keep logins · App-wide",
+    shared: "Share across all conversations", session: "Separate by conversation", temporary: "Until quit",
+    sharedHint: "Desktop and Feishu share logins across all workspaces and restarts",
+    sessionHint: "Keep each conversation’s logins separate across restarts",
+    temporaryHint: "Share within each workspace until you quit the app",
+    clearWorkspace: "Clear this workspace’s browsing data", clearSession: "Clear this conversation’s browsing data",
+    clearAll: "Clear all sidebar browsing data", clear: "Clear data", change: "Clear and switch",
+    switchTitle: (mode: string) => `Switch to “${mode}”?`,
+    switchNote: "This applies to all workspaces. Switching closes all sidebar pages and clears the previous mode’s site data. You’ll need to sign in again.",
+    clearAllNote: "This closes sidebar pages in all desktop and Feishu conversations across all workspaces and clears their cookies, sign-ins and site storage.",
+    clearWorkspaceNote: "This closes sidebar pages in all desktop and Feishu conversations in this workspace and clears their shared cookies, sign-ins and site storage.",
+    clearSessionNote: "This closes sidebar pages in this conversation and clears its cookies, sign-ins and site storage.",
+    warning: "Tab URLs are kept. Unsaved changes on these pages will be lost.", cancel: "Cancel",
+  },
   tools: {
     subtitle: "View and manage the toolsets available to the agent.",
     parameters: (count: string) => `${count} parameters`,

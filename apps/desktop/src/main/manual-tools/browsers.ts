@@ -1,4 +1,5 @@
-import { BrowserWindow, Menu, session, WebContentsView, type NavigationEntry, type Session, type WebContents } from "electron";
+import { BrowserWindow, Menu, WebContentsView, type NavigationEntry, type Session, type WebContents } from "electron";
+import { BrowserStorage } from "./browser-storage";
 import { randomUUID } from "node:crypto";
 import type { BrowserLayout, BrowserMount, BrowserSize, BrowserSnapshot, ManualToolEvent } from "@lxe/desktop-protocol";
 import { BrowserEmulation } from "./browser-emulation";
@@ -56,7 +57,7 @@ interface Navigation {
 export class ManualBrowsers {
   private recording?: AbortSignal;
   private readonly items = new Map<string, Browser>();
-  private readonly profiles = new Map<string, Session>();
+  readonly storage = new BrowserStorage(profile => this.configureProfile(profile));
   private readonly windows = new Map<WebContents, WindowTabBudget>();
   constructor(private readonly window: () => BrowserWindow | undefined, private readonly emit: (event: ManualToolEvent) => void) {}
 
@@ -94,11 +95,7 @@ export class ManualBrowsers {
     }, { once: true });
   }
 
-  private profile(directory: string) {
-    const existing = this.profiles.get(directory);
-    if (existing) return existing;
-    const partition = `lxe-manual-${randomUUID()}`;
-    const profile = session.fromPartition(partition);
+  private configureProfile(profile: Session) {
     profile.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     profile.setPermissionCheckHandler(() => false);
     profile.setDevicePermissionHandler(() => false);
@@ -115,8 +112,23 @@ export class ManualBrowsers {
         this.publish(entry);
       }
     });
-    this.profiles.set(directory, profile);
-    return profile;
+  }
+
+  storageKey(sessionId: string, id: string) {
+    const tab = this.owned(sessionId, id);
+    return tab && this.storage.keyOf(tab.profile);
+  }
+
+  resetStorage(mode: BrowserStorage["mode"], key?: string) {
+    return this.storage.reset(mode, key, profiles => {
+      for (const tab of this.items.values()) {
+        if (!profiles.has(tab.profile)) continue;
+        const { sessionId, id, url } = tab.snapshot;
+        this.close(sessionId, id);
+        // Keep the saved URL, but never replay a navigation after signing out.
+        this.emit({ kind: "browser.reset", sessionId, id, url });
+      }
+    });
   }
 
   private owned(sessionId: string, id: string) {
@@ -222,7 +234,7 @@ export class ManualBrowsers {
     let tab = this.owned(sessionId, id);
     if (!tab) {
       const url = initial ? this.validate(initial) : "";
-      tab = this.newTab(owner, this.profile(directory), sessionId, id, url);
+      tab = this.newTab(owner, this.storage.open(this.storage.key(sessionId, directory)), sessionId, id, url);
     }
     return this.mount(tab);
   }
@@ -268,7 +280,7 @@ export class ManualBrowsers {
     wc.on("will-redirect", guard);
     wc.setWindowOpenHandler(({ url, postBody }) => {
       // A URL-only sidebar tab cannot carry the original form data.
-      if (postBody !== undefined) return { action: "deny" };
+      if (postBody !== undefined || tab.contents !== wc) return { action: "deny" };
       try {
         const target = this.validate(url);
         const childId = `browser:${randomUUID()}`;

@@ -414,6 +414,8 @@
 .tool-status { display:flex; align-items:center; justify-content:space-between; padding:var(--space-8) var(--space-12); font-size:var(--font-size-small); gap:var(--space-12); }
 .tool-status { background:var(--surface); color:var(--text-soft); }
 .tool-error { max-height:120px; overflow:auto; flex:none; }
+.ui-menu.browser-storage-menu { width: min(320px, calc(100vw - var(--space-16))); }
+.browser-storage-menu .ui-menu-item-text { white-space: normal; }
 .tool-browser-viewport { position:relative; flex:1; min-height:0; overflow:hidden; }
 .tool-browser-page { position:absolute; inset:0; background-size:100% 100%; background-position:center top; background-repeat:no-repeat; border-radius:var(--app-panel-radius); }
 .tool-browser-viewport>p { position:relative; pointer-events:none; margin:var(--space-32) var(--space-16); color:var(--text-soft); text-align:center; font-size:var(--font-size-ui); }

@@ -18,6 +18,7 @@ import { checkNetwork } from "./browser-network";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
+app.setPath("sessionData", root);
 if (process.platform === "win32") app.disableHardwareAcceleration();
 app.on("window-all-closed", () => {});
 const server = createServer((req, res) => {
@@ -42,7 +43,9 @@ void app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false, focusable: process.env.LXE_BROWSER_FOCUS_TEST === "1", webPreferences: {
     preload: join(root, "preload.cjs"), contextIsolation: true, sandbox: true, webviewTag: true,
   } });
-  const service = new ManualToolsService(() => win, root, async session => session === "other" ? process.cwd() : root);
+  // The desktop and Feishu callers use different workspace directories.
+  assert.notEqual(root, process.cwd());
+  const service = new ManualToolsService(() => win, root, async session => session === "remote" ? process.cwd() : root);
   service.register();
   const channel = new AbortController();
   service.browsers.recordDiagnostics(channel.signal);
@@ -78,10 +81,17 @@ void app.whenReady().then(async () => {
   await assert.rejects(remote("get_page_text", { tabId }), /No matching/);
   assert.match((await local("get_page_text", { tabId })).text, /First page/);
   await assert.rejects(remote("tabs_close", { tabId }), /No matching/);
+  await local("javascript_tool", { action: "javascript_exec", tabId,
+    text: "localStorage.login = 'desktop'; sessionStorage.draft = 'private'; true" });
   const second = await local("tabs_create", { background: true, url });
   assert(!second.selected && !second.visible);
   assert.equal((await local("tabs_context")).tabs.length, 2);
   const hidden = await remote("tabs_create", { url });
+  await assert.rejects(local("read_page", { tabId: hidden.tabId }), /No matching/);
+  assert.deepEqual((await remote("javascript_tool", { action: "javascript_exec", tabId: hidden.tabId,
+    text: "[localStorage.login, sessionStorage.getItem('draft')]" })).result, ["desktop", null]);
+  await remote("javascript_tool", { action: "javascript_exec", tabId: hidden.tabId, text: "localStorage.login = 'feishu'" });
+  assert.equal((await local("javascript_tool", { action: "javascript_exec", tabId, text: "localStorage.login" })).result, "feishu");
   assert.equal(await js("document.body.dataset.active"), tabId);
   assert(!hidden.visible);
   const background = service.browsers.tabs("remote")[0]!;
@@ -183,7 +193,7 @@ void app.whenReady().then(async () => {
   assert.equal(await js("document.body.dataset.active"), tabId);
   await remote("navigate", { url: url + "two" });
   await other("tabs_create", { url });
-  assert.match((await other("read_page")).content, /no-cookie/);
+  assert.match((await other("read_page")).content, /profile=shared/);
   await checkReading(service.browsers.tabs("other")[0]!.contents!, other, url);
   await checkWait(service.browsers.tabs("other")[0]!.contents!, other, url);
   assert.equal(await js("document.body.dataset.active"), tabId);

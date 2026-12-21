@@ -9,6 +9,7 @@ import type { BrowserSnapshot, ManualToolEvent, TerminalSnapshot } from "@lxe/de
 import { ICON } from "../../shared/icon-size";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
 import { ViewportMenu } from "./ViewportMenu";
+import { BrowserStorageMenu } from "./BrowserStorageMenu";
 import { bindBrowserViewport } from "./browser-viewport";
 import { useUiText } from "../../shared/i18n";
 import type { PreviewTab } from "./layout-state";
@@ -81,7 +82,7 @@ export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; 
 export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: PreviewTab }) {
   const t = useUiText(), viewport = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<BrowserSnapshot | null>(null), [error, setError] = useState("");
-  const savedUrl = useRef(tab.url).current;
+  const [savedUrl, setSavedUrl] = useState(tab.url);
   const [awaitingRestore, setAwaitingRestore] = useState(false);
   const [request, setRequest] = useState<{ url: string }>();
   useLayoutEffect(() => {
@@ -90,6 +91,17 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
     const api = toolBridge();
     const input = { sessionId, id: tab.key };
     const unsubscribe = api.subscribe(event => {
+      if (event.kind === "browser.reset" && event.id === tab.key && event.sessionId === sessionId) {
+        disposed = true;
+        park?.();
+        park = undefined;
+        setRequest(undefined);
+        setSavedUrl(event.url);
+        setState(null);
+        setError("");
+        setAwaitingRestore(true);
+        return;
+      }
       if (event.kind !== "browser.state" || event.snapshot.id !== tab.key || event.snapshot.sessionId !== sessionId || disposed) return;
       setState(event.snapshot);
     });
@@ -115,7 +127,7 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
     function fail(cause: unknown) {
       if (disposed) return;
       setError(errorText(cause));
-      if (savedUrl && !park) setAwaitingRestore(true);
+      if (!park) setAwaitingRestore(true);
     }
     void show(true).catch(fail);
     return () => {
@@ -130,11 +142,11 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
   };
   return <div className="tool-browser">
     <BrowserToolbar url={pageUrl ?? ""} enabled={canNavigate}
-      extraAction={<ViewportMenu state={state} onSelect={size => {
+      extraAction={<><ViewportMenu state={state} onSelect={size => {
         setError("");
         void toolBridge().call({ operation: "browser.viewport", input: { sessionId, id: tab.key, size } })
           .catch(cause => setError(errorText(cause)));
-      }} />}
+      }} /><BrowserStorageMenu sessionId={sessionId} id={tab.key} api={toolBridge()} /></>}
       canGoBack={state?.canGoBack} canGoForward={state?.canGoForward} loading={state?.loading}
       onAction={action => {
         if (awaitingRestore) {

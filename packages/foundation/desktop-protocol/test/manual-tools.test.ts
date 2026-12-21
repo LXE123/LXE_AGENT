@@ -6,6 +6,17 @@ test("manual tool inputs validate bounded terminal writes, dimensions, browser l
   expect(() => parseManualToolCall({ operation: "terminal.create", input: { ...input, cols: 0, rows: 24 } })).toThrow("cols");
   expect(() => parseManualToolCall({ operation: "terminal.write", input: { ...input, data: "界".repeat(22000) } })).toThrow("65536");
   expect(parseManualToolCall({ operation: "browser.mount", input }).operation).toBe("browser.mount");
+  const change = (action: unknown, current: unknown = "shared") =>
+    parseManualToolCall({ operation: "browser.changeStorage", input: { ...input, current, action } });
+  for (const action of ["shared", "session", "temporary", "clearAll"]) {
+    expect(change(action).operation).toBe("browser.changeStorage");
+  }
+  expect(() => change("clear")).toThrow("storage");
+  for (const mode of ["session", "temporary"]) expect(change("clear", mode).operation).toBe("browser.changeStorage");
+  for (const invalid of ["all", "workspace", ["shared"], null, "../other", 0]) {
+    expect(() => change(invalid)).toThrow("storage");
+    expect(() => change("clear", invalid)).toThrow("storage");
+  }
   const layout = { x: 1.5, y: 0, width: 300, height: 250, radius: 10, mode: "live" };
   const place = (data: unknown, viewId = 1) => parseManualToolCall({ operation: "browser.layout", input: { ...input, viewId, layout: data } });
   expect(() => place(layout, 0)).toThrow("view");

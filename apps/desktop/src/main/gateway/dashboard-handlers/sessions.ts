@@ -48,7 +48,13 @@ export const sessionHandlers: DashboardHandlers = {
           ["session_delete_conversation_forget_failed", () => parts.conversations.forgetSession(sessionId)],
           ["session_delete_runtime_state_forget_failed", () => parts.runtimeState.forget(sessionId)],
         ],
-        afterCommit: () => context.collectPastedText(sessionId),
+        afterCommit: async () => {
+          try { await context.afterDeleteSession?.(sessionId); }
+          catch (error) {
+            createLogger("desktop.sessions").error("session_delete_browser_cleanup_failed", { session_id: sessionId, error: String(error) });
+          }
+          await context.collectPastedText(sessionId);
+        },
         logFailure: (event, error) =>
           createLogger("desktop.sessions").error(event, { session_id: sessionId, error: String(error) }),
       });
