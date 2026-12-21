@@ -22,7 +22,7 @@ void app.whenReady().then(async () => {
     mkdirSync(join(profile, "sidebar-browser"));
     writeFileSync(index, "{invalid", { flag: "wx" });
   }
-  const service = new ManualToolsService(() => win, root, async id => id === "missing" ? undefined : id === "isolated" ? profile : workspace); service.register();
+  const service = new ManualToolsService(() => win, root, async id => id === "missing" ? undefined : id === "other" ? profile : workspace); service.register();
   ipcMain.handle(IPC_CHANNELS.getWorkspaceApplications, () => []);
   registerTeamSkillsGuest(win.webContents, service.browsers);
   const externalRequests: string[] = [];
@@ -57,7 +57,7 @@ void app.whenReady().then(async () => {
   const address = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
   const js = (code: string) => win.webContents.executeJavaScript(code);
   const click = (selector: string) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
-  const activeTab = () => ["a", "b", "isolated"].flatMap(id => service.browsers.tabs(id)).find(tab => tab.budgetPage.visible);
+  const activeTab = () => ["a", "b", "other"].flatMap(id => service.browsers.tabs(id)).find(tab => tab.budgetPage.visible);
   const activeGuest = async () => activeTab()?.contents;
   const hasFavicon = () => js("document.querySelector('.file-tabs [aria-selected=true] img')?.naturalWidth === 32");
   const passed: string[] = [];
@@ -80,19 +80,20 @@ void app.whenReady().then(async () => {
       assert.ok(await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.a')).tabs.find(tab => tab.name === '/popup')?.favicon"), "restored layout contains the saved icon");
       await wait(hasFavicon, "saved favicon before restoring the page");
       await expectSaved("b", "/shared");
-      await expectSaved("isolated", "/isolated");
+      await expectSaved("other", "/other");
       assert.deepEqual(restartPaths, []);
       passed.push("cold launch and session switches show saved titles and URLs without requests or guests");
 
       await click(".tool-browser-restore button");
-      await expectLoaded("/isolated");
-      assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), undefined);
+      await expectLoaded("/other");
+      assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), "saved");
+      assert.equal((await (await activeGuest())!.session.cookies.get({ name: "remember" })).length, 1);
       await expectSaved("b", "/shared");
       await click("[data-preview-refresh]");
       await expectLoaded("/shared");
       assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), "saved");
       assert.equal((await (await activeGuest())!.session.cookies.get({ name: "remember" })).length, 1);
-      passed.push("persistent cookies and local storage survive restart in the original workspace only");
+      passed.push("persistent cookies and local storage survive restart across workspaces");
       await expectSaved("a", "/popup");
       win.focus();
       await js("document.querySelector('.browser-toolbar input').select()");
@@ -103,7 +104,7 @@ void app.whenReady().then(async () => {
       await win.webContents.insertText(address + "/replacement");
       await click(".browser-toolbar button[type=submit]");
       await expectLoaded("/replacement");
-      assert.deepEqual(restartPaths, ["/isolated", "/shared", "/replacement"]);
+      assert.deepEqual(restartPaths, ["/other", "/shared", "/replacement"]);
       passed.push("restore, refresh and a corrected address each request only the chosen page once");
 
       await win.loadFile(resolve(process.argv[2]!));
@@ -113,7 +114,9 @@ void app.whenReady().then(async () => {
 
       const changeMode = async (confirm: boolean) => {
         await click('.browser-toolbar [aria-label="浏览器数据"]');
-        await wait(() => js("document.querySelector('.browser-storage-menu [aria-checked=true]')?.textContent.includes('按工作区共享')"), "default mode");
+        await wait(() => js("document.querySelector('.browser-storage-menu [aria-checked=true]')?.textContent.includes('所有对话共享')"), "default mode");
+        assert.equal(await js("document.querySelectorAll('.browser-storage-menu [role=menuitem]').length"), 1);
+        assert.equal(await js("document.querySelector('.browser-storage-menu [role=menuitem]').textContent"), "清除全部侧栏浏览数据");
         await js("document.querySelectorAll('.browser-storage-menu [role=menuitemradio]')[1].click()");
         await wait(() => js("document.querySelector('dialog[open]')?.textContent.includes('按对话隔离')"), "confirm scope");
         await click(`dialog[open] footer button:${confirm ? "last" : "first"}-child`);
@@ -125,6 +128,7 @@ void app.whenReady().then(async () => {
       await wait(() => js("!!document.querySelector('.tool-browser-restore button')"), "manual restore after storage switch");
       assert.equal(service.browsers.storage.mode, "session");
       assert.equal(await activeGuest(), undefined);
+      assert.equal(service.browsers.tabs("other").length, 0);
       await click(".tool-browser-restore button");
       await expectLoaded("/replacement");
       assert.equal(await (await activeGuest())!.executeJavaScript("localStorage.fixture"), undefined);
@@ -230,10 +234,11 @@ void app.whenReady().then(async () => {
       return (await activeGuest())!;
     };
     await wc.executeJavaScript("document.querySelector('#entry').value='unfinished draft'");
-    const shared = await newBrowser("b", "/shared"), isolated = await newBrowser("isolated", "/isolated");
+    const shared = await newBrowser("b", "/shared"), other = await newBrowser("other", "/other");
     assert((await shared.session.cookies.get({ name: "test_cookie" })).length === 1);
-    assert((await isolated.session.cookies.get({ name: "test_cookie" })).length === 0);
-    assert.equal(shared.session.isPersistent(), true); passed.push("workspace profiles persist and stay isolated");
+    assert.equal(other.session, shared.session);
+    assert.notEqual(other.id, shared.id);
+    assert.equal(shared.session.isPersistent(), true); passed.push("different workspaces share the profile with independent tabs");
     await js("window.toolsFixture.setSession('a')");
     await wait(async () => (await activeGuest())?.id === wc.id, "switch back to the same live page");
     assert.equal(await wc.executeJavaScript("document.querySelector('#entry').value"), "unfinished draft");

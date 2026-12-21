@@ -15,7 +15,7 @@ test("sidebar browser storage survives real restarts, isolates profiles and reti
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
     const electron = createRequire(import.meta.url)("electron");
-    for (const phase of ["initial", "workspace", "session", "temporary"]) {
+    for (const phase of ["initial", "shared", "session", "temporary"]) {
       // Keep URLs out of the Windows Electron command line, which rejects arguments after a URL.
       const child = Bun.spawn([electron, build.outputs[0]!.path, root, String(server.port), phase],
         { env, stdout: "pipe", stderr: "pipe" });

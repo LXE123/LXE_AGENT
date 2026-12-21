@@ -98,6 +98,7 @@ export class ManualToolsService {
         };
         checkCurrent();
         if (action === current) return current;
+        if (action === "clear" && current === "shared") throw new Error("Shared browser data can only be cleared for all conversations.");
         // The recorded path still identifies a profile when the workspace is offline.
         const key = action === "clear" ? this.browsers.storageKey(sessionId, id) ??
           storage.key(sessionId, current === "session" ? "" : await this.workspacePath(sessionId)) : undefined;

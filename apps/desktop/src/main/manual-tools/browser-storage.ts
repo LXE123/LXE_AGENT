@@ -19,7 +19,7 @@ function load(path: string): StorageIndex {
   let raw: string;
   try { raw = readFileSync(path, "utf8"); }
   catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { mode: "workspace", profiles: {}, retired: [] };
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { mode: "shared", profiles: {}, retired: [] };
     throw error;
   }
   let data: StorageIndex;
@@ -33,7 +33,8 @@ function load(path: string): StorageIndex {
   const keys = Object.keys(data.profiles);
   const ids = [...Object.values(data.profiles), ...data.retired];
   // Never accept a filesystem path or a live profile as a deletion target.
-  if (keys.some(k => !/^[a-f0-9]{64}$/.test(k)) || (data.mode === "temporary" && keys.length) ||
+  if (keys.some(k => data.mode === "shared" ? k !== "shared" : !/^[a-f0-9]{64}$/.test(k)) ||
+      (data.mode === "temporary" && keys.length) ||
       ids.some(id => typeof id !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id)) ||
       new Set(ids).size !== ids.length) throw invalid;
   return data;
@@ -81,6 +82,7 @@ export class BrowserStorage {
   }
 
   key(sessionId: string, directory: string) {
+    if (this.mode === "shared") return "shared";
     const identity = this.mode === "session" ? sessionId : resolve(directory);
     return createHash("sha256").update(this.mode).update("\0").update(identity).digest("hex");
   }

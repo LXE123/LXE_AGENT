@@ -1,7 +1,7 @@
 /** Desktop renderer IPC. The browser Host MCP has a separate, session-scoped tool contract. */
 export interface TerminalSnapshot { id: string; sessionId: string; shell: string; output: string; sequence: number; exited: boolean; exitCode?: number; error?: string }
 export interface BrowserSize { width: number; height: number }
-export const browserStorageModes = ["workspace", "session", "temporary"] as const;
+export const browserStorageModes = ["shared", "session", "temporary"] as const;
 export type BrowserStorageMode = typeof browserStorageModes[number];
 export type BrowserStorageAction = BrowserStorageMode | "clear" | "clearAll";
 export interface BrowserViewport extends BrowserSize { source: "agent" | "user"; mobile: boolean }
@@ -65,7 +65,7 @@ export function parseManualToolCall(value: unknown): ManualToolCall {
   if (operation === "browser.command" && !["back", "forward", "reload"].includes(String(input.command))) throw new Error("Invalid browser command");
   if (operation === "browser.changeStorage") {
     if (!browserStorageModes.some(mode => mode === input.current) ||
-        !(input.action === "clear" || input.action === "clearAll" || browserStorageModes.some(mode => mode === input.action))) {
+        !((input.action === "clear" && input.current !== "shared") || input.action === "clearAll" || browserStorageModes.some(mode => mode === input.action))) {
       throw new Error("Invalid browser storage change");
     }
   }

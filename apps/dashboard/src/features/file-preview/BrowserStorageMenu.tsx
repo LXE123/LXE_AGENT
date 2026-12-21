@@ -49,12 +49,12 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
     {open && (mode || error) && <Menu {...menuProps} label={t.menu} className="browser-storage-menu">
       <MenuLabel>{t.heading}</MenuLabel>
       {error ? <Notice tone="danger">{error}</Notice> : <>
-        {(["workspace", "session", "temporary"] as const).map(value => <MenuItemRadio key={value} disabled={!mode} checked={mode === value}
+        {(["shared", "session", "temporary"] as const).map(value => <MenuItemRadio key={value} disabled={!mode} checked={mode === value}
           description={t[`${value}Hint`]} onSelect={() => { if (mode !== value) setAction(value); }}>
           {t[value]}
         </MenuItemRadio>)}
         <MenuSeparator />
-        <MenuItem icon={Eraser} disabled={!mode} onSelect={() => setAction("clear")}>{scope}</MenuItem>
+        {mode !== "shared" && <MenuItem icon={Eraser} disabled={!mode} onSelect={() => setAction("clear")}>{scope}</MenuItem>}
         <MenuItem tone="danger" disabled={!mode} onSelect={() => setAction("clearAll")}>{t.clearAll}</MenuItem>
       </>}
     </Menu>}
