@@ -374,7 +374,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js("document.querySelector('.skill-task [role=alert]')"), null, "no raw error for a deleted conversation");
     assert.equal(await js("document.querySelector('.skill-task-files')"), null);
     await capture("task-deleted-dark");
-    await click(".skill-task-forget");
+    await click(".skill-task-forget[data-variant=danger-soft]");
     await waitFor("document.querySelectorAll('.skill-task-history li').length===2", "run removed from the list");
     assert.equal(await js("document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')"), "true", "the newest run is shown after removal");
     assert.equal(await js(`JSON.parse(localStorage.getItem('${storageKey("runs")}')).length`), 2);

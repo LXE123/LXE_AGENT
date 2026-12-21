@@ -47,7 +47,7 @@ const families: { id: Family; title: string; reuse: string; instructions: string
   { id: "conversation", title: "会话消息", reuse: "ConversationWindow",
     instructions: "切换消息场景，展开长消息或工具详情。两侧可分别调整栏宽和字号。打开文件和分支操作仅作演示。" },
   { id: "focus", title: "键盘焦点", reuse: "共享控件、会话导航与提问卡片",
-    instructions: "用 Tab 移动焦点。点击输入框检查边框，点击按钮后再用键盘聚焦，对照两种状态。" },
+    instructions: "用 Tab 对比普通操作的蓝色焦点和删除操作的红色焦点。浅红底用于删除入口，实心红色用于不可逆确认。" },
   { id: "table", title: "表格", reuse: "共享 Table",
     instructions: "按 Tab 聚焦宽表，用左右方向键查看其余列。在工具调用记录中上下滚动，表头会留在面板顶部。" },
   { id: "tabs", title: "标签页", reuse: "共享 Tabs 与 ViewNav",
@@ -377,6 +377,12 @@ function FocusSamples() {
     <Panel><div className="gallery-choice-row">
       <Button variant="primary">保存更改</Button><Button>取消</Button>
       <IconButton icon={Copy} label="复制" />
+    </div></Panel>
+    <Panel><div className="gallery-choice-row" id="focus-danger">
+      <Button variant="danger-soft">删除</Button>
+      <Button variant="danger">永久删除</Button>
+      <IconButton variant="danger-soft" icon={Trash2} label="删除任务" />
+      <Button variant="danger-soft" disabled>删除</Button>
     </div></Panel>
     <div><Button variant="ghost">查看详情</Button></div>
     <Panel><Field label="工作区名称"><Input defaultValue="设计资料" /></Field>

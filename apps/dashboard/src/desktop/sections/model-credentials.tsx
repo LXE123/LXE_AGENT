@@ -50,7 +50,7 @@ function CredentialEditor({ settings, info }: { settings: DesktopSettings; info:
       {info.configured && !dirty && (
         <details className="desktop-settings-danger">
           <summary>{t.settings.danger}</summary>
-          <Button icon={Trash2} variant="danger" onClick={() => actions.deleteLocalCredential(info)}>
+          <Button icon={Trash2} variant="danger-soft" onClick={() => actions.deleteLocalCredential(info)}>
             {t.base.deleteLocalKey}
           </Button>
         </details>

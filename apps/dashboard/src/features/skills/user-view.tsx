@@ -35,7 +35,7 @@ function UserSkillPreview({ skill, close, onUse, onRecycled }: {
       {mutation.isError ? <Notice tone="danger">{queryError(mutation.error)}</Notice> : null}
     </>}
     footer={<>
-      <Button variant="danger" size="lg" className="skill-recycle-button" disabled={mutation.isPending}
+      <Button variant="danger-soft" size="lg" className="skill-recycle-button" disabled={mutation.isPending}
         onClick={() => mutation.mutate(skill)}>{t.userSkills.delete}</Button>
       <Button variant="primary" size="lg" className="skill-use" disabled={!skill.available || mutation.isPending} onClick={onUse}>{t.userSkills.use}</Button>
     </>} />;

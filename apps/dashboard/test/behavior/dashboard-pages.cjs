@@ -527,7 +527,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     const clear = '.desktop-cloud-cache button';
     const dialog = '.desktop-confirm-dialog:modal';
     const clearCalls = async () => (await operations()).filter(op => op === 'clearCloudModelCache').length;
-    assert.equal(await js(`document.querySelector('${clear}').dataset.variant`), 'secondary');
+    assert.equal(await js(`document.querySelector('${clear}').dataset.variant`), 'danger-soft');
     await click(clear);
     assert.equal(await js(`document.querySelector('${dialog} .ui-dialog-description').textContent === document.querySelector('.desktop-cloud-cache p').textContent`), true);
     assert.equal(await clearCalls(), 0);
@@ -535,7 +535,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await clearCalls(), 0);
     await click(clear);
     await js("behavior.ui.hold('clearCloudModelCache'); behavior.ui.fail('clearCloudModelCache', true)");
-    await click(dialog + ' [data-variant=danger]');
+    await click(dialog + ' [data-variant=danger-soft]');
     assert.equal(await clearCalls(), 1);
     assert.equal(await js(`document.querySelector('${clear}').disabled`), true);
     await js("behavior.ui.release('clearCloudModelCache')");
@@ -582,7 +582,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("Boolean(document.querySelector('.desktop-credential-editor button[type=submit]'))"), false);
     await click(kimi);
     await click('.desktop-credential-editor .desktop-settings-danger summary');
-    await click('.desktop-credential-editor [data-variant=danger]');
+    await click('.desktop-credential-editor [data-variant=danger-soft]');
     await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent.includes('Kimi Coding')", 'explicit provider deletion');
     assert.equal((await state()).calls.some(c => c.operation === 'deleteLocalModelCredential'), false);
     await click('.desktop-confirm-dialog button[data-variant=danger]');

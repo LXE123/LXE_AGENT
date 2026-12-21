@@ -3,7 +3,7 @@ const { mkdirSync, writeFileSync } = require("node:fs");
 const { resolve } = require("node:path");
 const { assertFocus } = require("./focus.cjs");
 
-module.exports = async function checkFocus({ win, js, theme, tabTo, click, key, settle }) {
+module.exports = async function checkFocus({ win, js, theme, tabTo, click, key, settle, themeColor, measure }) {
   const outer = "--focus-shadow", inset = "--focus-shadow-inset", border = "--focus-glow-shadow";
   const ratios = {};
   async function capture(name, selector) {
@@ -57,6 +57,9 @@ module.exports = async function checkFocus({ win, js, theme, tabTo, click, key, 
     { name: "primary", target: '[data-variant="primary"]', token: outer, frame: ".gallery-choice-row", contrastPlane: ["--surface", ".gallery-focus .ui-panel"] },
     { name: "secondary", target: '[data-variant="secondary"]', token: border },
     { name: "icon", target: ".ui-icon-button", token: outer, frame: ".gallery-choice-row" },
+    { name: "danger-soft", target: '#focus-danger [data-variant="danger-soft"]', token: "--focus-danger-shadow", frame: "#focus-danger" },
+    { name: "danger", target: '#focus-danger [data-variant="danger"]', token: "--focus-danger-shadow", frame: "#focus-danger" },
+    { name: "danger-icon", target: "#focus-danger .ui-icon-button", token: "--focus-danger-shadow", frame: "#focus-danger" },
     { name: "ghost", target: '.gallery-focus > div > [data-variant="ghost"]', token: outer, contrastPlane: ["--bg", ".gallery-focus"] },
     { name: "input", target: ".ui-input", token: border, frame: ".gallery-focus .ui-field", contrastPlane: ["--field", ".ui-input"] },
     { name: "select", target: ".ui-select-control", token: border, frame: ".ui-field:has(select)" },
@@ -83,7 +86,7 @@ module.exports = async function checkFocus({ win, js, theme, tabTo, click, key, 
       await key("Space");
       await assertFocus(js, inset, '.user-question-option[data-selected="true"]', "inset 0 0 0 1px var(--accent)");
     }
-    if (["primary", "select", "tab"].includes(name)) {
+    if (["primary", "danger-soft", "danger", "select", "tab"].includes(name)) {
       // Chromium suppresses shadows and maps the transparent outline to system ink.
       const media = win.webContents.debugger;
       await media.sendCommand("Emulation.setEmulatedMedia", { features: [{ name: "forced-colors", value: "active" }] });
@@ -124,8 +127,21 @@ module.exports = async function checkFocus({ win, js, theme, tabTo, click, key, 
   await assertFocus(js, outer);
   await key("Enter");
   assert.ok(await js('!document.querySelector("dialog:modal")'));
+  for (const variant of ["primary", "danger-soft", "danger"]) {
+    await click(`[data-variant="${variant}"]`);
+    assert.ok(await js(`document.activeElement.matches('[data-variant="${variant}"]:not(:focus-visible)') && getComputedStyle(document.activeElement).boxShadow === "none"`));
+  }
+  const solid = await themeColor("--danger-fill");
+  assert.equal((await measure("#focus-danger [data-variant=danger]")).background, await themeColor("--danger-fill-hover"));
   await click('[data-variant="primary"]');
-  assert.ok(await js(`document.activeElement.matches('[data-variant="primary"]:not(:focus-visible)') && getComputedStyle(document.activeElement).boxShadow === "none"`));
+  assert.equal((await measure("#focus-danger [data-variant=danger]")).background, solid);
+  const tint = (await measure("#focus-danger [data-variant=danger-soft]")).background;
+  assert.notEqual(tint, solid);
+  assert.notEqual(tint, "rgba(0, 0, 0, 0)");
+  assert.equal((await measure("#focus-danger :disabled")).background, await themeColor("--fill"));
+  const red = await themeColor("--danger");
+  assert.deepEqual(await js(`[...document.querySelectorAll("#focus-danger button")].map(el => getComputedStyle(el).color)`),
+    [red, await themeColor("--text-on-danger"), red, await themeColor("--text-disabled")]);
   await click(".ui-input");
   await assertFocus(js, border);
   // An invalid field keeps its error colour while focused, so it never turns back to accent mid-correction.

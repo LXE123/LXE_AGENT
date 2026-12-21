@@ -265,7 +265,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
         {!gone ? <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={() => void openConversation(active)}>{copy.openConversation}</Button> : null}
         {stopPhase ? <Button className="workbench-action" size="lg" icon={Square} onClick={() => void stop(active, stopPhase)}>{copy.stop}</Button> : null}
         {refresh ? <Button className="workbench-action" size="lg" icon={RefreshCw} onClick={() => void loadOutcome(active)}>{copy.refresh}</Button> : null}
-        {canForget ? <Button variant="danger" size="lg" icon={X} className="skill-task-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
+        {canForget ? <Button variant="danger-soft" size="lg" icon={X} className="skill-task-forget workbench-action" onClick={() => forget(active)}>{copy.forget}</Button> : null}
       </div>
       {outcome?.run === active.id && !gone ? <>
         {outcome.error ? <Notice tone="danger">{outcome.error}</Notice> : null}

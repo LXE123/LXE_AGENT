@@ -264,7 +264,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
 
   await step("cancelling Clear leaves the draft and the settings dialog open", async () => {
     await click(".desktop-settings-danger summary");
-    await click(".desktop-clear-integration");
+    await click(".desktop-clear-integration[data-variant=danger-soft]");
     await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent === 'Clear Feishu settings?'", "clear confirmation");
     await click(".desktop-confirm-dialog button[data-autofocus]");
     assert.equal(await js("Boolean(document.querySelector('.desktop-confirm-dialog'))"), false);

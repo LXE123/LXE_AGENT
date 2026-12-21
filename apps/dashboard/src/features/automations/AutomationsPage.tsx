@@ -87,7 +87,7 @@ export function AutomationsPage({ ready, onOpenSession, defaultWorkspaceId }: { 
         <p id="automation-action-status" className="automation-muted" role="status">{pending ? copy.working : task.status === "finished" ? copy.finishedHint : ""}</p>
         <div className="automation-actions" aria-describedby="automation-action-status"><Button size="lg" icon={Play} disabled={!ready || pending || task.status === "finished"} onClick={() => void act(async () => { const run = await automationActions.run(task.id); if (run.error) throw new Error(run.error); })}>{copy.runNow}</Button>
           <Button size="lg" icon={Pause} disabled={!ready || pending || task.status === "finished"} onClick={() => toggleStatus(task)}>{task.status === "active" ? copy.pause : copy.resume}</Button>
-          <IconButton variant="secondary" size="lg" icon={Trash2} label={copy.deleteTask} disabled={pending} onClick={() => setDeleting(true)} /></div>
+          <IconButton variant="danger-soft" size="lg" icon={Trash2} label={copy.deleteTask} disabled={pending} onClick={() => setDeleting(true)} /></div>
         {deleting && <Notice tone="warning" title={copy.deleteTitle} action={<>
           <Button variant="danger" size="lg" className="automation-danger" disabled={pending} onClick={() => void act(async () => { await automationActions.delete(task.id, task.version); setDeleting(false); })}>{copy.deleteSchedule}</Button>
           <Button size="lg" onClick={() => setDeleting(false)}>{copy.cancel}</Button>

@@ -137,7 +137,7 @@ interface ConfirmDialogProps {
   children?: ReactNode;
   confirmLabel: ReactNode;
   cancelLabel: ReactNode;
-  tone?: "primary" | "contrast" | "danger";
+  tone?: "primary" | "contrast" | "danger-soft" | "danger";
   pending?: boolean;
   confirmDisabled?: boolean;
   error?: ReactNode;

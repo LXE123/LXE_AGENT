@@ -83,6 +83,15 @@
   background: color-mix(in srgb, var(--text) 80%, var(--surface-popover));
 }
 
+.ui-button[data-variant="danger-soft"] {
+  background: color-mix(in srgb, var(--danger) 11%, var(--bg));
+  color: var(--danger);
+  font-weight: var(--font-weight-medium);
+}
+.ui-button[data-variant="danger-soft"]:where(:hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--danger) 16%, var(--bg));
+}
+
 .ui-button[data-variant="danger"] {
   background: var(--danger-fill);
   color: var(--text-on-danger);
@@ -114,5 +123,10 @@
   border-color: var(--focus-color);
   box-shadow: var(--focus-glow-shadow);
 }
+.ui-button:is([data-variant="danger-soft"], [data-variant="danger"]):focus-visible {
+  outline: 1px solid transparent;
+  outline-offset: 0;
+  box-shadow: var(--focus-danger-shadow);
+}
 .ui-button:disabled { color: var(--text-disabled); cursor: default; }
-.ui-button:is([data-variant="primary"], [data-variant="contrast"], [data-variant="danger"]):disabled { background: var(--fill); border-color: transparent; }
+.ui-button:is([data-variant="primary"], [data-variant="contrast"], [data-variant="danger-soft"], [data-variant="danger"]):disabled { background: var(--fill); border-color: transparent; }

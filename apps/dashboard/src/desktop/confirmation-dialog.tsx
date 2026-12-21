@@ -39,8 +39,10 @@ export function DesktopConfirmationDialog({
     }
   }
   const [title, description, confirmLabel] = labels();
+  const tone = confirmation.kind === "diagnostic" ? "primary"
+    : confirmation.kind === "clear-model-cache" ? "danger-soft" : "danger";
   return <ConfirmDialog className={`desktop-confirm-dialog${settingsTheme ? " desktop-settings-theme" : ""}`}
-    title={title} description={description} tone={confirmation.kind === "diagnostic" ? "primary" : "danger"}
+    title={title} description={description} tone={tone}
     confirmLabel={confirmLabel}
     cancelLabel={t.desktop.cancel} onCancel={onCancel} onConfirm={onConfirm} />;
 }
