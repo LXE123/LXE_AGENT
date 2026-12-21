@@ -88,6 +88,9 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
   // The former creates its result handle only after the tool has already exited.
   const send = debug.sendCommand.bind(debug);
   for (const topLevelAwait of [true, false]) {
+    // Dispatching Runtime.evaluate does not guarantee the page has run the script yet.
+    // Install the resolver first so cleanup can always settle this iteration's promise.
+    await wc.executeJavaScript("void (window.pendingScript = Promise.withResolvers())");
     const stop = new AbortController();
     const waiting = Promise.withResolvers<void>();
     let evaluation: Promise<{ result: { objectId?: string } }> | undefined;
@@ -98,7 +101,7 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
       return response;
     };
     try {
-      const text = "new Promise(resolve => { window.finishScript = resolve })";
+      const text = "window.pendingScript.promise";
       const running = run(topLevelAwait ? "await " + text : text, stop.signal);
       await Promise.race([waiting.promise, running.then(() => assert.fail("Promise returned early"))]);
       await assert.rejects(run("window.calls++"), /in progress/);
@@ -107,7 +110,7 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
     } finally {
       debug.sendCommand = send;
       stop.abort();
-      await wc.executeJavaScript("window.finishScript({ ok: true })");
+      await wc.executeJavaScript("window.pendingScript.resolve({ ok: true })");
     }
     const objectId = (await evaluation)?.result.objectId;
     assert(objectId);

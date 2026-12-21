@@ -46,7 +46,7 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
 
   return <>
     <IconButton {...triggerProps} icon={Ellipsis} label={t.menu} />
-    {open && (mode || error) && <Menu {...menuProps} label={t.menu} className="browser-storage-menu">
+    {open && (mode || error) && <Menu {...menuProps} label={t.menu} className="browser-storage-menu" wrapLabels>
       <MenuLabel>{t.heading}</MenuLabel>
       {error ? <Notice tone="danger">{error}</Notice> : <>
         {(["shared", "session", "temporary"] as const).map(value => <MenuItemRadio key={value} disabled={!mode} checked={mode === value}

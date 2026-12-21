@@ -117,6 +117,7 @@ void app.whenReady().then(async () => {
         await wait(() => js("document.querySelector('.browser-storage-menu [aria-checked=true]')?.textContent.includes('所有对话共享')"), "default mode");
         assert.equal(await js("document.querySelectorAll('.browser-storage-menu [role=menuitem]').length"), 1);
         assert.equal(await js("document.querySelector('.browser-storage-menu [role=menuitem]').textContent"), "清除全部侧栏浏览数据");
+        assert.equal(await js("getComputedStyle(document.querySelector('.browser-storage-menu [role=menuitem] .ui-menu-item-text')).whiteSpace"), "normal");
         await js("document.querySelectorAll('.browser-storage-menu [role=menuitemradio]')[1].click()");
         await wait(() => js("document.querySelector('dialog[open]')?.textContent.includes('按对话隔离')"), "confirm scope");
         await click(`dialog[open] footer button:${confirm ? "last" : "first"}-child`);
