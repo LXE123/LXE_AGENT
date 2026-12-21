@@ -5,7 +5,8 @@ import { join } from "node:path";
 import type { BrowserStorageAction, BrowserStorageMode } from "@lxe/desktop-protocol";
 import { ManualToolsService } from "../../src/main/manual-tools/service";
 
-const [root, url, phase] = process.argv.slice(2) as [string, string, string];
+const [root, port, phase] = process.argv.slice(2) as [string, string, string];
+const url = `http://127.0.0.1:${port}/`;
 app.setPath("userData", root);
 app.setPath("sessionData", root);
 if (process.platform === "win32") app.disableHardwareAcceleration();
