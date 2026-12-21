@@ -31,9 +31,15 @@ export class ManualToolsService {
       return this.call(parseManualToolCall(value));
     });
   }
-  private async directory(sessionId: string): Promise<string> {
-    const directory = await this.resolveDirectory(sessionId); if (!directory) throw new Error(`Session workspace not found: ${sessionId}`);
-    await access(directory, constants.R_OK | constants.X_OK); return directory;
+  private async workspacePath(sessionId: string): Promise<string> {
+    const directory = await this.resolveDirectory(sessionId);
+    if (!directory) throw new Error(`Session workspace not found: ${sessionId}`);
+    return directory;
+  }
+  private async accessibleDirectory(sessionId: string): Promise<string> {
+    const directory = await this.workspacePath(sessionId);
+    await access(directory, constants.R_OK | constants.X_OK);
+    return directory;
   }
   assertAvailable(): void {
     if (this.updateFenced) throw new Error("Application update is preparing; manual tools are blocked");
@@ -53,7 +59,7 @@ export class ManualToolsService {
         let pending = this.creating.get(key);
         if (!pending) {
           const generation = this.browserGeneration;
-          const directory = this.directory(sessionId);
+          const directory = this.accessibleDirectory(sessionId);
           pending = (admission ? interruptible(directory, admission.signal) : directory).then<unknown>(path => {
             admission?.check();
             if (call.operation === "browser.create" && generation !== this.browserGeneration) {
@@ -86,11 +92,17 @@ export class ManualToolsService {
         const { current, action } = call.input;
         const { storage } = this.browsers;
         const generation = this.browserGeneration;
-        const key = action === "clear" ? this.browsers.storageKey(sessionId, id) ??
-          storage.key(sessionId, current === "session" ? "" : await this.directory(sessionId)) : undefined;
-        this.assertAvailable();
-        if (current !== storage.mode || generation !== this.browserGeneration) throw new Error("Browser storage changed. Check the current setting and try again.");
+        const checkCurrent = () => {
+          if (current !== storage.mode || generation !== this.browserGeneration)
+            throw new Error("Browser storage changed. Check the current setting and try again.");
+        };
+        checkCurrent();
         if (action === current) return current;
+        // The recorded path still identifies a profile when the workspace is offline.
+        const key = action === "clear" ? this.browsers.storageKey(sessionId, id) ??
+          storage.key(sessionId, current === "session" ? "" : await this.workspacePath(sessionId)) : undefined;
+        this.assertAvailable();
+        checkCurrent();
         await this.resetStorage(action === "clear" || action === "clearAll" ? current : action, key);
         return storage.mode;
       }

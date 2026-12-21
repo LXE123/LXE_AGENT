@@ -5,6 +5,7 @@ import { useUiText } from "../../shared/i18n";
 import { IconButton } from "../../shared/ui/button";
 import { ConfirmDialog } from "../../shared/ui/dialog";
 import { Menu, MenuItem, MenuItemRadio, MenuLabel, MenuSeparator, useMenu } from "../../shared/ui/menu";
+import { Notice } from "../../shared/ui/notice";
 
 export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; id: string; api: ManualToolsBridge }) {
   const t = useUiText().browserStorage;
@@ -15,7 +16,10 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
   const [error, setError] = useState("");
   useEffect(() => {
     if (!open) {
-      if (!action) setMode(undefined);
+      if (!action) {
+        setMode(undefined);
+        setError("");
+      }
       return;
     }
     let active = true;
@@ -44,7 +48,7 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
     <IconButton {...triggerProps} icon={Ellipsis} label={t.menu} />
     {open && (mode || error) && <Menu {...menuProps} label={t.menu} className="browser-storage-menu">
       <MenuLabel>{t.heading}</MenuLabel>
-      {error ? <div role="alert">{error}</div> : <>
+      {error ? <Notice tone="danger">{error}</Notice> : <>
         {(["workspace", "session", "temporary"] as const).map(value => <MenuItemRadio key={value} disabled={!mode} checked={mode === value}
           description={t[`${value}Hint`]} onSelect={() => { if (mode !== value) setAction(value); }}>
           {t[value]}

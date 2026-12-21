@@ -22,8 +22,12 @@ function load(path: string): StorageIndex {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { mode: "workspace", profiles: {}, retired: [] };
     throw error;
   }
-  const data = JSON.parse(raw) as StorageIndex;
-  const invalid = new Error("Invalid sidebar browser storage index");
+  let data: StorageIndex;
+  try { data = JSON.parse(raw) as StorageIndex; }
+  catch (cause) {
+    throw new Error(`Cannot parse sidebar browser storage index ${path}. ${String(cause)}`, { cause });
+  }
+  const invalid = new Error(`Invalid sidebar browser storage index ${path}`);
   if (!data || !browserStorageModes.includes(data.mode) || !data.profiles || typeof data.profiles !== "object" ||
       Array.isArray(data.profiles) || !Array.isArray(data.retired)) throw invalid;
   const keys = Object.keys(data.profiles);
@@ -52,7 +56,7 @@ export class BrowserStorage {
   get mode() { return this.state.mode; }
 
   private save(next: StorageIndex) {
-    mkdirSync(this.root, { recursive: true });
+    mkdirSync(this.root, { recursive: true, mode: 0o700 });
     const temp = this.file + ".tmp";
     try {
       writeFileSync(temp, JSON.stringify(next), { mode: 0o600 });
@@ -132,10 +136,12 @@ export class BrowserStorage {
 
   async flush() {
     await this.startup;
-    await Promise.all([...this.live.values()].map(async profile => {
+    const results = await Promise.allSettled([...this.live.values()].map(async profile => {
       if (!profile.isPersistent()) return;
       profile.flushStorageData();
       await profile.cookies.flushStore();
     }));
+    const failures = results.flatMap(result => result.status === "rejected" ? [String(result.reason)] : []);
+    if (failures.length) throw new Error("Failed to flush sidebar browser data.\n" + failures.join("\n"));
   }
 }

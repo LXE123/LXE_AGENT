@@ -127,7 +127,7 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
     function fail(cause: unknown) {
       if (disposed) return;
       setError(errorText(cause));
-      if (savedUrl && !park) setAwaitingRestore(true);
+      if (!park) setAwaitingRestore(true);
     }
     void show(true).catch(fail);
     return () => {

@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, webContents } from "electron";
 import { strict as assert } from "node:assert";
 import { createServer } from "node:http";
-import { mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, existsSync, unlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { IPC_CHANNELS } from "../../src/ipc-channels";
 import { ManualToolsService } from "../../src/main/manual-tools/service";
@@ -17,6 +17,11 @@ const wait = async (condition: () => unknown | Promise<unknown>, label: string) 
 void app.whenReady().then(async () => {
   const root = resolve(process.argv[3]!), workspace = join(profile, "工作区 space"); mkdirSync(workspace, { recursive: true }); writeFileSync(join(workspace, "cwd-marker.txt"), "workspace marker");
   const win = new BrowserWindow({ show: true, width: 1200, height: 820, webPreferences: { preload: join(root, "preload.cjs"), contextIsolation: true, sandbox: true, nodeIntegration: false, backgroundThrottling: false, webviewTag: true } });
+  const index = join(profile, "sidebar-browser", "index.json");
+  if (!restart) {
+    mkdirSync(join(profile, "sidebar-browser"));
+    writeFileSync(index, "{invalid", { flag: "wx" });
+  }
   const service = new ManualToolsService(() => win, root, async id => id === "missing" ? undefined : id === "isolated" ? profile : workspace); service.register();
   ipcMain.handle(IPC_CHANNELS.getWorkspaceApplications, () => []);
   registerTeamSkillsGuest(win.webContents, service.browsers);
@@ -170,11 +175,27 @@ void app.whenReady().then(async () => {
     await delay(600);
     await service.call({ operation: "terminal.write", input: { sessionId: "a", id: terminalId, data: process.platform === "win32" ? "Write-Output ('CTRL_' + 'OK')\r" : "printf '%s%s\\n' 'CTRL_' 'OK'\r" } });
     await wait(() => terminal().output.includes("CTRL_OK"), "Ctrl+C").catch(error => { console.error(JSON.stringify(terminal())); throw error; }); passed.push("resize and Ctrl+C");
-    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(3) button'); await wait(async () => Boolean(await activeGuest()), "sidebar WebContentsView");
+    await click('[aria-label="新标签页"]'); await click('.tools-start-card:nth-child(3) button');
+    await wait(() => js("document.querySelector('.tool-error')?.textContent.includes('index.json')"), "index error on blank tab");
+    assert.equal(await js("document.querySelector('.browser-toolbar input').disabled"), false);
+    const dataMenu = '.browser-toolbar [aria-label="浏览器数据"]';
+    await click(dataMenu);
+    await wait(() => js("document.querySelector('.browser-storage-menu .ui-notice[role=alert]')?.textContent.includes('index.json')"), "storage error notice");
+    await click(dataMenu);
+    await wait(() => js("!document.querySelector('.browser-storage-menu')"), "dismiss storage error");
+    assert.equal(readFileSync(index, "utf8"), "{invalid");
+    unlinkSync(index);
+    await click(dataMenu);
+    await wait(() => js("!!document.querySelector('.browser-storage-menu [aria-checked=true]')"), "reopen after index repair");
+    await click(dataMenu);
     const externalButton = '[aria-label="用系统浏览器打开"]';
     assert.equal(await js(`document.querySelector(${JSON.stringify(externalButton)}).disabled`), true);
     const browserId = await js("JSON.parse(localStorage.getItem('lxe.file-preview.v1.a')).active");
-    await service.call({ operation: "browser.navigate", input: { sessionId: "a", id: browserId, url: address + "/first" } });
+    await js("document.querySelector('.browser-toolbar input').focus()");
+    await win.webContents.insertText(address + "/first");
+    await click(".browser-toolbar button[type=submit]");
+    await wait(async () => Boolean(await activeGuest()), "retry in the same blank tab");
+    passed.push("index failure keeps data intact and allows menu and address-bar retry");
     await wait(() => service.browsers.get("a", browserId)?.title === "/first" && !service.browsers.get("a", browserId)?.loading, "browser load");
     const wc = (await activeGuest())!;
     await wait(hasFavicon, "site SVG displayed as the browser tab icon");

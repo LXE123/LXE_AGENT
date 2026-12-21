@@ -1,6 +1,6 @@
 import { app, BrowserWindow, session, type WebContents } from "electron";
 import assert from "node:assert/strict";
-import { mkdirSync, readdirSync } from "node:fs";
+import { mkdirSync, readdirSync, rmdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserStorageAction, BrowserStorageMode } from "@lxe/desktop-protocol";
 import { ManualToolsService } from "../../src/main/manual-tools/service";
@@ -15,10 +15,13 @@ app.on("window-all-closed", () => {});
 void app.whenReady().then(async () => {
   const win = new BrowserWindow({ show: false });
   const directory = join(root, "工作区");
+  const removable = join(root, "removable");
   mkdirSync(directory, { recursive: true });
   const lookup = Promise.withResolvers<string>();
   const pending = Promise.withResolvers<string>();
   const service = new ManualToolsService(() => win, root, async id => {
+    if (id === "missing") return undefined;
+    if (id === "offline") return removable;
     if (id === "delayed") return lookup.promise;
     if (id.startsWith("pending")) await pending.promise;
     return id === "other" || id === "pending-b" ? root : directory;
@@ -45,6 +48,10 @@ void app.whenReady().then(async () => {
     assert.equal(current(), "workspace");
     const a = await open("a");
     assert(a.session.isPersistent());
+    if (process.platform !== "win32") assert.equal(statSync(join(root, "sidebar-browser")).mode & 0o077, 0);
+    mkdirSync(removable);
+    await write(await open("offline"), "offline");
+    rmdirSync(removable);
     await write(a, "one");
     await service.closeSession("a");
     await service.forgetSession("a");
@@ -54,6 +61,12 @@ void app.whenReady().then(async () => {
     await write(other, "two");
   } else if (phase === "workspace") {
     assert.equal(current(), "workspace");
+    await assert.rejects(change("clear", "missing", "session"), /storage changed/);
+    await assert.rejects(change("clear", "missing"), /workspace not found/);
+    await assert.rejects(open("offline"), /ENOENT/);
+    await change("clear", "offline");
+    mkdirSync(removable);
+    await check(await open("offline"));
     const a = await open("a"), b = await open("b"), other = await open("other");
     await check(a, "one");
     await check(b, "one");
@@ -70,9 +83,10 @@ void app.whenReady().then(async () => {
     await check(await open("a"));
     await check(other, "two");
     const late = service.call({ operation: "browser.create", input: input("delayed") });
+    const staleClear = change("clear", "delayed");
     await change("session");
     lookup.resolve(directory);
-    await assert.rejects(late, /storage changed/);
+    await Promise.all([assert.rejects(late, /storage changed/), assert.rejects(staleClear, /storage changed/)]);
     assert.equal(service.browsers.tabs("delayed").length, 0);
     assert(other.isDestroyed());
     await assert.rejects(change("clearAll", "a", "workspace"), /storage changed/);
@@ -120,8 +134,25 @@ void app.whenReady().then(async () => {
     await service.browsers.storage.flush();
     assert.deepEqual(readdirSync(join(root, "sidebar-browser")), ["index.json"]);
     await change("workspace");
-    await check(await open("a"));
-    await check(await open("other"));
+    const a = await open("a"), other = await open("other");
+    await check(a);
+    await check(other);
+    const first = a.session.cookies, second = other.session.cookies;
+    const flushFirst = first.flushStore, flushSecond = second.flushStore;
+    let finished = false;
+    try {
+      first.flushStore = async () => { throw new Error("fixture flush failed"); };
+      second.flushStore = async () => {
+        await new Promise(resolve => setImmediate(resolve));
+        await flushSecond.call(second);
+        finished = true;
+      };
+      await assert.rejects(service.browsers.storage.flush(), /fixture flush failed/);
+      assert(finished, "flush must wait for the other profile even when one write fails");
+    } finally {
+      first.flushStore = flushFirst;
+      second.flushStore = flushSecond;
+    }
   }
   await service.stop();
   win.destroy();
