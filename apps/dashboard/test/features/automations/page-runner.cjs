@@ -228,7 +228,8 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.activeElement === document.querySelector('.automation-create')"), true);
       passed.push(`${theme}: optional name, explicit workspace, validation/correction, collapsed advanced options, select/textarea focus, Escape restores opener`);
       off();
-      await click("button[aria-label='删除任务']"); await wait("document.querySelector('.automation-danger')");
+      await click("button[aria-label='删除任务'][data-variant=danger-soft]");
+      await wait("document.querySelector('.automation-danger[data-variant=danger]')");
       await hover(".automation-danger");
       passed.push(`${theme}: delete confirmation preserves quiet danger semantics`);
 

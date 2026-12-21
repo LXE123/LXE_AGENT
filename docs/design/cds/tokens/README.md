@@ -80,7 +80,7 @@ dashboard 的字号、字重、颜色、圆角、阴影、过渡时长、间距�
 | 主操作 | `--accent`、`--accent-hover`、`--accent-soft`，上面的字 `--text-on-accent` | LXE 为蓝色方案，不等于原文 `fill-primary` |
 | 焦点 | `--focus-color`、`--focus-glow`，出错时 `--focus-invalid-color`、`--focus-invalid-glow-shadow` | 照搬 CDS：1px 饱和蓝 `#2a78d6` 细线紧贴控件，外侧 6px 模糊光晕（浅色 `#cde2fb`，深色 `#184f95` 的 60%）；`--focus-shadow` 在控件里侧再画 1px 页面底色，让焦点线和实心按钮分开。出错的控件换成红色同款（`#d03b3b` 细线）。焦点色不跟 `--accent` 走，因为主题色在深色下偏浅偏灰 |
 | 状态 | `--success` / `--warning` / `--danger`，各带 `-soft` 底色和 `-border` 边界 | 浅底、文字、边界成组使用 |
-| 危险操作 | `--danger-fill` / `--danger-fill-hover`，上面的字 `--text-on-danger` | 与错误说明文字色分开 |
+| 危险操作 | 浅底用 `--danger` 与 `--bg` 混色，实心底用 `--danger-fill` / `--danger-fill-hover` 和白字 `--text-on-danger` | 两种按钮的 `--focus-danger-shadow` 都保留 1px 内侧留白，红色细线和光晕与错误字段共用色值 |
 | 遮罩与阴影色 | `--scrim`、`--shadow-soft/medium/strong` | 阴影色只用来组成 `--shadow-sm/md/lg`，组件直接用阴影档位 |
 | 图表 | `--chart-blue`、`--chart-grid`、`--chart-baseline` | 活动页图表和热力图 |
 | 两种主题都不变 | `--paper`、`--paper-ink` | 文档预览始终是白纸黑字 |

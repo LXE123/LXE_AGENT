@@ -74,7 +74,7 @@ export function SettingsSectionForm({ settings, section, saveLabels, children }:
       {integration && (
         <details key={integration} className="desktop-settings-danger">
           <summary>{t.desktop.settings.danger}</summary>
-          <Button size="lg" icon={Trash2} className="desktop-clear-integration" onClick={() => actions.clearIntegration(integration)}>
+          <Button size="lg" icon={Trash2} variant="danger-soft" className="desktop-clear-integration" onClick={() => actions.clearIntegration(integration)}>
             {t.desktop.clearIntegration}
           </Button>
         </details>

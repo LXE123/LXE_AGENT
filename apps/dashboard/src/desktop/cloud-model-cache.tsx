@@ -20,7 +20,7 @@ export function CloudModelCache() {
   return <>
     <div className="desktop-cloud-cache" data-setting="cache" tabIndex={-1}>
       <p className="desktop-form-hint">{t.cacheHint}</p>
-      <Button disabled={busy} onClick={() => setConfirming(true)}>{t.clearCache}</Button>
+      <Button variant="danger-soft" disabled={busy} onClick={() => setConfirming(true)}>{t.clearCache}</Button>
     </div>
     {error && <Notice tone="danger">{error}</Notice>}
     {confirming && <DesktopConfirmationDialog settingsTheme confirmation={{ kind: "clear-model-cache" }}

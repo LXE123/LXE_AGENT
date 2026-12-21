@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import postcss, { type AnyNode, type Declaration } from "postcss";
 import { css } from "./support/shared-component-styles";
 
-const shadows = new Set(["var(--focus-shadow)", "var(--focus-shadow-inset)", "var(--focus-glow-shadow)", "var(--focus-invalid-glow-shadow)"]);
+const shadows = new Set(["var(--focus-shadow)", "var(--focus-shadow-inset)", "var(--focus-glow-shadow)", "var(--focus-invalid-glow-shadow)", "var(--focus-danger-shadow)"]);
 const borders = new Set(["var(--focus-color)", "var(--focus-invalid-color)"]);
 // The second layer belongs to the control even when it loses focus. Selectors are
 // compared with whitespace collapsed, so CRLF checkouts match the same entries.
@@ -90,6 +90,6 @@ test("focus tokens belong to the base palette and retired names stay out of dash
     });
   }
   expect(definitions).toEqual(new Set(["--focus-color", "--focus-glow", "--focus-shadow", "--focus-shadow-inset", "--focus-glow-shadow",
-    "--focus-invalid-color", "--focus-invalid-glow-shadow"]));
+    "--focus-invalid-color", "--focus-invalid-glow-shadow", "--focus-danger-shadow"]));
   expect(errors).toEqual([]);
 });

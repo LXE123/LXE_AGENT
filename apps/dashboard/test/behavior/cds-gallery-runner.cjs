@@ -368,7 +368,7 @@ async function runTheme(theme) {
     await visit("conversation", async () => {
       passed.push(...await checkConversation({ theme, js, wait, settle, click, hover, themeColor }));
     });
-    const contrast = await visit("focus", () => checkFocus({ win, js, theme, tabTo, click, key, settle }));
+    const contrast = await visit("focus", () => checkFocus({ win, js, theme, tabTo, click, key, settle, themeColor, measure }));
     passed.push(`focus/${theme}: keyboard indicators, pointer modality, contrast and question field growth`);
     await visit("tabs", checkTabs);
     await visit("table", checkTables);
