@@ -20,6 +20,8 @@ stdout 只写协议消息，日志写 stderr。桌面 Renderer ↔ Electron 的 
 
 业务协议 v28 移除了后台任务唤醒接口。`run_turn` 只接受带有消息 ID 的普通回合。
 
+业务协议 v36 新增 `run_turn.job.response_stream`。需要实时回复时，调用方同时提供响应路由和流式设置。仅提供路由时，agent-cli 交付最终答复或错误。v35 会拒绝带有新字段的任务，因此两端在初始化时检查版本。
+
 agent-cli 在创建 runtime host 前验证业务版本；Gateway 核对响应并完成产品 MCP 配置同步后才标记 ready。
 版本不匹配立即失败，不自动重启同一不兼容程序。初始化期间复用同一个 Promise，
 完成后重复初始化返回当前健康信息；初始化前只允许 `initialize` 与 `shutdown`。

@@ -11,14 +11,14 @@ export function withoutRetiredAgentTraceEnvironment(source: Environment): Enviro
   return environment;
 }
 
-/** Keep bot credentials and card settings in the process that owns the channel. */
-export function agentRuntimeEnvironment(source: Environment, bootId: string): Environment {
-  const environment: Environment = {};
+/** Only the Gateway needs bot credentials. Keep later agent-only additions out of CLI queries. */
+export function gatewayChildEnvironments(source: Environment, bootId: string) {
+  const lxeskillEnvironment: Environment = {};
   for (const [key, value] of Object.entries(source)) {
     const name = key.toUpperCase();
     if (name.startsWith("FEISHU_") || name === "LXE_FEISHU_GATEWAY_ENABLED" || name === "LXE_GATEWAY_ID") continue;
-    environment[key] = value;
+    lxeskillEnvironment[key] = value;
   }
-  environment.LXE_GATEWAY_ID = bootId;
-  return environment;
+  const agentEnvironment: Environment = { ...lxeskillEnvironment, LXE_GATEWAY_ID: bootId };
+  return { agentEnvironment, lxeskillEnvironment };
 }

@@ -58,7 +58,7 @@ import {
   resolveDataServerRuntimeEnvironment,
   withoutDataServerEnvironment,
 } from "../cloud/data-server-policy";
-import { agentRuntimeEnvironment, withoutRetiredAgentTraceEnvironment } from "./runtime-environment-policy";
+import { gatewayChildEnvironments, withoutRetiredAgentTraceEnvironment } from "./runtime-environment-policy";
 
 class SplitGatewayStorage implements DirectGatewayStorage {
   constructor(
@@ -256,9 +256,13 @@ export class DesktopGateway {
           LXE_USAGE_OWNER: this.options.usageOwner?.() ?? "device" },
       }),
     }), this.options.paths.managedPath);
+    const bootId = randomUUID().replaceAll("-", "");
+    const { agentEnvironment, lxeskillEnvironment } = gatewayChildEnvironments(environment, bootId);
     void this.lxeskillHealth?.stop();
     this.lxeskillQueryOptions = {
-      executablePath: this.options.paths.lxeskillExecutablePath, cwd: this.options.paths.dataRoot, environment: { ...environment },
+      executablePath: this.options.paths.lxeskillExecutablePath,
+      cwd: this.options.paths.dataRoot,
+      environment: lxeskillEnvironment,
     };
     this.lxeskillHealth = new DesktopLxeSkillHealth({
       client: desktopLxeSkillClient(this.options.paths),
@@ -269,8 +273,6 @@ export class DesktopGateway {
     const feishu = loadFeishuConfig(environment);
     const allowedSkillTypes = this.options.allowedSkillTypes();
     let composition: DirectGatewayComposition | undefined;
-    const bootId = randomUUID().replaceAll("-", "");
-    const agentEnvironment = agentRuntimeEnvironment(environment, bootId);
     const activeRun = (sessionId: string) => composition?.parts.scheduler.activeRun(sessionId);
     const hostMcpServers = (this.options.hostMcpServers ?? []).map(register => register(activeRun));
     const runtime = new ProcessAgentRuntime({
