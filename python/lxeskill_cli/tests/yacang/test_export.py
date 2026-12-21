@@ -364,7 +364,11 @@ def test_local_download_failure_preserves_partial_cli_files(platform, capsys):
     assert 'actual download failure' in result['error']['message']
 
 
-@pytest.mark.parametrize('bad_file', [b'<html>not xlsx</html>', xlsx('inventory-sales', 'VN8806')])
+# XLSX embeds timestamps. Keep collection IDs identical across xdist workers.
+@pytest.mark.parametrize('bad_file', [
+    pytest.param(b'<html>not xlsx</html>', id='html-instead-of-xlsx'),
+    pytest.param(xlsx('inventory-sales', 'VN8806'), id='wrong-warehouse-xlsx'),
+])
 def test_invalid_file_not_published(platform, bad_file):
     platform['bad_file'] = bad_file
     result = workflow.run(request(warehouses=['MY8801']))
