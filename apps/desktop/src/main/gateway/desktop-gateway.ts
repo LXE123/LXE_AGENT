@@ -477,6 +477,11 @@ export class DesktopGateway {
     await this.start();
   }
 
+  async retryFeishuConnection(): Promise<void> {
+    if (this.stopping || this.updatePreparing) return;
+    await this.composition?.parts.retryFeishuConnection?.();
+  }
+
   async restart(): Promise<void> {
     if (this.updatePreparing) throw new Error("Application update is preparing");
     await this.stop();

@@ -8,7 +8,7 @@ import { useUiText } from "../shared/i18n";
 import { focusSetting, type SettingTarget } from "./settings-search";
 import { firstRunState } from "./model-access";
 import { useCloudEnrollment } from "./use-cloud-enrollment";
-import { clearIntegrationInput, desktopSettingsInput, settingsSaveAction, type SettingsSaveTarget } from "./settings-input";
+import { clearIntegrationInput, desktopSettingsInput, feishuSettingsState, settingsSaveAction, type SettingsSaveTarget } from "./settings-input";
 import type { DesktopConfirmation } from "./confirmation-dialog";
 import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
@@ -233,8 +233,9 @@ export function useDesktopSettings() {
     void persist(section, () => desktop.saveSetup(desktopSettingsInput(section, form, setup, desktop.platform)),
       t.desktop.settings.saved(label));
   };
-  const saveAction = (section: DesktopSettingsFormSection) =>
-    settingsSaveAction({ section, form, baseline, pending: pendingSave });
+  const feishu = feishuSettingsState(form, baseline, setup.feishu, health.gateway, pendingSave);
+  const saveAction = (section: DesktopSettingsFormSection) => section === "feishu"
+    ? feishu.action : settingsSaveAction({ section, form, baseline, pending: pendingSave });
   const save = (section: DesktopSettingsFormSection): void => {
     const action = saveAction(section);
     if (action === "confirmDiagnostic") setConfirmation({ kind: "diagnostic" });
@@ -323,7 +324,7 @@ export function useDesktopSettings() {
     status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, expandedProvider, health, cloud,
     onboarding: !skipWelcome && !onboardingDismissed, firstRun,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
-    updateCheckRequest, saveAction, saving, selectingMedia, credentialBusy, restarting, confirmation, closeBlocked, error,
+    updateCheckRequest, saveAction, feishu, saving, selectingMedia, credentialBusy, restarting, confirmation, closeBlocked, error,
     notice: notice?.section === feedbackSection ? notice : null,
     ...enrollment.state,
     actions: {

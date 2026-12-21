@@ -1,10 +1,30 @@
-import type { DesktopPlatform, DesktopSetupInput, DesktopSetupState } from "@lxe/desktop-protocol";
+import type { DesktopHealth, DesktopPlatform, DesktopSetupInput, DesktopSetupState } from "@lxe/desktop-protocol";
+import { isFeishuAppId } from "@lxe/desktop-protocol/feishu";
 import {
   hasSettingsDraft, type DesktopIntegrationName, type DesktopSettingsFormSection, type DesktopSettingsFormValue,
 } from "./settings-model";
 
 export type SettingsSaveTarget = DesktopSettingsFormSection | "credential" | "deleteCredential";
 export type SettingsSaveAction = "hidden" | "saving" | "blocked" | "confirmDiagnostic" | "save";
+
+export function feishuSettingsState(
+  form: DesktopSettingsFormValue, baseline: DesktopSettingsFormValue, saved: DesktopSetupState["feishu"],
+  gateway: DesktopHealth["gateway"], pending: SettingsSaveTarget | null,
+) {
+  const dirty = hasSettingsDraft(form, baseline, "feishu");
+  const appId = form.feishuAppId.trim();
+  const switchingApp = Boolean(saved.app_id) && appId !== saved.app_id;
+  const invalidAppId = Boolean(appId) && !isFeishuAppId(appId);
+  const keepSecret = saved.app_secret_configured && !switchingApp && (!saved.managed || Boolean(saved.app_id));
+  const retry = !dirty && saved.configured && gateway === "error";
+  let action: SettingsSaveAction = "hidden";
+  if (dirty || retry || !saved.configured) {
+    if (pending === "feishu") action = "saving";
+    else if (pending || !appId || invalidAppId || (!keepSecret && !form.feishuAppSecret.trim())) action = "blocked";
+    else action = "save";
+  }
+  return { dirty, switchingApp, invalidAppId, keepSecret, retry, action };
+}
 
 export function settingsSaveAction({ section, pending, form, baseline }: {
   section: DesktopSettingsFormSection;
