@@ -17,8 +17,12 @@ void app.whenReady().then(async () => {
   const directory = join(root, "工作区");
   mkdirSync(directory, { recursive: true });
   const lookup = Promise.withResolvers<string>();
-  const service = new ManualToolsService(() => win, root, async id =>
-    id === "delayed" ? lookup.promise : id === "other" ? root : directory);
+  const pending = Promise.withResolvers<string>();
+  const service = new ManualToolsService(() => win, root, async id => {
+    if (id === "delayed") return lookup.promise;
+    if (id.startsWith("pending")) await pending.promise;
+    return id === "other" || id === "pending-b" ? root : directory;
+  });
   const input = (sessionId: string) => ({ sessionId, id: "tab-" + sessionId });
   const current = () => service.browsers.storage.mode;
   const change = (action: BrowserStorageAction, owner = "a", mode: BrowserStorageMode = current()) =>
@@ -55,8 +59,13 @@ void app.whenReady().then(async () => {
     await check(b, "one");
     await check(other, "two");
     const old = a.session;
+    const same = service.call({ operation: "browser.create", input: input("pending-a") });
+    const separate = service.call({ operation: "browser.create", input: input("pending-b") });
     await change("clear");
     assert(a.isDestroyed() && b.isDestroyed());
+    pending.resolve(directory);
+    await Promise.all([assert.rejects(same, /storage changed/), separate]);
+    assert.equal(service.browsers.tabs("pending-b")[0]?.contents?.session, other.session);
     assert.deepEqual(await old.cookies.get({ name: "fixture" }), []);
     await check(await open("a"));
     await check(other, "two");
@@ -91,9 +100,16 @@ void app.whenReady().then(async () => {
     assert(b.isDestroyed());
     await check(await open("b"));
     assert.equal((await session.defaultSession.cookies.get({ name: "separate" })).length, 1);
-    await change("temporary");
+    // Simulate a Chromium cleanup failure after the new mapping has been committed.
+    const retiring = await open("failure");
+    await write(retiring, "retired");
+    retiring.session.clearData = async () => { throw new Error("fixture cleanup failed"); };
+    await assert.rejects(change("temporary"), /fixture cleanup failed/);
+    assert(retiring.isDestroyed());
+    assert.equal(current(), "temporary");
     const temp = await open("a");
     assert(!temp.session.isPersistent());
+    await check(temp);
     await write(temp, "short");
     await check(await open("b"), "short");
     await check(await open("other"));

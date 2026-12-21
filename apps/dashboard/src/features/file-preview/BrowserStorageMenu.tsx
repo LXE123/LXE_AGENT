@@ -14,7 +14,10 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (!action) setMode(undefined);
+      return;
+    }
     let active = true;
     setError("");
     void api.call({ operation: "browser.storage", input: { sessionId, id } }).then(
@@ -22,7 +25,7 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
       reason => { if (active) setError(String(reason)); },
     );
     return () => { active = false; };
-  }, [open, sessionId, id, api]);
+  }, [open, action, sessionId, id, api]);
 
   const scope = mode === "session" ? t.clearSession : t.clearWorkspace;
   const change = action !== "clear" && action !== "clearAll";
@@ -39,7 +42,7 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
 
   return <>
     <IconButton {...triggerProps} icon={Ellipsis} label={t.menu} />
-    {open && <Menu {...menuProps} label={t.menu} className="browser-storage-menu">
+    {open && (mode || error) && <Menu {...menuProps} label={t.menu} className="browser-storage-menu">
       <MenuLabel>{t.heading}</MenuLabel>
       {error ? <div role="alert">{error}</div> : <>
         {(["workspace", "session", "temporary"] as const).map(value => <MenuItemRadio key={value} disabled={!mode} checked={mode === value}
@@ -54,6 +57,7 @@ export function BrowserStorageMenu({ sessionId, id, api }: { sessionId: string; 
     {action && <ConfirmDialog title={action === "clear" ? scope : action === "clearAll" ? t.clearAll : t.switchTitle(t[action])}
       description={change ? t.switchNote : action === "clearAll" ? t.clearAllNote : mode === "session" ? t.clearSessionNote : t.clearWorkspaceNote}
       confirmLabel={change ? t.change : t.clear} cancelLabel={t.cancel} tone="danger" pending={pending} error={error}
+      confirmDisabled={!!error}
       onConfirm={() => void confirm()} onCancel={() => { setAction(undefined); setError(""); }}>
       <p>{t.warning}</p>
     </ConfirmDialog>}

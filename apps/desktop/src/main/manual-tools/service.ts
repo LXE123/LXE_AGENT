@@ -1,7 +1,7 @@
 import { ipcMain, type BrowserWindow } from "electron";
 import { access } from "node:fs/promises";
 import { constants } from "node:fs";
-import { parseManualToolCall, type ManualToolEvent, type ManualToolCall } from "@lxe/desktop-protocol";
+import { parseManualToolCall, type BrowserStorageMode, type ManualToolEvent, type ManualToolCall } from "@lxe/desktop-protocol";
 import { IPC_CHANNELS } from "../../ipc-channels";
 import { ManualTerminals } from "./terminals";
 import { ManualBrowsers } from "./browsers";
@@ -11,6 +11,8 @@ export class ManualToolsService {
   readonly browsers: ManualBrowsers;
   private readonly creating = new Map<string, Promise<unknown>>();
   private browserGeneration = 0;
+  // A pending workspace lookup does not yet know which profile it will use.
+  private readonly resets = new Map<string | undefined, number>();
   private updateFenced = false;
   activity(): string[] { return [...this.terminals.activity(), ...this.creating.keys()]; }
   beginUpdate(): () => void {
@@ -36,6 +38,11 @@ export class ManualToolsService {
   assertAvailable(): void {
     if (this.updateFenced) throw new Error("Application update is preparing; manual tools are blocked");
   }
+  private resetStorage(mode: BrowserStorageMode, key?: string) {
+    this.browserGeneration++;
+    if (this.creating.size) this.resets.set(key, this.browserGeneration);
+    return this.browsers.resetStorage(mode, key);
+  }
   async call(call: ManualToolCall, admission?: { signal: AbortSignal; check(): void }): Promise<unknown> {
     // The Dashboard still needs to cover or detach the page during an update prompt.
     if (call.operation !== "browser.layout") this.assertAvailable();
@@ -49,11 +56,18 @@ export class ManualToolsService {
           const directory = this.directory(sessionId);
           pending = (admission ? interruptible(directory, admission.signal) : directory).then<unknown>(path => {
             admission?.check();
-            if (call.operation === "browser.create" && generation !== this.browserGeneration) throw new Error("Browser storage changed. Open the page again.");
+            if (call.operation === "browser.create" && generation !== this.browserGeneration) {
+              const profile = this.browsers.storage.key(sessionId, path);
+              if ((this.resets.get(undefined) ?? 0) > generation || (this.resets.get(profile) ?? 0) > generation)
+                throw new Error("Browser storage changed. Open the page again.");
+            }
             return call.operation === "terminal.create"
               ? this.terminals.create(sessionId, id, path, call.input.cols, call.input.rows)
               : this.browsers.create(sessionId, id, path, call.input.url);
-          }).finally(() => this.creating.delete(key));
+          }).finally(() => {
+            this.creating.delete(key);
+            if (!this.creating.size) this.resets.clear();
+          });
           this.creating.set(key, pending);
         }
         const created = await pending;
@@ -77,8 +91,7 @@ export class ManualToolsService {
         this.assertAvailable();
         if (current !== storage.mode || generation !== this.browserGeneration) throw new Error("Browser storage changed. Check the current setting and try again.");
         if (action === current) return current;
-        this.browserGeneration++;
-        await this.browsers.resetStorage(action === "clear" || action === "clearAll" ? current : action, key);
+        await this.resetStorage(action === "clear" || action === "clearAll" ? current : action, key);
         return storage.mode;
       }
       case "browser.layout": return this.browsers.layout(sessionId, id, call.input.viewId, call.input.layout);
@@ -92,8 +105,7 @@ export class ManualToolsService {
   async forgetSession(sessionId: string) {
     const { storage } = this.browsers;
     if (storage.mode !== "session") return;
-    this.browserGeneration++;
-    await this.browsers.resetStorage("session", storage.key(sessionId, ""));
+    await this.resetStorage("session", storage.key(sessionId, ""));
   }
   async stop(): Promise<void> {
     ipcMain.removeHandler(IPC_CHANNELS.manualToolCall);

@@ -63,15 +63,17 @@ export class BrowserStorage {
 
   private async removeRetired(ids = this.state.retired) {
     const removed = new Set<string>();
+    const failures: string[] = [];
     for (const id of ids) {
       try {
         await rm(join(this.root, id), { recursive: true, force: true, maxRetries: 3 });
         removed.add(id);
       } catch (error) {
-        log.warn("browser_storage_delete_deferred", { error });
+        failures.push(String(error));
       }
     }
     if (removed.size) this.save({ ...this.state, retired: this.state.retired.filter(id => !removed.has(id)) });
+    if (failures.length) throw new Error(failures.join("\n"));
   }
 
   key(sessionId: string, directory: string) {
@@ -120,8 +122,12 @@ export class BrowserStorage {
     if (retired.length !== this.state.retired.length || this.mode !== mode) this.save({ mode, profiles, retired });
     for (const k of keys) this.live.delete(k);
     close(affected);
-    await Promise.all([this.removeRetired(unopened), ...[...affected].flatMap(profile =>
+    const results = await Promise.allSettled([this.removeRetired(unopened), ...[...affected].flatMap(profile =>
       [profile.clearData(), profile.clearAuthCache(), profile.closeAllConnections()])]);
+    const failures = results.flatMap(result => result.status === "rejected" ? [String(result.reason)] : []);
+    if (failures.length) {
+      throw new Error("Old browser data disconnected. Cleanup incomplete. Retired folders will be retried on restart.\n" + failures.join("\n"));
+    }
   }
 
   async flush() {
