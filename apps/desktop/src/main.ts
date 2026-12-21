@@ -383,6 +383,7 @@ async function bootstrap(): Promise<void> {
     hostMcpServers: [browserHostMcp(() => manualTools)],
     onTurnEnd: (sessionId, turnId) => manualTools?.browsers.endTurn(sessionId, turnId),
     beforeDeleteSession: sessionId => manualTools?.closeSession(sessionId) ?? Promise.resolve(),
+    afterDeleteSession: sessionId => manualTools?.forgetSession(sessionId) ?? Promise.resolve(),
     paths,
     config,
     version: app.getVersion(),

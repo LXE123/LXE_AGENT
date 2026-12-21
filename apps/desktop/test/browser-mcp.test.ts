@@ -39,7 +39,7 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
     expect(client.instructions).toContain("until_text_gone");
     expect(client.instructions).toContain("status=met");
     expect(client.instructions).not.toMatch(/prefer (read_page|find|ref|screenshots?)\b|cannot see images/i);
-    expect(client.instructions).toContain("Logins are shared across the workspace.");
+    expect(client.instructions).toContain("Logins are shared within a workspace by default and can be isolated per conversation.");
     expect(client.instructions).toContain("javascript_tool");
     expect(lifetime.aborted).toBe(false);
     expect(client.instructions).toContain("read_network_requests");

@@ -8,6 +8,7 @@ import { ManualBrowsers } from "../../src/main/manual-tools/browsers";
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
 
 app.setPath("userData", process.argv[2]!);
+app.setPath("sessionData", process.argv[2]!);
 if (process.platform === "win32") app.disableHardwareAcceleration();
 app.on("window-all-closed", () => {});
 const wait = async (predicate: () => unknown | Promise<unknown>, label: string) => {

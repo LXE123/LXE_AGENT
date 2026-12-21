@@ -18,6 +18,7 @@ import { checkNetwork } from "./browser-network";
 
 const root = process.argv[2]!;
 app.setPath("userData", root);
+app.setPath("sessionData", root);
 if (process.platform === "win32") app.disableHardwareAcceleration();
 app.on("window-all-closed", () => {});
 const server = createServer((req, res) => {

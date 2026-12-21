@@ -10,6 +10,7 @@ export class ManualToolsService {
   readonly terminals: ManualTerminals;
   readonly browsers: ManualBrowsers;
   private readonly creating = new Map<string, Promise<unknown>>();
+  private browserGeneration = 0;
   private updateFenced = false;
   activity(): string[] { return [...this.terminals.activity(), ...this.creating.keys()]; }
   beginUpdate(): () => void {
@@ -44,9 +45,11 @@ export class ManualToolsService {
         const key = call.operation === "terminal.create" ? `terminal.create:${id}` : JSON.stringify([call.operation, sessionId, id]);
         let pending = this.creating.get(key);
         if (!pending) {
+          const generation = this.browserGeneration;
           const directory = this.directory(sessionId);
           pending = (admission ? interruptible(directory, admission.signal) : directory).then<unknown>(path => {
             admission?.check();
+            if (call.operation === "browser.create" && generation !== this.browserGeneration) throw new Error("Browser storage changed. Open the page again.");
             return call.operation === "terminal.create"
               ? this.terminals.create(sessionId, id, path, call.input.cols, call.input.rows)
               : this.browsers.create(sessionId, id, path, call.input.url);
@@ -64,6 +67,20 @@ export class ManualToolsService {
       case "browser.navigate": return this.browsers.navigate(sessionId, id, call.input.url);
       case "browser.command": return this.browsers.command(sessionId, id, call.input.command);
       case "browser.viewport": return this.browsers.chooseSize(sessionId, id, call.input.size);
+      case "browser.storage": return this.browsers.storage.mode;
+      case "browser.changeStorage": {
+        const { current, action } = call.input;
+        const { storage } = this.browsers;
+        const generation = this.browserGeneration;
+        const key = action === "clear" ? this.browsers.storageKey(sessionId, id) ??
+          storage.key(sessionId, current === "session" ? "" : await this.directory(sessionId)) : undefined;
+        this.assertAvailable();
+        if (current !== storage.mode || generation !== this.browserGeneration) throw new Error("Browser storage changed. Check the current setting and try again.");
+        if (action === current) return current;
+        this.browserGeneration++;
+        await this.browsers.resetStorage(action === "clear" || action === "clearAll" ? current : action, key);
+        return storage.mode;
+      }
       case "browser.layout": return this.browsers.layout(sessionId, id, call.input.viewId, call.input.layout);
       case "browser.close": await this.creating.get(JSON.stringify(["browser.create", sessionId, id]))?.catch(() => {}); return this.browsers.close(sessionId, id);
     }
@@ -72,5 +89,15 @@ export class ManualToolsService {
     await Promise.allSettled(this.creating.values());
     this.browsers.closeSession(sessionId); await this.terminals.closeSession(sessionId);
   }
-  async stop(): Promise<void> { ipcMain.removeHandler(IPC_CHANNELS.manualToolCall); await this.closeSession(); }
+  async forgetSession(sessionId: string) {
+    const { storage } = this.browsers;
+    if (storage.mode !== "session") return;
+    this.browserGeneration++;
+    await this.browsers.resetStorage("session", storage.key(sessionId, ""));
+  }
+  async stop(): Promise<void> {
+    ipcMain.removeHandler(IPC_CHANNELS.manualToolCall);
+    await this.closeSession();
+    await this.browsers.storage.flush();
+  }
 }

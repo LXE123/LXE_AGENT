@@ -1,0 +1,113 @@
+import { app, BrowserWindow, session, type WebContents } from "electron";
+import assert from "node:assert/strict";
+import { mkdirSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import type { BrowserStorageAction, BrowserStorageMode } from "@lxe/desktop-protocol";
+import { ManualToolsService } from "../../src/main/manual-tools/service";
+
+const [root, url, phase] = process.argv.slice(2) as [string, string, string];
+app.setPath("userData", root);
+app.setPath("sessionData", root);
+if (process.platform === "win32") app.disableHardwareAcceleration();
+app.on("window-all-closed", () => {});
+
+void app.whenReady().then(async () => {
+  const win = new BrowserWindow({ show: false });
+  const directory = join(root, "工作区");
+  mkdirSync(directory, { recursive: true });
+  const lookup = Promise.withResolvers<string>();
+  const service = new ManualToolsService(() => win, root, async id =>
+    id === "delayed" ? lookup.promise : id === "other" ? root : directory);
+  const input = (sessionId: string) => ({ sessionId, id: "tab-" + sessionId });
+  const current = () => service.browsers.storage.mode;
+  const change = (action: BrowserStorageAction, owner = "a", mode: BrowserStorageMode = current()) =>
+    service.call({ operation: "browser.changeStorage", input: { ...input(owner), current: mode, action } });
+  async function open(owner: string) {
+    await service.call({ operation: "browser.create", input: input(owner) });
+    const wc = service.browsers.tabs(owner)[0]!.contents!;
+    await wc.loadURL(url);
+    return wc;
+  }
+  async function write(wc: WebContents, value: string) {
+    await wc.executeJavaScript(`localStorage.fixture = '${value}'; document.cookie = 'fixture=${value}; Max-Age=3600'`);
+  }
+  async function check(wc: WebContents, value?: string) {
+    assert.equal(await wc.executeJavaScript("localStorage.fixture"), value);
+    assert.deepEqual((await wc.session.cookies.get({ name: "fixture" })).map(cookie => cookie.value), value ? [value] : []);
+  }
+
+  if (phase === "initial") {
+    assert.equal(current(), "workspace");
+    const a = await open("a");
+    assert(a.session.isPersistent());
+    await write(a, "one");
+    await service.closeSession("a");
+    await service.forgetSession("a");
+    await check(await open("b"), "one");
+    const other = await open("other");
+    await check(other);
+    await write(other, "two");
+  } else if (phase === "workspace") {
+    assert.equal(current(), "workspace");
+    const a = await open("a"), b = await open("b"), other = await open("other");
+    await check(a, "one");
+    await check(b, "one");
+    await check(other, "two");
+    const old = a.session;
+    await change("clear");
+    assert(a.isDestroyed() && b.isDestroyed());
+    assert.deepEqual(await old.cookies.get({ name: "fixture" }), []);
+    await check(await open("a"));
+    await check(other, "two");
+    const late = service.call({ operation: "browser.create", input: input("delayed") });
+    await change("session");
+    lookup.resolve(directory);
+    await assert.rejects(late, /storage changed/);
+    assert.equal(service.browsers.tabs("delayed").length, 0);
+    assert(other.isDestroyed());
+    await assert.rejects(change("clearAll", "a", "workspace"), /storage changed/);
+    const first = await open("a"), second = await open("b");
+    await check(first);
+    await write(first, "private");
+    await check(second);
+    await write(second, "another");
+    await write(await open("other"), "unopened");
+  } else if (phase === "session") {
+    assert.equal(current(), "session");
+    await service.forgetSession("other");
+    await check(await open("other"));
+    const a = await open("a"), b = await open("b");
+    await check(a, "private");
+    await check(b, "another");
+    await service.closeSession("a");
+    await service.forgetSession("a");
+    await check(await open("a"));
+    await check(b, "another");
+    await change("clear", "a");
+    await check(b, "another");
+    await session.defaultSession.cookies.set({ url, name: "separate", value: "yes" });
+    await change("clearAll");
+    assert(b.isDestroyed());
+    await check(await open("b"));
+    assert.equal((await session.defaultSession.cookies.get({ name: "separate" })).length, 1);
+    await change("temporary");
+    const temp = await open("a");
+    assert(!temp.session.isPersistent());
+    await write(temp, "short");
+    await check(await open("b"), "short");
+    await check(await open("other"));
+  } else {
+    assert.equal(phase, "temporary");
+    assert.equal(current(), "temporary");
+    await check(await open("a"));
+    await service.browsers.storage.flush();
+    assert.deepEqual(readdirSync(join(root, "sidebar-browser")), ["index.json"]);
+    await change("workspace");
+    await check(await open("a"));
+    await check(await open("other"));
+  }
+  await service.stop();
+  win.destroy();
+  console.log("STORAGE_OK " + phase);
+  app.exit(0);
+}).catch(error => { console.error(error); app.exit(1); });

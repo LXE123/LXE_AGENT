@@ -105,6 +105,7 @@ export interface DesktopGatewayOptions {
   mediaCredentials?: import("../cloud/desktop-cloud").DesktopCloudService["mediaCredentials"];
   usageOwner?: () => string;
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
+  afterDeleteSession?: (sessionId: string) => Promise<void>;
   onTurnEnd?: (sessionId: string, turnId: string) => void;
   cloudProxyEnvironment?: () => Record<string, string>;
   authBrowserEnvironment?: () => Record<string, string>;
@@ -577,6 +578,7 @@ export class DesktopGateway {
       get attachments() { return gateway.options.attachments; },
       get config() { return gateway.options.config; },
       get beforeDeleteSession() { return gateway.options.beforeDeleteSession; },
+      get afterDeleteSession() { return gateway.options.afterDeleteSession; },
       prepareImage: (bytes, mediaType) => gateway.imageProcessor.prepareModelBlock(bytes, mediaType),
       fileCall: call => gateway.fileCall(call),
       collectPastedText: sessionId => gateway.collectPastedText(sessionId),
