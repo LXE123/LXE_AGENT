@@ -67,7 +67,9 @@ export const browserTools = [
     { tabId, ref, value: { type: ["string", "boolean"], maxLength: 8192 } }, ["ref", "value"]),
   tool("javascript_tool", "Run JavaScript in the current HTTP(S) page's main frame. Can read and modify the page and make signed-in requests.",
     { tabId, action: { enum: ["javascript_exec"] },
-      text: { type: "string", maxLength: 32000, description: "Page JavaScript. Top-level await works. End with a JSON-serializable expression to return its value." },
+      text: { type: "string", maxLength: 32000,
+        description: "Page JavaScript supports top-level await. The last expression is automatically returned and serialized as JSON. " +
+          "For example, end with `window.myData.value` or `await fetch(url).then(r => r.json())`." },
     }, ["action", "text"]),
   tool("read_console_messages", "Read recent main-page console messages, uncaught exceptions and browser diagnostics. Reads do not clear the log.",
     { tabId, onlyErrors: { type: "boolean", description: "Only errors (including failed assertions), default false." },

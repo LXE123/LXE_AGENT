@@ -67,7 +67,8 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
     expect(client.tools.find(tool => tool.name === "javascript_tool")?.inputSchema).toMatchObject({
       required: ["action", "text"], additionalProperties: false,
-      properties: { tabId: { type: "string" }, action: { enum: ["javascript_exec"] }, text: { type: "string", maxLength: 32000 } },
+      properties: { tabId: { type: "string" }, action: { enum: ["javascript_exec"] },
+        text: { type: "string", maxLength: 32000, description: expect.stringContaining("serialized as JSON") } },
     });
     expect(client.tools.find(tool => tool.name === "computer")?.inputSchema).toMatchObject({
       properties: {
