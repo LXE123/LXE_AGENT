@@ -477,7 +477,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       const tools = sessionTools?.tools ?? this.options.tools;
       workspaceLease = await this.options.workspaceInstances?.acquire(workspace);
       const skillSnapshot = workspaceLease?.snapshot.skills ?? this.options.skillSnapshot?.(workspace);
-      statistics.setSkills(skillSnapshot?.locations ?? {}, skillSnapshot?.modules ?? {});
+      statistics.setSkills(skillSnapshot?.locations ?? {}, skillSnapshot?.modules ?? {}, skillSnapshot?.teamReleases);
       const exposureOptions = typeof this.options.toolExposure === "function"
         ? this.options.toolExposure()
         : this.options.toolExposure;

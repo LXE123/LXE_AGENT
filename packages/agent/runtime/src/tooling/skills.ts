@@ -20,7 +20,7 @@ export interface SkillReference extends JsonObject {
 
 export interface SkillManifest {
   name_zh?: string;
-  teamRelease?: { id: string; version: string };
+  teamRelease?: TeamRelease;
   name: string;
   type: string;
   description: string;
@@ -31,7 +31,19 @@ export interface SkillManifest {
   content: string;
 }
 
+export type TeamRelease = { id: string; version: string };
+
+// Only the team install directory participates. A bundled or ~/.agents namesake is unrelated.
+function teamReleaseOf(manifest: SkillManifest): TeamRelease | undefined {
+  const release = manifest.teamRelease;
+  if (manifest.source !== "user" || !release ||
+      !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(release.id) ||
+      !/^[1-9]\d{0,12}\.\d\.\d$/.test(release.version)) return;
+  return { id: release.id.toLowerCase(), version: release.version };
+}
+
 export interface SkillCatalogSnapshot {
+  readonly teamReleases?: ReadonlyMap<string, TeamRelease>;
   readonly names: readonly string[];
   readonly prompt: string;
   readonly modules: Readonly<Record<string, string>>;
@@ -321,6 +333,22 @@ export class SkillCatalog {
     return manifest && allowedBy(manifest, options) ? structuredClone(manifest) : undefined;
   }
 
+  /** Full inventory includes disabled installs. Never turn an incomplete scan into removals. */
+  teamSkillInventory(): TeamRelease[] | undefined {
+    if (!this.initialized) return;
+    const releases = new Map<string, TeamRelease>();
+    for (const entry of this.catalogEntries) {
+      if (entry.source !== "user") continue;
+      if (entry.version === "unreadable") return;
+      if (!entry.manifest) continue;
+      const release = teamReleaseOf(entry.manifest);
+      if (!release) continue;
+      if (releases.has(release.id) && releases.get(release.id)?.version !== release.version) return;
+      releases.set(release.id, release);
+    }
+    return [...releases.values()].sort((a, b) => a.id.localeCompare(b.id));
+  }
+
   /** Localized display hints never participate in prompt construction or permissions. */
   bundledSkillLabels(): Map<string, string> {
     const labels = new Map<string, string>();
@@ -363,12 +391,18 @@ export class SkillCatalog {
     const moduleEntries = Object.create(null) as Record<string, string>;
     for (const manifest of manifests) moduleEntries[manifest.name] = manifest.type;
     const modules = Object.freeze(moduleEntries);
+    const teamReleases = new Map<string, TeamRelease>();
+    for (const manifest of manifests) {
+      const release = teamReleaseOf(manifest);
+      if (release) teamReleases.set(manifest.name, release);
+    }
     const cached: CachedSkillCatalogSnapshot = {
       manifests,
       snapshot: Object.freeze({
         names,
         prompt: this.promptFor(manifests),
         modules,
+        ...(teamReleases.size && { teamReleases }),
         locations: Object.freeze(Object.fromEntries(manifests.map(manifest => [skillPathKey(manifest.location), manifest.name]))),
       }),
     };

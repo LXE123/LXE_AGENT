@@ -49,6 +49,7 @@ test("legacy card installs stamp local metadata and updates replace local edits"
   expect(await installer.install(ticket("1.0.0"))).toBe("1.0.0");
   expect(await installer.versions([id])).toEqual({ [id]: "1.0.0" });
   const target = join(skills, "demo");
+  expect(catalog.teamSkillInventory()).toEqual([{ id, version: "1.0.0" }]);
   const stamped = readFileSync(join(target, "SKILL.md"), "utf8");
   expect(stamped).toContain("author: Support");
   expect(stamped.endsWith("---\nRun demo.\n")).toBe(true);
@@ -56,6 +57,7 @@ test("legacy card installs stamp local metadata and updates replace local edits"
   writeFileSync(join(target, "assets/example.txt"), "locally modified");
   writeFileSync(join(target, "personal.txt"), "local addition");
   expect(await installer.install(ticket("1.0.1"))).toBe("1.0.1");
+  expect(catalog.teamSkillInventory()).toEqual([{ id, version: "1.0.1" }]);
   expect(existsSync(join(target, "personal.txt"))).toBe(false);
   expect(readFileSync(join(target, "SKILL.md"), "utf8")).toBe(manifest("1.0.1"));
   expect(readFileSync(join(target, "assets/example.txt"), "utf8")).toBe("1.0.1");

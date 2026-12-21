@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 import type { JsonObject } from "@lxe/protocol";
+import type { TeamRelease } from "../tooling/skills";
 import { skillPathKey } from "../tooling/skill-files";
 import type { SkillActivationUsage, SkillUse, ToolTurnUsage } from "../engine/types";
 import { SkillCommandMatcher, type StatisticsShell } from "./skill-use-command";
@@ -18,11 +19,14 @@ export class TurnStatistics {
   private readonly uses = new Map<string, SkillUse>();
   private locations: Readonly<Record<string, string>> = {};
   private modules: Readonly<Record<string, string>> = {};
+  private releases: ReadonlyMap<string, TeamRelease> | undefined;
   private commandMatcher = new SkillCommandMatcher(this.locations);
 
   constructor(private readonly options: TurnStatisticsOptions) {}
 
-  setSkills(locations: Readonly<Record<string, string>>, modules: Readonly<Record<string, string>>): void {
+  setSkills(locations: Readonly<Record<string, string>>, modules: Readonly<Record<string, string>>,
+    releases?: ReadonlyMap<string, TeamRelease>): void {
+    this.releases = releases;
     this.locations = locations;
     this.modules = modules;
     this.commandMatcher = new SkillCommandMatcher(locations);
@@ -30,7 +34,10 @@ export class TurnStatistics {
 
   recordUse(skill: string, source: SkillUse["source"]): void {
     if (source === "explicit" || !this.uses.has(skill)) {
-      this.uses.set(skill, { skill, module: this.modules[skill] ?? "", source });
+      const release = this.releases?.get(skill);
+      this.uses.set(skill, { skill, module: this.modules[skill] ?? "", source,
+        ...(release && { team_skill_id: release.id, team_skill_version: release.version }),
+      });
     }
   }
 

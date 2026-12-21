@@ -215,6 +215,7 @@ const skillSnapshotSignature = (snapshot: WorkspaceSkillSnapshot): string =>
     JSON.stringify(snapshot.names),
     JSON.stringify(snapshot.modules),
     JSON.stringify(snapshot.locations ?? {}),
+    JSON.stringify([...(snapshot.teamReleases ?? [])]),
   );
 
 export class WorkspaceInstanceManager {
