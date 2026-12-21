@@ -135,8 +135,9 @@ export class BrowserEmulation {
   get needsSync() { return this.active || !!this.pending || !!this.applied?.size || !!this.applied?.scheme; }
 
   async sync(tab: Browser, explicit: boolean): Promise<void> {
-    // Coalesce layout changes while CDP is applying the previous size.
-    while (this.pending) await this.pending;
+    // Only the caller that started an update owns its error. Wait for rollback
+    // to finish, then recheck the latest selection and debugger state.
+    while (this.pending) await this.pending.catch(() => {});
     if (!tab.view || !tab.cdp || !this.needsSync) return;
     // Only an explicit action may resume a debugger during flood/heap cooldown.
     if (!explicit && !tab.cdp.connected) return;

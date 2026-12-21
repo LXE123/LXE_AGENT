@@ -86,6 +86,42 @@ test("reset notices follow the affected turn and expire on a new size, turn end 
   }
 });
 
+test("a queued turn reset still restores the manual viewport after a failed agent resize", async () => {
+  const state = new BrowserEmulation();
+  const lifetime = new AbortController();
+  const entered = Promise.withResolvers<void>();
+  const blocked = Promise.withResolvers<void>();
+  const widths: number[] = [];
+  const tab = {
+    view: { setBounds() {}, webContents: { debugger: {
+      async sendCommand(method: string, params: { width: number }) {
+        expect(method).toBe("Emulation.setDeviceMetricsOverride");
+        widths.push(params.width);
+        if (params.width === 1000) {
+          entered.resolve();
+          await blocked.promise;
+        }
+      },
+    } } },
+    cdp: { connected: true, ensure: async () => ({ lifetime: lifetime.signal }) },
+  } as unknown as Browser;
+  state.change(tablet);
+  await state.sync(tab, true);
+  state.change({ width: 900, height: 800 }, "run");
+  await state.sync(tab, true);
+  const rollback = state.change({ width: 1000, height: 900 }, "run");
+  const agent = state.sync(tab, true).catch(error => { rollback(); throw error; });
+  await entered.promise;
+  expect(state.reset("run")).toBe(true);
+  const reset = state.sync(tab, false);
+  const failure = new Error("fixture rejected resize");
+  blocked.reject(failure);
+  await Promise.all([expect(agent).rejects.toBe(failure), reset]);
+  expect(widths).toEqual([768, 900, 1000, 900, 768]);
+  expect(state.size).toMatchObject({ ...tablet, source: "user" });
+  expect(state.syncing).toBe(false);
+});
+
 test("a partial CDP failure restores metrics, preserves the actual error and allows retry", async () => {
   const state = new BrowserEmulation();
   const commands: string[] = [];

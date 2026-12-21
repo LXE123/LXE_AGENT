@@ -113,6 +113,19 @@ export async function checkLifecycle(win: BrowserWindow, root: string, url: stri
   assert.equal(await js("window.unexpected"), undefined);
   await browsers.chooseSize(sessionId, tabId, null);
 
+  // A failed agent request must not reject the user's subsequent toolbar choice.
+  const failedResize = hold(true);
+  const agent = assert.rejects(call("resize_window", { width: 1000, height: 900 }), /fixture viewport failure/);
+  await failedResize.entered();
+  const manual = browsers.chooseSize(sessionId, tabId, { width: 1280, height: 800 });
+  failedResize.release();
+  await Promise.all([agent, manual]);
+  wc.debugger.sendCommand = send;
+  assert.equal(await js("innerWidth"), 1280);
+  assert.equal(tab.snapshot.viewport?.source, "user");
+  assert.equal(tab.snapshot.viewportError, undefined);
+  await browsers.chooseSize(sessionId, tabId, null);
+
   await call("resize_window", { preset: "tablet" });
   const failure = hold(true);
   const rejected = assert.rejects(browsers.chooseSize(sessionId, tabId, { width: 375, height: 812 }), /fixture viewport failure/);
