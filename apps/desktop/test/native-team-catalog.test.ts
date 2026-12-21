@@ -1,10 +1,14 @@
+import { createHash } from "node:crypto";
+import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, test } from "bun:test";
 import { NativeTeamCatalog } from "../src/main/app-shell/native-team-catalog";
 import type { CloudFetch } from "../src/main/cloud/account-cloud-client";
 import type { TeamInstallTicket } from "@lxe/desktop-protocol/team-skills";
 
 const id = "61b74691-3e26-42d7-a679-4bbd8487e311", version = "1.0.0";
-const query = { q: "", department: null, page: 1, tag: null, sort: "smart" as const };
+const query = { q: "", department: null, page: 1, tags: [], section: "all" as const, sort: "smart" as const };
 const item = { id, name: "test", version, displayName: null, description: "Example", size: 123,
   departments: [], tags: [], icon: "layers", iconColor: "neutral", downloadUsers: 2, updatedAt: "2026-10-01T00:00:00Z" };
 const ticket = { skillId: id, version, size: 123, sha256: "b".repeat(64), expiresAt: "2099-01-01T00:00:00Z",
@@ -29,7 +33,7 @@ test("desktop queries only the account endpoint, returns a bounded projection pl
     expect(url).toBe("https://lxe.test/account/desktop/skills");
     expect(new Headers(init?.headers).get("authorization")).toBe("Bearer test-token");
     expect(init?.redirect).toBe("error");
-    expect(JSON.parse(String(init?.body))).toEqual({ action: "list", ...query });
+    expect(JSON.parse(String(init?.body))).toEqual({ action: "list", q: "", department: null, page: 1, tags: [], sort: "smart" });
     return Response.json({ ...page, items: [{ ...item, downloadUrl: "secret", visibility: ["member"] }], token: "private" });
   });
   const input = { ...query, action: "ticket", subject: "spoofed" };
@@ -91,5 +95,96 @@ test("approval obtains a fresh same-digest grant; revocation or replacement duri
     else await expect(result).rejects.toThrow();
     expect(installs).toEqual(next === "ok" ? [undefined, "example"] : [undefined]);
     expect(calls).toBe(2);
+  }
+});
+
+test("local sections filter before slicing and never forward device inventory or local state", async () => {
+  const rows = Array.from({ length: 26 }, (_, i) => ({ ...item, id: id.slice(0, -2) + String(i).padStart(2, "0"),
+    version: "1.0.2", departmentGroup: { openId: "od-sales", count: 26 } }));
+  const { catalog } = fixture(async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    expect(body).toEqual({ action: "list", page: body.page, tags: ["Office", "Sales"], q: "", department: null, sort: "smart" });
+    return Response.json({ ...page, page: body.page, total: 26, items: body.page === 1 ? rows.slice(0, 24) : rows.slice(24) });
+  });
+  const host = { versions: async (ids: string[]) => Object.fromEntries(ids.slice(1).map(key => [key, key === rows[25]!.id ? "1.0.1" : "1.0.2"])) };
+  const input = { ...query, tags: ["Office", "Sales"], page: 2 };
+  const updates = await catalog.list(0, { ...input, section: "updates" }, host);
+  expect(updates.items).toEqual([rows[25]!]);
+  expect([updates.total, updates.page]).toEqual([1, 1]);
+  const installed = await catalog.list(0, { ...input, section: "installed" }, host);
+  expect([installed.total, installed.page]).toEqual([25, 2]);
+  expect(installed.items).toEqual([rows[25]!]);
+});
+
+test("a new search stops obsolete local scans before they read the next page", async () => {
+  const requests: number[] = [];
+  let resume!: () => void;
+  const wait = new Promise<void>(resolve => { resume = resolve; });
+  const { catalog } = fixture(async (_, init) => {
+    const req = JSON.parse(String(init?.body));
+    requests.push(req.page);
+    if (!req.q) await wait;
+    return Response.json({ ...page, total: req.q ? 1 : 60 });
+  });
+  const stale = catalog.list(0, { ...query, section: "updates" }, { versions: noLocal });
+  const fresh = await catalog.list(0, { ...query, q: "report" }, { versions: noLocal });
+  resume();
+  expect(fresh.total).toBe(1);
+  await expect(stale).rejects.toThrow();
+  expect(requests).toEqual([1, 1]);
+});
+
+test("detail and single-file preview bind the release, whitelist fields and reject mismatched paths", async () => {
+  const file = { path: "src/task.py", kind: "text", content: "test", size: 4 };
+  const info = { id, version, readme: "# Example", files: [file.path], history: [
+    { version, publishedAt: item.updatedAt, downloads: 1, releaseNotes: "New report" },
+  ] };
+  const { catalog } = fixture(async (_, init) => {
+    const req = JSON.parse(String(init?.body));
+    if (req.action === "detail") return Response.json({ ...info, downloadUrl: "hidden", visibility: ["private"] });
+    return Response.json({ id, version, file: { ...file, token: "private" } });
+  });
+  expect(await catalog.detail(0, id, version)).toEqual(info);
+  expect(await catalog.file(0, id, version, file.path)).toEqual(file);
+  await expect(catalog.detail(0, id, "1.0.2")).rejects.toThrow();
+  await expect(catalog.file(0, id, version, "other")).rejects.toThrow();
+});
+
+test("export validates the signed bytes, writes only the chosen ZIP and omits account credentials", async () => {
+  const temp = await mkdtemp(join(tmpdir(), "team-export-"));
+  const path = join(temp, "skill.zip");
+  const bytes = Buffer.from("mock zip");
+  const sha256 = createHash("sha256").update(bytes).digest("hex");
+  let grants = 0, downloads = 0, bad = false;
+  const session = fixture(async (url, init) => {
+    if (url === ticket.downloadUrl) {
+      downloads++;
+      expect(new Headers(init?.headers).has("authorization")).toBe(false);
+      expect(init?.redirect).toBe("error");
+      expect(init?.credentials).toBe("omit");
+      return new Response(bytes);
+    }
+    expect(JSON.parse(String(init?.body))).toEqual({ action: "archive", id, version });
+    grants++;
+    return Response.json({ ...ticket, size: bytes.length, sha256: bad ? ticket.sha256 : sha256 });
+  });
+  try {
+    const { catalog } = session;
+    expect(await catalog.archive(0, id, version, async () => undefined)).toBe(false);
+    await expect(catalog.archive(0, id, version, async () => "wrong.exe")).rejects.toThrow();
+    expect(grants).toBe(0);
+    expect(await catalog.archive(0, id, version, async name => {
+      expect(name).toBe("report-v1.0.0.zip"); return path;
+    }, "report")).toBe(true);
+    expect(await readFile(path)).toEqual(bytes);
+    bad = true;
+    await expect(catalog.archive(0, id, version, async () => path)).rejects.toThrow("archive failed");
+    expect(await readFile(path)).toEqual(bytes);
+    expect(await readdir(temp)).toEqual(["skill.zip"]);
+    await expect(catalog.archive(0, id, version, async () => { session.switchTo("device"); return path; })).rejects.toThrow();
+    expect([grants, downloads]).toEqual([2, 2]);
+  } finally {
+    session.stop();
+    await rm(temp, { recursive: true, force: true });
   }
 });

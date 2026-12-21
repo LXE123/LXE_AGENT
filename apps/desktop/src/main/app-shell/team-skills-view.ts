@@ -13,6 +13,7 @@ const partition = "persist:lxe-workbench-team-skills";
 
 interface CatalogHost {
   catalog?: NativeTeamCatalog;
+  chooseArchive?: (fileName: string) => Promise<string | undefined>;
   preload: string;
   versions(ids: string[]): Promise<Record<string, string>>;
   install(ticket: TeamInstallTicket, replaceLocalName?: string): Promise<TeamInstallResult>;
@@ -156,11 +157,22 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       trusted(event);
       return catalog.list(epoch, query, host);
     });
+    dashboard.ipc.handle(IPC_CHANNELS.teamCatalogDetail, (event, epoch: number, id: string, version: string) => {
+      trusted(event);
+      return catalog.detail(epoch, id, version);
+    });
+    dashboard.ipc.handle(IPC_CHANNELS.teamCatalogFile, (event, epoch: number, id: string, version: string, path: string) => {
+      trusted(event);
+      return catalog.file(epoch, id, version, path);
+    });
     dashboard.ipc.handle(IPC_CHANNELS.teamCatalogAction, async (event, epoch: number, request: TeamCatalogAction) => {
       const checkActive = () => { trusted(event); catalog.check(epoch); };
       checkActive();
       const { action, id, version } = request;
       if (!validTeamSkillId(id) || !validTeamVersion(version)) throw new Error("Invalid team skill");
+      if (action === "archive" && host.chooseArchive) {
+        return catalog.archive(epoch, id, version, host.chooseArchive, request.name);
+      }
       if (action === "uninstall") return uninstallTeamSkill(host, id, version, checkActive);
       if (action === "use") {
         await useTeamSkill(host, id, checkActive);

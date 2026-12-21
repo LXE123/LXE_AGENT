@@ -768,6 +768,12 @@ async function bootstrap(): Promise<void> {
   const catalogWindow = window;
   registerTeamSkillsGuest(catalogWindow.webContents, manualTools?.browsers, {
     catalog: new NativeTeamCatalog(account, cloudFetch),
+    chooseArchive: async fileName => {
+      const result = await dialog.showSaveDialog(catalogWindow, {
+        defaultPath: join(app.getPath("downloads"), fileName), filters: [{ name: "ZIP", extensions: ["zip"] }],
+      });
+      return result.canceled ? undefined : result.filePath;
+    },
     preload: join(import.meta.dirname, "team-skills-preload.cjs"),
     versions: ids => gateway.dashboardCall({ operation: "skills.team.versions", input: { ids } }),
     install: (ticket, replaceLocalName) => gateway.dashboardCall({ operation: "skills.team.install", input: { ticket, ...(replaceLocalName && { replaceLocalName }) } }),

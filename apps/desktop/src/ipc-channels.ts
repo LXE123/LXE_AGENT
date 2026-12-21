@@ -3,6 +3,8 @@ export const IPC_CHANNELS = {
   conversationLinkMenu: "lxe:desktop:conversation-link-menu",
   teamCatalogSession: "lxe:desktop:team-catalog-session",
   teamCatalogList: "lxe:desktop:team-catalog-list",
+  teamCatalogDetail: "lxe:desktop:team-catalog-detail",
+  teamCatalogFile: "lxe:desktop:team-catalog-file",
   teamCatalogAction: "lxe:desktop:team-catalog-action",
   teamSkillsBrowser: "lxe:workbench:team-skills-browser",
   teamSkillVersions: "lxe:catalog:versions",

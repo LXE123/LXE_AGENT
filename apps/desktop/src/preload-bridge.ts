@@ -121,6 +121,8 @@ export function createDesktopBridge(
         return () => ipc.removeListener(IPC_CHANNELS.teamCatalogSession, handler);
       },
       teamCatalogList: (epoch, query) => ipc.invoke(IPC_CHANNELS.teamCatalogList, epoch, query),
+      teamCatalogDetail: (epoch, id, version) => ipc.invoke(IPC_CHANNELS.teamCatalogDetail, epoch, id, version),
+      teamCatalogFile: (epoch, id, version, path) => ipc.invoke(IPC_CHANNELS.teamCatalogFile, epoch, id, version, path),
       teamCatalogAction: (epoch, request) => ipc.invoke(IPC_CHANNELS.teamCatalogAction, epoch, request),
       teamSkillsBrowser: (mountSrc, command) => ipc.invoke(IPC_CHANNELS.teamSkillsBrowser, mountSrc, command),
       teamSkillsView: action => ipc.invoke(IPC_CHANNELS.teamSkillsView, action),

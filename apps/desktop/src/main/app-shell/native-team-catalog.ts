@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { writeFile, rename, unlink } from "node:fs/promises";
+import { readTeamZip } from "@lxe/desktop-protocol/team-zip";
 import {
   parseTeamInstallTicket, validTeamSkillId, validTeamVersion,
-  type TeamCatalogPage, type TeamCatalogQuery, type TeamCatalogSession, type TeamCatalogItem,
+  type TeamSkillFile, type TeamSkillDetail, type TeamCatalogPage, type TeamCatalogQuery, type TeamCatalogSession, type TeamCatalogItem,
   type TeamDepartment, type TeamInstallResult, type TeamInstallTicket,
 } from "@lxe/desktop-protocol/team-skills";
 import { AccountCloudClient, type CloudAccount, type CloudFetch } from "../cloud/account-cloud-client";
@@ -27,16 +30,19 @@ function card(item: TeamCatalogItem): TeamCatalogItem {
   check(validTeamSkillId(id) && validTeamVersion(version) && (displayName === null || typeof displayName === "string")
     && strings([name, description, icon, iconColor, updatedAt]) && strings(tags) && Array.isArray(departments)
     && count(downloadUsers) && count(size) && Number.isFinite(Date.parse(updatedAt)));
-  return { id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt };
+  const group = item.departmentGroup;
+  if (group) check(count(group.count) && (group.openId === null || typeof group.openId === "string"));
+  return { ...(group && { departmentGroup: { openId: group.openId, count: group.count } }), id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt };
 }
 
 /** No credentials, signed URLs or arbitrary upstream properties cross into the dashboard. */
 export class NativeTeamCatalog {
   private readonly client: AccountCloudClient;
   private epoch = 0;
+  private latestList?: AbortController;
   private controller = new AbortController();
 
-  constructor(private readonly account: Account, fetch: CloudFetch) {
+  constructor(private readonly account: Account, private readonly fetch: CloudFetch) {
     this.client = new AccountCloudClient(account, fetch);
   }
 
@@ -60,10 +66,12 @@ export class NativeTeamCatalog {
       throw new Error("Team catalog session changed");
   }
 
-  private async request(epoch: number, body: unknown) {
+  private async request(epoch: number, body: unknown, signal = this.controller.signal) {
     this.check(epoch);
     try {
-      const result = await this.client.teamSkills(body, this.controller.signal);
+      signal.throwIfAborted();
+      const result = await this.client.teamSkills(body, signal);
+      signal.throwIfAborted();
       this.check(epoch);
       return result;
     } catch (error) {
@@ -73,22 +81,120 @@ export class NativeTeamCatalog {
     }
   }
 
-  async list(epoch: number, { q, sort, department: filter, tag, page }: TeamCatalogQuery,
-    host: Pick<Host, "versions">): Promise<TeamCatalogPage> {
-    check(typeof q === "string" && q.length <= 200 && (tag === null || typeof tag === "string")
-      && (filter === null || typeof filter === "string") && count(page) && page > 0
+  async list(epoch: number, query: TeamCatalogQuery, host: Pick<Host, "versions">): Promise<TeamCatalogPage> {
+    const { q, sort, department: filter, tags, page, section } = query;
+    check(typeof q === "string" && q.length <= 200 && strings(tags) && tags.length <= 5
+      && (filter === null || typeof filter === "string") && count(page) && page > 0 && page <= 99999
+      && ["all", "installed", "updates"].includes(section)
       && ["smart", "name", "updated", "downloads"].includes(sort));
-    const data = await this.request(epoch, { action: "list", q, tag, department: filter, sort, page }) as TeamCatalogPage;
-    check(data && Array.isArray(data.items) && data.items.length <= 24 && strings(data.tags)
-      && count(data.total) && count(data.page) && data.page > 0 && Array.isArray(data.departments));
-    const items = data.items.map(card);
+    this.check(epoch);
+    this.latestList?.abort();
+    this.latestList = new AbortController();
+    const signal = AbortSignal.any([this.controller.signal, this.latestList.signal]);
+    const load = async (page: number) => {
+      const data = await this.request(epoch, { action: "list", q, tags, department: filter, sort, page }, signal) as TeamCatalogPage;
+      check(data && Array.isArray(data.items) && data.items.length <= 24 && strings(data.tags)
+        && count(data.total) && count(data.page) && data.page > 0 && Array.isArray(data.departments));
+      return { ...data, items: data.items.map(card) };
+    };
+    const data = await load(section === "all" ? page : 1);
     const departments = data.departments.map(row => {
       check(count(row.count));
       return { ...department(row), count: row.count };
     });
-    const installed = items.length ? await host.versions(items.map(item => item.id)) : {};
+    // As in the embedded library, filter locally before paging. Never send the installation list to Miaoda.
+    const visible = new Map(data.items.map(item => [item.id, item]));
+    if (section !== "all") {
+      for (let n = 2; n <= Math.ceil(data.total / 24); n++) {
+        const next = await load(n);
+        if (next.page !== n || !next.items.length) break;
+        for (const item of next.items) visible.set(item.id, item);
+      }
+    }
+    const ids = [...visible.keys()];
+    const installed: Record<string, string> = {};
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const batch = ids.slice(offset, offset + 100);
+      signal.throwIfAborted();
+      const local = await host.versions(batch);
+      signal.throwIfAborted();
+      this.check(epoch);
+      for (const id of batch) if (validTeamVersion(local[id])) installed[id] = local[id]!;
+    }
     this.check(epoch);
-    return { items, installed, departments, tags: data.tags, total: data.total, page: data.page };
+    if (section === "all") return { items: data.items, installed, departments, tags: data.tags, total: data.total, page: data.page };
+    const items = [...visible.values()].filter(item => {
+      const local = installed[item.id];
+      return local && (section === "installed" || local.localeCompare(item.version, "en", { numeric: true }) < 0);
+    });
+    const current = Math.min(page, Math.max(1, Math.ceil(items.length / 24)));
+    return { items: items.slice((current - 1) * 24, current * 24), installed, departments, tags: data.tags,
+      total: items.length, page: current };
+  }
+
+  async detail(epoch: number, id: string, version: string): Promise<TeamSkillDetail> {
+    check(validTeamSkillId(id) && validTeamVersion(version));
+    const data = await this.request(epoch, { action: "detail", id, version }) as TeamSkillDetail;
+    check(data?.id === id && data.version === version && typeof data.readme === "string"
+      && strings(data.files) && data.files.length <= 250 && Array.isArray(data.history));
+    const history = data.history.map(entry => {
+      check(validTeamVersion(entry.version) && Number.isFinite(Date.parse(entry.publishedAt))
+        && count(entry.downloads) && (entry.releaseNotes == null || typeof entry.releaseNotes === "string"));
+      return { version: entry.version, publishedAt: entry.publishedAt, downloads: entry.downloads, releaseNotes: entry.releaseNotes ?? null };
+    });
+    this.check(epoch);
+    return { id, version, readme: data.readme, files: data.files, history };
+  }
+
+  async file(epoch: number, id: string, version: string, path: string): Promise<TeamSkillFile> {
+    check(validTeamSkillId(id) && validTeamVersion(version) && typeof path === "string" && path.length <= 512);
+    const data = await this.request(epoch, { action: "file", id, version, path }) as {
+      id: string; version: string; file: TeamSkillFile;
+    };
+    this.check(epoch);
+    check(data?.id === id && data.version === version && data.file?.path === path && count(data.file.size));
+    const file = data.file;
+    const { size, kind } = file;
+    if (kind === "image") {
+      check(/^image\/(?:gif|jpeg|webp|png|svg\+xml)$/.test(file.mediaType) && typeof file.dataBase64 === "string"
+        && size <= 2 * 1024 * 1024 && file.dataBase64.length <= 2796204);
+      return { path, size, kind, dataBase64: file.dataBase64, mediaType: file.mediaType };
+    }
+    if (kind === "text") {
+      check(typeof file.content === "string" && size <= 256 * 1024 && file.content.length <= 256 * 1024);
+      return { path, size, kind, content: file.content };
+    }
+    check(kind === "binary" || kind === "too-large");
+    return { path, size, kind };
+  }
+
+  async archive(epoch: number, id: string, version: string, choose: (name: string) => Promise<string | undefined>, name?: string) {
+    this.check(epoch);
+    check(validTeamSkillId(id) && validTeamVersion(version));
+    const stem = typeof name === "string" && /^[\p{L}\p{N}_-]{1,100}$/u.test(name) ? name : id;
+    const destination = await choose(stem + "-v" + version + ".zip");
+    if (!destination) return false;
+    check(/\.zip$/i.test(destination));
+    const ticket = parseTeamInstallTicket(await this.request(epoch, { action: "archive", id, version }));
+    this.check(epoch);
+    check(ticket.skillId === id && ticket.version === version);
+    // Only the native save dialog supplies the path. Never forward desktop credentials to storage.
+    const temp = destination + "." + randomUUID() + ".part";
+    try {
+      const response = await this.fetch(ticket.downloadUrl, {
+        signal: AbortSignal.any([this.controller.signal, AbortSignal.timeout(60000)]),
+        credentials: "omit", redirect: "error", cache: "no-store",
+      });
+      const zip = await readTeamZip(response, ticket.size, ticket.sha256);
+      this.check(epoch);
+      await writeFile(temp, zip, { flag: "wx", mode: 0o600 });
+      this.check(epoch);
+      await rename(temp, destination);
+      return true;
+    } catch {
+      await unlink(temp).catch(() => {});
+      throw new Error("Team catalog archive failed");
+    }
   }
 
   async install(epoch: number, id: string, version: string, host: Pick<Host, "install" | "confirmOverwrite" | "versions">, installed?: string) {

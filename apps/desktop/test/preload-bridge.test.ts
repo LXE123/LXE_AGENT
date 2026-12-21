@@ -48,7 +48,7 @@ describe("preload bridge", () => {
       "discardConversationFiles",
       "getAccount", "signInAccount", "signOutAccount", "cancelAccountLogin",
       "getCloudState",
-      "teamCatalogSession", "onTeamCatalogSession", "teamCatalogList", "teamCatalogAction",
+      "teamCatalogSession", "onTeamCatalogSession", "teamCatalogList", "teamCatalogDetail", "teamCatalogFile", "teamCatalogAction",
       "teamSkillsBrowser", "teamSkillsView", "teamSkillUseResult", "getAmazonV2Settings", "saveAmazonV2Settings",
       "getHealth",
       "getSetupState",

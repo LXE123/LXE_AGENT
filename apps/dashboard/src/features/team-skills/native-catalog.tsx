@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowUpRight, Boxes, Calculator, ChartColumn, Check, ChevronLeft, ChevronRight, Clipboard, Download, FileSpreadsheet,
+  ArrowUpRight, LayoutGrid, List, X, Boxes, Calculator, ChartColumn, Check, ChevronLeft, ChevronRight, Clipboard, Download, FileSpreadsheet,
   Handshake, Layers, ListChecks, Package, Palette, RefreshCw, Ship, ShoppingCart, Store, Table, Truck, Warehouse,
   type LucideIcon,
 } from "lucide-react";
@@ -10,10 +10,12 @@ import {
 import { useUiText } from "../../shared/i18n";
 import { ICON } from "../../shared/icon-size";
 import { Button, IconButton } from "../../shared/ui/button";
-import { ConfirmDialog, Dialog } from "../../shared/ui/dialog";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import { Input, Select } from "../../shared/ui/field";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
+import { Tabs } from "../../shared/ui/tabs";
+import { TeamDetails, ReleaseNotes, useTeamDetail, catalogMessage } from "./team-details";
 import "./native-catalog.css";
 
 const icons = new Map<string, LucideIcon>(Object.entries({
@@ -21,26 +23,22 @@ const icons = new Map<string, LucideIcon>(Object.entries({
   clipboard: Clipboard, store: Store, "shopping-cart": ShoppingCart, warehouse: Warehouse, truck: Truck, ship: Ship,
   package: Package, boxes: Boxes, handshake: Handshake, palette: Palette, layers: Layers,
 }));
-const initial: TeamCatalogQuery = { q: "", tag: null, department: null, page: 1, sort: "smart" };
+const initial: TeamCatalogQuery = { q: "", tags: [], section: "all", department: null, page: 1, sort: "smart" };
 const sorts = ["smart", "updated", "downloads", "name"] as const;
-type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
-
-function message(error: unknown, copy: Copy, local = false) {
-  const reason = error instanceof Error ? error.message : String(error);
-  const status = reason.match(/Team catalog HTTP (\d+)/)?.[1];
-  switch (status) {
-    case "401": return copy.expired;
-    case "403": return copy.forbidden;
-    case "404": case "409": return copy.stale;
-    case "429": return copy.busy;
-    case "503": return copy.unavailable;
-    default: return local && !reason.includes("Team catalog") ? copy.failed + " · " + reason : copy.error;
-  }
-}
-
 function Mark({ item }: { item: TeamCatalogItem }) {
   const Icon = icons.get(item.icon) ?? Layers;
   return <span className="team-mark" data-color={item.iconColor}><Icon size={ICON.lg} aria-hidden /></span>;
+}
+
+function groups(items: TeamCatalogItem[], enabled: boolean) {
+  const result: { group: TeamCatalogItem["departmentGroup"]; items: TeamCatalogItem[] }[] = [];
+  for (const item of items) {
+    const group = enabled ? item.departmentGroup : undefined;
+    const last = result.at(-1);
+    if (last && last.group?.openId === group?.openId) last.items.push(item);
+    else result.push({ group, items: [item] });
+  }
+  return result;
 }
 
 export function NativeCatalog({ epoch }: { epoch: number }) {
@@ -57,8 +55,15 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
   const [update, setUpdate] = useState<TeamCatalogItem>();
   const [pending, setPending] = useState<TeamCatalogAction>();
   const scroll = useRef<HTMLDivElement>(null);
+  const [grid, setGrid] = useState(false);
   const detail = page?.items.find(item => item.id === selected);
-  const filters = query.q || query.department || query.tag;
+  const filters = query.q || query.department || query.tags.length;
+  const grouping = query.sort === "smart" && !query.q && !query.department;
+  const info = useTeamDetail(epoch, update ?? detail, refresh);
+  const addTag = (tag: string) => {
+    if (!tag || query.tags.includes(tag) || query.tags.length >= 5) return;
+    filter({ tags: [...query.tags, tag] });
+  };
 
   function filter(patch: Partial<TeamCatalogQuery>) {
     setQuery(old => ({ ...old, page: 1, ...patch }));
@@ -79,20 +84,24 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
     void desktop.teamCatalogList(epoch, query).then(next => {
       if (active) setPage(next);
     }).catch(cause => {
-      if (active) { setError(message(cause, copy)); setPage(undefined); setSelected(undefined); }
+      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setSelected(undefined); }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [epoch, query, refresh, desktop, copy]);
 
   const reload = () => { setActionError(""); setRefresh(n => n + 1); };
-  async function run(item: TeamCatalogItem, action: TeamCatalogAction["action"]) {
+  async function run(item: TeamCatalogItem, action: TeamCatalogAction["action"], archiveVersion?: string) {
     const installed = page?.installed[item.id];
-    const request = { action, id: item.id, version: action === "install" ? item.version : installed ?? item.version,
+    const request = { action, id: item.id, name: item.name, version: archiveVersion ?? (action === "install" ? item.version : installed ?? item.version),
       ...(installed && { installed }) };
     setPending(request);
     setActionError("");
     try {
-      if (await desktop.teamCatalogAction(epoch, request) && action !== "use") {
+      if (await desktop.teamCatalogAction(epoch, request) && action !== "use" && action !== "archive") {
+        if (query.section !== "all") {
+          if (action === "uninstall" || query.section === "updates") setSelected(undefined);
+          reload();
+        }
         setPage(current => {
           if (!current) return current;
           const versions = { ...current.installed };
@@ -101,7 +110,7 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
           return { ...current, installed: versions };
         });
       }
-    } catch (cause) { setActionError(message(cause, copy, true)); }
+    } catch (cause) { setActionError(catalogMessage(cause, copy, true)); }
     finally { setPending(undefined); setUpdate(undefined); }
   }
 
@@ -109,7 +118,7 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
     const installed = page?.installed[item.id];
     const newer = installed && installed.localeCompare(item.version, "en", { numeric: true }) < 0;
     const busy = pending?.id === item.id && pending.action;
-    const disabled = !!pending || loading;
+    const disabled = !!pending || loading || (full && !info.data);
     return <>
       {full && installed && <Button variant="danger-soft" disabled={disabled} loading={busy === "uninstall"}
         onClick={() => void run(item, "uninstall")}>{copy.remove}</Button>}
@@ -131,31 +140,44 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
         <IconButton className="team-refresh" label={copy.refresh} icon={RefreshCw} loading={loading} disabled={!!pending} onClick={reload} />
         <a href={TEAM_SKILLS_URL} target="_blank" rel="noopener noreferrer">{copy.manage}<ArrowUpRight size={ICON.sm} /></a>
       </header>
+      <div className="team-views">
+        <IconButton variant="ghost" icon={List} label={copy.list} aria-pressed={!grid} onClick={() => setGrid(false)} />
+        <IconButton variant="ghost" icon={LayoutGrid} label={copy.grid} aria-pressed={grid} onClick={() => setGrid(true)} />
+      </div>
+      <Tabs label={copy.title} value={query.section} items={[
+        { id: "all", label: copy.all }, { id: "installed", label: copy.installed }, { id: "updates", label: copy.updates },
+      ]} onValueChange={section => filter({ section })}>
       <div className="team-filters">
         <Input type="search" maxLength={200} aria-label={copy.search}
           placeholder={copy.search} value={search} onChange={e => setSearch(e.currentTarget.value)} />
-        <Select aria-label={copy.department} value={query.department ?? ""} onChange={e => filter({ department: e.currentTarget.value || null })}>
+        <Select aria-label={copy.department} value={query.department ?? ""} onChange={e => filter({ department: e.currentTarget.value || null, tags: [] })}>
           <option value="">{copy.department}</option>
           {page?.departments.map(d => <option value={d.openId} key={d.openId}>{d.name.replace(/^LXR_/, "")} ({d.count})</option>)}
         </Select>
-        <Select aria-label={copy.tag} value={query.tag ?? ""} onChange={e => filter({ tag: e.currentTarget.value || null })}>
-          <option value="">{copy.tag}</option>
-          {page?.tags.map(tag => <option key={tag}>{tag}</option>)}
+        <Select aria-label={copy.tag} value="" disabled={query.tags.length >= 5} onChange={e => addTag(e.currentTarget.value)}>
+          <option value="">{query.tags.length === 5 ? copy.tagLimit : query.tags.length ? copy.addTag : copy.tag}</option>
+          {page?.tags.filter(tag => !query.tags.includes(tag)).map(tag => <option key={tag}>{tag}</option>)}
         </Select>
         <Select aria-label={copy.sort} value={query.sort} onChange={e => filter({ sort: e.currentTarget.value as TeamCatalogQuery["sort"] })}>
           {sorts.map(sort => <option key={sort} value={sort}>{copy[sort]}</option>)}
         </Select>
       </div>
+      {!!query.tags.length && <div className="team-tags team-active-tags">{query.tags.map(tag =>
+        <Button key={tag} size="sm" trailingIcon={X} aria-label={copy.removeTag(tag)}
+          onClick={() => filter({ tags: query.tags.filter(value => value !== tag) })}>{tag}</Button>)}</div>}
       {!detail && actionNotice}
       {error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{error}</Notice>
         : !page ? <LoadingState /> : !page.items.length ? <div className="team-none">
-          {filters ? <>{copy.noMatches}<Button onClick={() => { setSearch(""); filter(initial); }}>{copy.clear}</Button></> : copy.empty}
+          {filters ? <>{copy.noMatches}<Button onClick={() => { setSearch(""); filter({ ...initial, section: query.section }); }}>{copy.clear}</Button></> : query.section === "all" ? copy.empty : query.section === "updates" ? copy.noUpdates : copy.noInstalled}
         </div> : <>
-          <ul className="team-results" aria-busy={loading}>
-            {page.items.map(item => {
+          {groups(page.items, grouping).map(({ group, items }) => <section className="team-group" key={group?.openId ?? "other"}>
+            {group && <h2>{page.departments.find(d => d.openId === group.openId)?.name.replace(/^LXR_/, "") ?? copy.other}
+              {query.section === "all" && <small>{group.count}</small>}</h2>}
+            <ul className="team-results" data-grid={grid} aria-busy={loading}>
+            {items.map(item => {
               const installed = page.installed[item.id];
               return <li key={item.id}>
-                <button type="button" className="team-about" onClick={() => { setSelected(item.id); setActionError(""); }}>
+                <button type="button" className="team-about" disabled={loading || !!pending} onClick={() => { setSelected(item.id); setActionError(""); }}>
                   <Mark item={item} />
                   <span className="team-body">
                     <span className="team-name">{item.displayName || item.name}<small>v{item.version}</small></span>
@@ -169,33 +191,26 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
                 <div className="team-controls">{actions(item)}</div>
               </li>;
             })}
-          </ul>
+            </ul>
+          </section>)}
           {page.total > 24 && <nav className="team-pager">
             <IconButton label={copy.previous} icon={ChevronLeft} disabled={loading || page.page <= 1} onClick={() => filter({ page: page.page - 1 })} />
             {page.page} / {Math.ceil(page.total / 24)}
             <IconButton label={copy.next} icon={ChevronRight} disabled={loading || page.page * 24 >= page.total} onClick={() => filter({ page: page.page + 1 })} />
           </nav>}
         </>}
+      </Tabs>
     </div>
-    {detail && page && <Dialog title={detail.displayName || detail.name} description={detail.displayName ? detail.name : undefined}
-      onClose={() => { setSelected(undefined); setActionError(""); }} busy={!!pending} footer={actions(detail, true)}>
-      <div className="team-detail">
-        <p>{detail.description}</p>
-        <div className="team-tags">{detail.tags.map(tag => <Button size="sm" key={tag} onClick={() => {
-          setSelected(undefined); filter({ tag });
-        }}>{tag}</Button>)}</div>
-        <dl>
-          <dt>{copy.version}</dt><dd>v{detail.version}</dd>
-          {page.installed[detail.id] && <><dt>{copy.local}</dt><dd>v{page.installed[detail.id]}</dd></>}
-          <dt>{copy.date}</dt><dd>{new Date(detail.updatedAt).toLocaleDateString()}</dd>
-          <dt>{copy.size}</dt><dd>{(detail.size / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB</dd>
-          {detail.departments.length > 0 && <><dt>{copy.applicable}</dt><dd>{detail.departments.map(d => d.name).join(" · ")}</dd></>}
-        </dl>
-        {actionNotice}
-      </div>
-    </Dialog>}
+    {detail && page && <TeamDetails key={detail.id + detail.version} epoch={epoch} item={detail} info={info} installed={page.installed[detail.id]}
+      busy={!!pending} footer={actions(detail, true)} notice={actionNotice}
+      onClose={() => { setSelected(undefined); setActionError(""); }}
+      onRetry={reload} onTag={tag => { setSelected(undefined); filter({ tags: [tag], department: null }); }}
+      onDownload={version => void run(detail, "archive", version)} />}
     {update && <ConfirmDialog title={(update.displayName || update.name) + " · v" + page?.installed[update.id] + " → v" + update.version}
-      description={copy.overwrite} confirmLabel={copy.update + " v" + update.version} cancelLabel={copy.cancel}
-      pending={!!pending} onCancel={() => setUpdate(undefined)} onConfirm={() => void run(update, "install")} />}
+      description={copy.overwrite} confirmLabel={copy.confirmUpdate} cancelLabel={copy.cancel}
+      pending={!!pending} confirmDisabled={!info.data} onCancel={() => setUpdate(undefined)} onConfirm={() => void run(update, "install")}>
+      {info.error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{info.error}</Notice>
+        : !info.data ? <LoadingState /> : <ReleaseNotes detail={info.data} installed={page?.installed[update.id]} />}
+    </ConfirmDialog>}
   </div>;
 }
