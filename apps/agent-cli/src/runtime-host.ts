@@ -185,6 +185,7 @@ export function createAgentRuntimeHost(
     statePath: join(options.dataRoot, "config", "skill-states.local.json"),
     excludedRoots: [join(options.dataRoot, "trash", "skills")],
     onChanged: revision => {
+      turnUsageSync.inventoryChanged();
       void Promise.resolve().then(() => options.onSkillsChanged?.(revision))
         .catch(error => logger.warn("skills_notification_failed", { error }));
     },

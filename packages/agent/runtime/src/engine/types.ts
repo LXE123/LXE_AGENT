@@ -180,6 +180,8 @@ export interface SkillActivationUsage extends JsonObject {
 }
 
 export interface SkillUse extends JsonObject {
+  team_skill_id?: string;
+  team_skill_version?: string;
   skill: string;
   module: string;
   source: "explicit" | "implicit";

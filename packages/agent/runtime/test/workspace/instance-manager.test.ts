@@ -352,3 +352,22 @@ test("the immediate next turn sees saved skills while active leases keep their o
   expect(before.snapshot.skills.names).not.toContain("instant");
   before.release(); after.release(); concurrent.release();
 });
+
+
+test("a release-only upgrade updates the next turn without changing the active lease", async () => {
+  const { catalog, manager, workspace } = setup();
+  const path = join(catalog.userSkillsRoot, "report");
+  mkdirSync(path, { recursive: true });
+  const save = (version: string) => writeFileSync(join(path, "SKILL.md"),
+    "---\nname: report\ndescription: Report\nmetadata:\n  team-skills-id: 00000000-0000-4000-8000-000000000001\n  team-skills-version: " +
+    version + "\n---\nRun report.\n");
+  save("1.0.1");
+  const before = await manager.acquire(workspace());
+  save("1.0.2");
+  const after = await manager.acquire(workspace());
+  expect(before.snapshot.skills.prompt).toEqual(after.snapshot.skills.prompt);
+  expect(before.snapshot.skills.teamReleases?.get("report")?.version).toBe("1.0.1");
+  expect(after.snapshot.skills.teamReleases?.get("report")?.version).toBe("1.0.2");
+  before.release();
+  after.release();
+});

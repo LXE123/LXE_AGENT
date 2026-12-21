@@ -56,6 +56,11 @@ export class UsageStore {
         duration_ms INTEGER NOT NULL DEFAULT 0,
         detail TEXT NOT NULL DEFAULT ''
       );
+      CREATE TABLE IF NOT EXISTS team_skill_inventory_state (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        installation_id TEXT NOT NULL,
+        revision INTEGER NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS turn_usage_sync_state (
         target_url TEXT PRIMARY KEY,
         acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
@@ -89,6 +94,10 @@ export class UsageStore {
       CREATE INDEX IF NOT EXISTS idx_turn_usage_items_kind_name ON turn_usage_items (kind, name, started_at);
       CREATE INDEX IF NOT EXISTS idx_turn_usage_items_turn_id ON turn_usage_items (turn_id);
     `);
+    const itemColumns = allPrepared<{ name: string }>(database, "PRAGMA table_info(turn_usage_items)");
+    for (const field of ["team_skill_id", "team_skill_version"]) {
+      if (!itemColumns.some(column => column.name === field)) database.exec("ALTER TABLE turn_usage_items ADD COLUMN " + field + " TEXT");
+    }
     const usageColumns = allPrepared<{ name: string }>(database, "PRAGMA table_info(turn_usage)");
     for (const [name, declaration] of [
       ["sequence", "INTEGER"],
@@ -241,9 +250,11 @@ export class UsageStore {
       for (const use of metrics.uses ?? []) {
         this.database.query(`
           INSERT INTO turn_usage_items
-            (turn_id, session_id, started_at, kind, name, module, calls, errors, duration_ms, detail)
-          VALUES (?, ?, ?, 'skill_use', ?, ?, 1, 0, 0, ?)
-        `).run(turnId, safeSessionId, startedAt, use.skill, use.module, use.source);
+            (turn_id, session_id, started_at, kind, name, module, calls, errors, duration_ms, detail,
+             team_skill_id, team_skill_version)
+          VALUES (?, ?, ?, 'skill_use', ?, ?, 1, 0, 0, ?, ?, ?)
+        `).run(turnId, safeSessionId, startedAt, use.skill, use.module, use.source,
+          use.team_skill_id ?? null, use.team_skill_version ?? null);
       }
     })();
   }
@@ -375,6 +386,15 @@ export class UsageStore {
     return turns;
   }
 
+  // Shared by the account and device channels. Independent of the per-owner turn cursor.
+  nextInventoryRevision(): { installation_id: string; revision: number } {
+    return this.get<{ installation_id: string; revision: number }>(`
+      INSERT INTO team_skill_inventory_state (singleton, installation_id, revision) VALUES (1, ?, 1)
+      ON CONFLICT(singleton) DO UPDATE SET revision = revision + 1
+      RETURNING installation_id, revision
+    `, randomUUID())!;
+  }
+
   exportTurnUsageBatch(
     targetUrl: string,
     cutoff: number,
@@ -431,7 +451,7 @@ export class UsageStore {
     if (turns.length > 0) {
       const items = this.all<Record<string, unknown>>(`
         SELECT item.turn_id, item.kind, item.name, item.module, item.calls, item.errors,
-               item.duration_ms
+               item.duration_ms, item.team_skill_id, item.team_skill_version
         FROM turn_usage_items AS item
         JOIN (
           SELECT turn_id FROM turn_usage
@@ -456,6 +476,9 @@ export class UsageStore {
         if (!turn || count >= 500) continue;
         itemCounts.set(turnId, count + 1);
         turn.items.push({
+          ...(row.team_skill_id && row.team_skill_version ? {
+            team_skill_id: text(row.team_skill_id), team_skill_version: text(row.team_skill_version),
+          } : {}),
           kind: clippedText(row.kind, 32),
           name: clippedText(row.name, 256),
           module: clippedText(row.module, 256),

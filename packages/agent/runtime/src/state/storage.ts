@@ -1297,6 +1297,10 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return this.usage().exportTurnUsage(days, limit);
   }
 
+  nextInventoryRevision(): { installation_id: string; revision: number } {
+    return this.usage().nextInventoryRevision();
+  }
+
   exportTurnUsageBatch(
     targetUrl: string,
     cutoff: number,

@@ -1,6 +1,6 @@
 # Agent 统计上传
 
-服务器按已验证的账号或设备记录用量。每批含 `protocol_version`、`gateway_id`、`hostname` 和 `turns`。带有官方 Skill 中文名时还会发送 `client_version`。客户端不再发送 `machine_id`，这个 ID 只用于桌面身份和激活。
+服务器按已验证的账号或设备记录用量。每批回合含 `protocol_version`、`gateway_id`、`hostname` 和 `turns`。带有官方 Skill 中文名或团队版本时还会发送 `client_version`。客户端不再发送 `machine_id`，这个 ID 只用于桌面身份和激活。
 
 Electron 将 Gateway 本次启动的 `boot_id` 通过 `LXE_GATEWAY_ID` 传给 agentcli，作为上传批次的 `gateway_id`。独立运行时缺省生成随机 ID。这个字段用于标记上传实例。飞书机器人的 App ID 仍可作为回合来源信息记录。
 
@@ -14,13 +14,21 @@ agentcli 从自己的数据库读取当前身份的回合，使用原生 HTTP �
 
 新回合上传回合和模型用量，明细为 `tool` 和 `skill_use`。每个回合中，每个用过的 Skill 上传一项，字段为 `kind`、`name`、`module` 和 `calls`（固定为 1）。显式或隐式来源只保存在本地。工具项还上传 `errors` 和 `duration_ms`。升级前记录、还没上传的回合没有 `skill_use`，这些回合照旧上传读取和命令调用记录；服务端按同一口径每回合每个 Skill 计一次，所以升级不会丢数据，也不会重复计数。lxeskillCLI 从自己的数据库单独上传业务命令调用。Skill 目录的使用判定见 [Skill 使用与本地调用统计](../skill/README.md#skill-使用与本地调用统计)。
 
+## 共享技能的安装与用量
+
+LXE 用户技能目录里带有效 `metadata.team-skills-id` 和 `metadata.team-skills-version` 的技能参与统计。安装清单包含已停用但仍在目录中的技能，不含仓库预置、外部共享目录和没有有效标记的个人技能。统计仅反映本机声明的版本，不能证明文件内容没有被修改。
+
+在同一用量接口单独发送 `team_skill_inventory`。每个本地 Agent 数据库保存一个随机 `installation_id` 和递增 `revision`，切换登录账号、WireGuard 设备通道或重启时沿用。清单只发技能 ID 和版本，不发路径、文件、授权名单或会话内容。启动和目录变化后合并短时间内的变更，每小时重新核对。卸载最后一个技能也发送空清单。目录未初始化、遍历失败、同 ID 对应多个版本或超过 2,000 项时不发送部分清单。停用上传或身份未确认时暂停。
+
+使用统计在回合取得技能快照时确定版本。显式选择和隐式使用共用 `skill_use`，保存 `team_skill_id` 和 `team_skill_version`，离线补传不按当前版本改写。没有标记的旧记录保持原样。先升级服务器，旧服务拒收安装清单不影响回合上传。
+
 ## Skill 展示名
 
 组装请求时，以英文 `name` 在 [Skill 目录](../../../packages/agent/runtime/src/tooling/skills.ts) 的内存快照中查找预置 Skill，将 `SKILL.md` 中的 `metadata.name_zh` 写入明细的 `name_zh`。按 [desktop-release.json](../../../config/desktop-release.json) 取三段版本号。只处理 `skill_use`、`skill_activation` 和 `skill_execution`。同名工具、未知 Skill、个人和共享目录的 Skill 都不会附带中文名。SQLite 中的原始记录保持不变。
 
 服务器按每个英文标识比较三段数字版本。更高版本会更新名称和版本号，同版本采用最后写入的有效名称，同版本同名跳过更新。较低版本的用量照常入库，不能覆盖名称。名称和版本号来自客户端的明文配置，可以修改。版本号只用于排序，不能证明安装包来源。上报的名称只参与展示，不参与统计分组、筛选和权限判断。
 
-先升级服务端。旧服务器若以 HTTP 422 明确指出只多出了版本或名称字段，Agent 会去掉这两个字段重试一次。单条回合若仅因名称超出 1 MiB，也只发送原始数据。两种情况都需要收到有效 ACK 才推进进度。
+先升级服务端。旧服务器若以 HTTP 422 明确指出只多出了客户端版本、名称或团队版本字段，Agent 去掉这些可选字段重试一次。单条回合若仅因可选字段超出 1 MiB，也只发送原始数据。两种情况都需要收到有效 ACK 才推进进度。
 
 ## 调度、确认与失败恢复
 

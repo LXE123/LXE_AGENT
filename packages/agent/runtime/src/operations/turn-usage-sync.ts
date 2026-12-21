@@ -10,12 +10,16 @@ type Environment = Record<string, string | undefined>;
 type DataServerTargetName = "cloud";
 
 // Only enrich the wire copy. Never send user files or change the raw ID.
-function withSkillLabels(turn: JsonObject, labels: ReadonlyMap<string, string>): JsonObject {
+function withSkillHints(turn: JsonObject, labels: ReadonlyMap<string, string>): JsonObject {
   if (!Array.isArray(turn.items)) return turn;
   let changed = false;
   const items = turn.items.map(item => {
     if (!item || typeof item !== "object" || Array.isArray(item)) return item;
     if (item.kind !== "skill_use" && item.kind !== "skill_activation" && item.kind !== "skill_execution") return item;
+    if (item.team_skill_id) {
+      changed = true;
+      return item;
+    }
     const label = typeof item.name === "string" ? labels.get(item.name) : undefined;
     if (!label) return item;
     changed = true;
@@ -24,12 +28,21 @@ function withSkillLabels(turn: JsonObject, labels: ReadonlyMap<string, string>):
   return changed ? { ...turn, items } : turn;
 }
 
-function rejectsSkillLabels(text: string): boolean {
+function legacyTurn(turn: JsonObject): JsonObject {
+  if (!Array.isArray(turn.items)) return turn;
+  return { ...turn, items: turn.items.map(item => {
+    if (!item || typeof item !== "object" || Array.isArray(item) || !item.team_skill_id) return item;
+    const { team_skill_id, team_skill_version, ...rest } = item;
+    return rest;
+  }) };
+}
+
+function rejectsSkillHints(text: string): boolean {
   try {
     const { detail } = JSON.parse(text);
     return Array.isArray(detail) && detail.length > 0 && detail.every(error =>
       error?.type === "extra_forbidden" && Array.isArray(error.loc) &&
-      ["client_version", "name_zh"].includes(error.loc.at(-1)));
+      ["client_version", "name_zh", "team_skill_id", "team_skill_version"].includes(error.loc.at(-1)));
   } catch {
     return false;
   }
@@ -76,7 +89,7 @@ const systemClock: TurnUsageSyncClock = {
 interface TurnUsageSyncServiceOptions {
   environment: Environment;
   store: SqliteRuntimeStore;
-  skillCatalog?: Pick<SkillCatalog, "bundledSkillLabels">;
+  skillCatalog?: Pick<SkillCatalog, "bundledSkillLabels" | "teamSkillInventory" | "refreshForUse">;
   gatewayId: string;
   fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
   clock?: TurnUsageSyncClock;
@@ -121,6 +134,9 @@ export class TurnUsageSyncService {
   private readonly controllers = new Set<AbortController>();
   private readonly flight: { running?: Promise<void>; rerun: boolean } = { rerun: false };
   private readonly initialTimers: unknown[] = [];
+  private inventoryTimer: unknown | undefined;
+  private lastInventory: string | undefined;
+  private inventoryRevision = 0;
   private backlogTimer: unknown | undefined;
   private stopped = true;
   private uploadFailures = 0;
@@ -139,8 +155,12 @@ export class TurnUsageSyncService {
       data_sync_interval_ms: DATA_SYNC_INTERVAL_MS,
     });
     if (dataEnabled) {
+      this.inventoryChanged();
       const syncTimer = this.clock.setInterval(
-        () => { void this.requestSingleFlight(); },
+        () => {
+          void this.requestSingleFlight();
+          this.syncInventory(true);
+        },
         DATA_SYNC_INTERVAL_MS,
       );
       this.intervalTimers.push(syncTimer);
@@ -156,6 +176,8 @@ export class TurnUsageSyncService {
 
   async stop(): Promise<void> {
     this.stopped = true;
+    if (this.inventoryTimer !== undefined) this.clock.clearTimeout(this.inventoryTimer);
+    this.inventoryTimer = undefined;
     for (const timer of this.initialTimers.splice(0)) this.clock.clearTimeout(timer);
     if (this.backlogTimer !== undefined) this.clock.clearTimeout(this.backlogTimer);
     this.backlogTimer = undefined;
@@ -178,6 +200,44 @@ export class TurnUsageSyncService {
       timeout_ms: timeoutMs,
       active_tasks: this.active.size,
     });
+  }
+
+  // Installs and removals need to reach the server even when no turns were recorded.
+  inventoryChanged(): void {
+    if (this.stopped || !this.options.skillCatalog || this.inventoryTimer !== undefined ||
+        !envBoolean(this.options.environment, "LXE_DATA_SERVER_ENABLED")) return;
+    this.inventoryTimer = this.clock.setTimeout(() => {
+      this.inventoryTimer = undefined;
+      this.syncInventory(false);
+    }, 2_000);
+  }
+
+  private syncInventory(periodic: boolean): void {
+    const { skillCatalog: inventory, environment, store } = this.options;
+    const serverUrl = envText(environment, "LXE_DATA_SERVER_URL").replace(/\/+$/u, "");
+    if (this.stopped || !inventory || !serverUrl || envText(environment, "LXE_USAGE_OWNER") === "unattributed") return;
+    const run = async () => {
+      if (periodic) await inventory.refreshForUse();
+      if (this.stopped) return;
+      const skills = inventory.teamSkillInventory();
+      if (!skills || skills.length > 2000) return;
+      const signature = JSON.stringify(skills);
+      if (!periodic && signature === this.lastInventory) return;
+      const snapshot = { ...store.nextInventoryRevision(), skills };
+      // A removal can return to the previous state while an update is still in flight.
+      this.lastInventory = undefined;
+      this.inventoryRevision = snapshot.revision;
+      const body = JSON.stringify({ protocol_version: 1, team_skill_inventory: snapshot });
+      await this.uploadTurnUsageBatch({ name: "cloud", serverUrl }, body, 0, 0);
+      if (snapshot.revision === this.inventoryRevision) this.lastInventory = signature;
+    };
+    const task = run().catch(error => {
+      // This endpoint may still be running the previous protocol. Do not affect turn ACKs.
+      this.logger.warn("team_inventory_sync_failed", {
+        status: error instanceof DataServerUploadError ? error.status : undefined,
+      });
+    }).finally(() => this.active.delete(task));
+    this.active.add(task);
   }
 
   async syncDataServer(): Promise<JsonObject> {
@@ -216,10 +276,10 @@ export class TurnUsageSyncService {
       const envelope = { protocol_version: 1, gateway_id: this.options.gatewayId, hostname: hostname() };
       const turns: JsonObject[] = [];
       let body = "";
-      let labeled = false;
+      let hasHints = false;
       for (const turn of exported.turns) {
-        let candidate = withSkillLabels(turn, labels);
-        const includeVersion = labeled || candidate !== turn;
+        let candidate = withSkillHints(turn, labels);
+        const includeVersion = hasHints || candidate !== turn;
         let candidateBody = JSON.stringify({
           ...envelope,
           ...(includeVersion && { client_version: version }),
@@ -227,8 +287,8 @@ export class TurnUsageSyncService {
         });
         // A previously valid single turn at the byte limit must still be deliverable.
         if (!turns.length && includeVersion && Buffer.byteLength(candidateBody) > TURN_USAGE_BATCH_TARGET_BYTES) {
-          candidate = turn;
-          candidateBody = JSON.stringify({ ...envelope, turns: [turn] });
+          candidate = legacyTurn(turn);
+          candidateBody = JSON.stringify({ ...envelope, turns: [candidate] });
         }
         if (Buffer.byteLength(candidateBody) > TURN_USAGE_BATCH_TARGET_BYTES) {
           if (turns.length === 0) {
@@ -240,13 +300,13 @@ export class TurnUsageSyncService {
           }
           break;
         }
-        labeled ||= candidate !== turn;
+        hasHints ||= candidate !== turn;
         turns.push(candidate);
         body = candidateBody;
       }
       const lastSequence = Number(turns.at(-1)?.sequence ?? 0);
-      const legacyBody = () => JSON.stringify({ ...envelope, turns: exported.turns.slice(0, turns.length) });
-      const acknowledged = await this.uploadTurnUsageBatch(target, body, turns.length, lastSequence, labeled ? legacyBody : undefined);
+      const legacyBody = () => JSON.stringify({ ...envelope, turns: exported.turns.slice(0, turns.length).map(legacyTurn) });
+      const acknowledged = await this.uploadTurnUsageBatch(target, body, turns.length, lastSequence, hasHints ? legacyBody : undefined);
       this.options.store.acknowledgeTurnUsage(target.serverUrl, acknowledged.acceptedThroughSequence, uploadOwner);
       acceptedCount += acknowledged.acceptedCount;
       acceptedThroughSequence = acknowledged.acceptedThroughSequence;
@@ -310,7 +370,7 @@ export class TurnUsageSyncService {
         raw = await readCloudReceipt(response);
         // Older servers reject extra fields before writing any turns. Retry only
         // this exact validation error, under the same timeout and identity.
-        if (response.status === 422 && legacyBody && !raw.truncated && rejectsSkillLabels(raw.text)) {
+        if (response.status === 422 && legacyBody && !raw.truncated && rejectsSkillHints(raw.text)) {
           body = legacyBody();
           response = await post();
           raw = await readCloudReceipt(response);

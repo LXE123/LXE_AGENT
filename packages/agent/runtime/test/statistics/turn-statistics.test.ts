@@ -188,3 +188,18 @@ test("deduplicates manifest reads and scripts, keeping explicit precedence", () 
   stats.observe("read", { path: doc });
   expect(stats.snapshot().uses).toEqual([{ ...repoUse, source: "explicit" }]);
 });
+
+
+test("implicit and explicit observations use the same release and deduplicate by skill", () => {
+  const stats = turn();
+  const id = crypto.randomUUID();
+  stats.setSkills(locations, { external: "user" }, new Map([["external", { id, version: "1.2.3" }]]));
+  stats.observe("read", { path: join(userSkill, "SKILL.md") });
+  expect(stats.snapshot().uses[0]).toMatchObject({ source: "implicit", team_skill_id: id, team_skill_version: "1.2.3" });
+  stats.recordUse("external", "explicit");
+  stats.recordUse("other", "explicit");
+  expect(stats.snapshot().uses).toEqual([
+    { skill: "external", module: "user", source: "explicit", team_skill_id: id, team_skill_version: "1.2.3" },
+    { skill: "other", module: "", source: "explicit" },
+  ]);
+});

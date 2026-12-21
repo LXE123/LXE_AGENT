@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { version } from "../../../../../config/desktop-release.json";
 import { SkillCatalog } from "../../src/tooling/skills";
-import { existsSync, mkdtempSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SqliteRuntimeStore } from "../../src/state/storage";
@@ -89,7 +89,7 @@ const createStore = async (prefix: string): Promise<SqliteRuntimeStore> => {
 const recordTurn = async (
   store: SqliteRuntimeStore,
   turnId: string,
-  options: { startedAt?: number; tools?: number; owner?: string; skill?: string } = {},
+  options: { startedAt?: number; tools?: number; owner?: string; skill?: string; release?: { id: string; version: string } } = {},
 ): Promise<void> => {
   await store.recordTurn("s1", {
     turn_id: turnId,
@@ -114,7 +114,9 @@ const recordTurn = async (
       duration_ms: 3,
     })),
     activations: [{ skill: "inventory", module: "fba" }],
-    uses: [{ skill: options.skill ?? "inventory", module: "fba", source: "explicit" }],
+    uses: [{ skill: options.skill ?? "inventory", module: "fba", source: "explicit",
+      ...(options.release && { team_skill_id: options.release.id, team_skill_version: options.release.version }),
+    }],
   });
 };
 
@@ -707,4 +709,105 @@ test.each([
     expect(store.turnUsageAcknowledgedSequence("http://127.0.0.1:34821") ?? 0).toBe(0);
     await service.stop();
   } finally { await store.stop(); }
+});
+
+
+test("installation snapshots survive restarts, replace versions and send the last removal without a turn", async () => {
+  const store = await createStore("team-inventory-");
+  const clock = new ManualTurnUsageSyncClock();
+  const root = dirname(store.path);
+  const catalog = new SkillCatalog(root, join(root, "user"), { sharedSkillsRoot: false });
+  mkdirSync(join(root, "skills"));
+  const dir = join(catalog.userSkillsRoot, "report");
+  mkdirSync(dir, { recursive: true });
+  const id = crypto.randomUUID();
+  const save = (version: string) => writeFileSync(join(dir, "SKILL.md"),
+    "---\nname: secret-name\ndescription: hidden\nmetadata:\n  team-skills-id: " + id +
+    "\n  team-skills-version: " + version + "\n---\nprivate contents\n");
+  const uploads: Array<Record<string, any>> = [];
+  const service = schedulerFor(store, async (_, init) => {
+    uploads.push(JSON.parse(String(init?.body)));
+    return Response.json({ accepted_count: 0, accepted_through_sequence: 0 });
+  }, { clock, skillCatalog: catalog });
+  try {
+    expect(catalog.teamSkillInventory()).toBeUndefined();
+    save("1.0.0");
+    catalog.forceRefresh();
+    await service.start();
+    await clock.fireTimeout();
+    const first = uploads[0]!.team_skill_inventory;
+    expect(uploads[0]).toEqual({ protocol_version: 1, team_skill_inventory: {
+      installation_id: first.installation_id, revision: 1, skills: [{ id, version: "1.0.0" }],
+    } });
+    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBeUndefined();
+    save("1.0.1");
+    catalog.forceRefresh();
+    service.inventoryChanged();
+    service.inventoryChanged();
+    await clock.fireTimeout(1);
+    expect(uploads[1]!.team_skill_inventory).toEqual({ ...first, revision: 2, skills: [{ id, version: "1.0.1" }] });
+    renameSync(dir, join(root, "removed"));
+    catalog.forceRefresh();
+    service.inventoryChanged();
+    await clock.fireTimeout(1);
+    expect(uploads[2]!.team_skill_inventory).toEqual({ ...first, revision: 3, skills: [] });
+    await service.stop();
+    await store.stop();
+    await store.start();
+    expect(store.nextInventoryRevision()).toEqual({ installation_id: first.installation_id, revision: 4 });
+  } finally { await service.stop(); await store.stop(); }
+});
+
+test("a queued release survives reinstall and only the legacy retry strips its provenance", async () => {
+  const store = await createStore("team-usage-");
+  const release = { id: crypto.randomUUID(), version: "1.0.0" };
+  const attempts: Record<string, any>[] = [];
+  const service = schedulerFor(store, async (_, init) => {
+    attempts.push(JSON.parse(String(init?.body)));
+    if (attempts.length === 1) return Response.json({ detail: [
+      { type: "extra_forbidden", loc: ["body", "turns", 0, "items", 0, "team_skill_id"] },
+      { type: "extra_forbidden", loc: ["body", "turns", 0, "items", 0, "team_skill_version"] },
+    ] }, { status: 422 });
+    return Response.json({ accepted_count: 2, accepted_through_sequence: 2 });
+  });
+  try {
+    await recordTurn(store, "old", { release, tools: 0 });
+    await recordTurn(store, "new", { tools: 0, release: { ...release, version: "1.0.1" } });
+    await service.syncDataServer();
+    const toVersions = (turns: any[]) => turns.map(t => t.items[0].team_skill_version);
+    expect(toVersions(attempts[0]!.turns)).toEqual(["1.0.0", "1.0.1"]);
+    expect(attempts[0]!.turns[0].items[0].team_skill_id).toBe(release.id);
+    expect(attempts[1]!.turns[0].items[0]).toEqual({ name: "inventory", kind: "skill_use", calls: 1, module: "fba" });
+    expect(toVersions(store.exportTurnUsageBatch("other", 0).turns)).toEqual(["1.0.0", "1.0.1"]);
+  } finally { await service.stop(); await store.stop(); }
+});
+
+
+test("unconfirmed identity withholds inventory and a rejected inventory never blocks turn uploads", async () => {
+  const store = await createStore("team-auth-");
+  const catalog = bundledCatalog();
+  const clock = new ManualTurnUsageSyncClock();
+  const requests: string[] = [];
+  const fetcher = async (_url: string | URL | Request, init?: RequestInit) => {
+    const payload = JSON.parse(String(init?.body));
+    requests.push(payload.team_skill_inventory ? "inventory" : "usage");
+    if (payload.team_skill_inventory) return Response.json({ detail: "upgrade" }, { status: 422 });
+    return Response.json({ accepted_count: 1, accepted_through_sequence: 1 });
+  };
+  for (const owner of ["unattributed", "device"]) {
+    const service = schedulerFor(store, fetcher, { clock, skillCatalog: catalog, environment: { LXE_USAGE_OWNER: owner } });
+    try {
+      await service.start();
+      await clock.fireTimeout();
+      if (owner === "unattributed") {
+        expect(requests).toEqual([]);
+      } else {
+        await recordTurn(store, "available");
+        await service.syncDataServer();
+        expect(requests).toEqual(["inventory", "usage"]);
+        expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+      }
+    } finally { await service.stop(); }
+  }
+  await store.stop();
 });
