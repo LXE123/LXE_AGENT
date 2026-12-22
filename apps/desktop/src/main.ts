@@ -666,7 +666,7 @@ async function bootstrap(): Promise<void> {
       broadcastHealth(gateway.health());
       return state;
     },
-    selectMediaSource: async (kind, source) => config.selectMediaSource(kind, source),
+    confirmPersonalMedia: id => cloud.confirmPersonalMedia(id),
     saveLocalModelCredential: async (
       input: DesktopLocalModelCredentialInput,
     ): Promise<DesktopSetupState> => {

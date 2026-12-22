@@ -215,6 +215,9 @@ dialog.desktop-settings-modal:not([open])::backdrop { opacity: 0; pointer-events
 .desktop-settings-theme .desktop-models-panel .desktop-setting-row { min-height: 0; padding-top: 0; }
 .desktop-models-panel .desktop-setting-row > span { font-size: var(--font-size-ui); color: var(--text-soft); }
 
+.desktop-media-list { row-gap: var(--space-16); }
+.desktop-media-status { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
+
 .desktop-companions {
   container-type: inline-size;
   display: grid;

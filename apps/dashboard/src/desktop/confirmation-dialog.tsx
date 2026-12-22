@@ -1,10 +1,11 @@
-import type { DesktopModelProvider } from "@lxe/desktop-protocol";
+import type { DesktopModelProvider, MediaSourceId } from "@lxe/desktop-protocol";
 import { useUiText } from "../shared/i18n";
 import { ConfirmDialog } from "../shared/ui/dialog";
 import type { DesktopIntegrationName } from "./settings-model";
 
 export type DesktopConfirmation =
   | { kind: "diagnostic" }
+  | { kind: "personal-media"; id: MediaSourceId; model: string }
   | { kind: "discard-settings" }
   | { kind: "clear-integration"; integration: DesktopIntegrationName; label: string }
   | { kind: "delete-local-model"; provider: DesktopModelProvider; label: string };
@@ -28,6 +29,8 @@ export function DesktopConfirmationDialog({
         return [copy.discardTitle, copy.discardDescription, copy.discardConfirm];
       case "diagnostic":
         return [copy.diagnosticTitle, copy.diagnosticDescription, copy.diagnosticConfirm];
+      case "personal-media":
+        return [copy.personalMediaTitle(confirmation.model), copy.personalMediaDescription, t.desktop.base.usePersonalMedia];
       case "delete-local-model":
         return [copy.deleteKeyTitle(confirmation.label), copy.deleteKeyDescription, copy.deleteKeyConfirm];
       case "clear-integration":
@@ -39,7 +42,7 @@ export function DesktopConfirmationDialog({
     }
   }
   const [title, description, confirmLabel] = labels();
-  const tone = confirmation.kind === "diagnostic" ? "primary"
+  const tone = confirmation.kind === "diagnostic" || confirmation.kind === "personal-media" ? "primary"
     : confirmation.kind === "clear-model-cache" ? "danger-soft" : "danger";
   return <ConfirmDialog className={`desktop-confirm-dialog${settingsTheme ? " desktop-settings-theme" : ""}`}
     title={title} description={description} tone={tone}

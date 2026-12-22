@@ -466,6 +466,8 @@ export interface DesktopCloudPermissionSnapshot {
 
 export interface DesktopNativeCloudAccess {
   media?: MediaSourceId[];
+  /** Company was available before. Charging a personal key requires consent. */
+  paused_media?: MediaSourceId[];
   status: "pending" | "checking" | "connected" | "offline" | "denied" | "error";
   model_status: "pending" | "ready" | "cached" | "unavailable" | "upgrade_required";
   last_error: string;
@@ -553,7 +555,6 @@ export interface DesktopHealth {
 }
 
 export interface DesktopSetupState {
-  media_sources?: MediaSources;
   complete: boolean;
   provider: DesktopModelProvider;
   local_provider: DesktopModelProvider;
@@ -744,7 +745,7 @@ export interface LxeDesktopBridge {
     getSetupState(): Promise<DesktopSetupState>;
     getUsageBalance(): Promise<DesktopUsageBalance>;
     saveSetup(input: DesktopSetupInput): Promise<DesktopSetupState>;
-    selectMediaSource(id: MediaSourceId, source: CredentialSource): Promise<DesktopSetupState>;
+    confirmPersonalMedia(id: MediaSourceId): Promise<DesktopCloudState>;
     saveLocalModelCredential(input: DesktopLocalModelCredentialInput): Promise<DesktopSetupState>;
     deleteLocalModelCredential(provider: DesktopModelProvider): Promise<DesktopSetupState>;
     selectConversationFiles(options?: { extensions?: string[]; multiple?: boolean }): Promise<DesktopInputAttachmentPayload[]>;

@@ -47,7 +47,7 @@ export function useDesktopSettings() {
   const setError = (message: string, section?: typeof feedbackSection): void =>
     setFailure(message ? { message, section } : null);
   const error = failure && (!failure.section || failure.section === feedbackSection) ? failure.message : "";
-  const [selectingMedia, setSelectingMedia] = useState(false);
+  const [confirmingMedia, setConfirmingMedia] = useState(false);
   const [appGeneration, setAppGeneration] = useState(0);
   const sectionHeadingRef = useRef<HTMLHeadingElement>(null);
   const noticeSequence = useRef(0);
@@ -106,6 +106,13 @@ export function useDesktopSettings() {
       unsubscribeHealth();
     };
   }, [desktop]);
+
+  // Consent is for one outage only. Do not leave an old prompt open across recovery.
+  useEffect(() => {
+    if (confirmation?.kind === "personal-media" && cloud?.native_access?.media?.includes(confirmation.id)) {
+      setConfirmation(null);
+    }
+  }, [cloud, confirmation]);
 
   const firstRun = setup && cloud ? firstRunState(setup, cloud) : "login";
   // A late company sync must not dismiss an API key being edited.
@@ -211,13 +218,15 @@ export function useDesktopSettings() {
     const selected = await desktop.selectZiniaoWebDriverDirectory();
     if (selected) updateForm({ ziniaoWebDriverPath: selected });
   };
-  const selectMediaSource = async (kind: MediaSourceId, source: "local" | "cloud") => {
-    if (saving || selectingMedia) return;
-    setSelectingMedia(true);
+  const requestPersonalMedia = (id: MediaSourceId, model: string) => {
+    if (!saving && !confirmingMedia) setConfirmation({ kind: "personal-media", id, model });
+  };
+  const confirmPersonalMedia = async (id: MediaSourceId) => {
+    setConfirmingMedia(true);
     clearFeedback();
-    try { setSetup(await desktop.selectMediaSource(kind, source)); }
+    try { setCloud(await desktop.confirmPersonalMedia(id)); }
     catch (e) { setError(e instanceof Error ? e.message : String(e), feedbackSection); }
-    finally { setSelectingMedia(false); }
+    finally { setConfirmingMedia(false); }
   };
   const saveLocalCredential = (info: ModelProviderInfo): void => {
     const { provider, label } = info;
@@ -255,6 +264,8 @@ export function useDesktopSettings() {
     if (pending.kind === "discard-settings") {
       setForm(baseline);
       dismissSettings();
+    } else if (pending.kind === "personal-media") {
+      void confirmPersonalMedia(pending.id);
     } else if (pending.kind === "diagnostic") {
       persistSection("logging");
     } else if (pending.kind === "clear-integration") {
@@ -324,7 +335,7 @@ export function useDesktopSettings() {
     status: "ready" as const, desktop, setup, form, baseline, enrollmentDraft, expandedProvider, health, cloud,
     onboarding: !skipWelcome && !onboardingDismissed, firstRun,
     appGeneration, settingsOpen, activeSettingsSection, activeErp, sectionHeadingRef,
-    updateCheckRequest, saveAction, feishu, saving, selectingMedia, credentialBusy, restarting, confirmation, closeBlocked, error,
+    updateCheckRequest, saveAction, feishu, saving, confirmingMedia, credentialBusy, restarting, confirmation, closeBlocked, error,
     notice: notice?.section === feedbackSection ? notice : null,
     ...enrollment.state,
     actions: {
@@ -339,7 +350,7 @@ export function useDesktopSettings() {
         setUpdateCheckRequest(value => value + 1);
       },
       clearFeedback, updateForm, save, cancelSection, cancelEnrollment: enrollment.reset, selectWorkspace, selectZiniaoApp, selectZiniaoWebDriverDirectory, openLogsDirectory,
-      selectMediaSource, selectProvider, editCredential, saveLocalCredential, deleteLocalCredential, clearIntegration,
+      requestPersonalMedia, selectProvider, editCredential, saveLocalCredential, deleteLocalCredential, clearIntegration,
       confirmPendingAction, cancelConfirmation: () => setConfirmation(null),
       dismissOnboarding, dismissNotice: () => setNotice(null),
       ...enrollment.actions,

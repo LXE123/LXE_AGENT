@@ -52,7 +52,7 @@ export const IPC_CHANNELS = {
   getUsageBalance: "lxe:desktop:usage-balance",
   getSetupState: "lxe:desktop:get-setup-state",
   saveSetup: "lxe:desktop:save-setup",
-  selectMediaSource: "lxe:desktop:media-source:select",
+  confirmPersonalMedia: "lxe:desktop:media:confirm-personal",
   saveLocalModelCredential: "lxe:desktop:model-credential:save",
   deleteLocalModelCredential: "lxe:desktop:model-credential:delete",
   selectConversationFiles: "lxe:desktop:conversation-files:select",
