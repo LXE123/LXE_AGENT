@@ -68,14 +68,24 @@ void app.whenReady().then(async () => {
       return version;
     },
   });
-  session.fromPartition("persist:lxe-workbench-team-skills").protocol.handle("https", request =>
-    request.url === TEAM_SKILLS_URL + "/api/recommendations"
+  const miaoda = session.fromPartition("persist:lxe-workbench-team-skills");
+  await miaoda.cookies.set({ url: TEAM_SKILLS_URL, name: "suda-csrf-token", value: "fixture", secure: true });
+  miaoda.protocol.handle("https", request =>
+    request.url === TEAM_SKILLS_URL + "/api/recommendations" && request.headers.get("x-suda-csrf-token") === "fixture"
       ? Response.json({ mine: [], departments: [], skills: [] })
       : new Response("<title>Catalog</title><input>", { headers: { "Content-Type": "text/html" } }));
   const server = createServer((req, res) => {
+    if (req.url === "/library") {
+      if (req.headers.cookie !== "member=demo") res.statusCode = 401;
+      else res.setHeader("Set-Cookie", "suda-csrf-token=local; Path=/");
+      res.end();
+      return;
+    }
     if (req.url === "/api/recommendations") {
       res.setHeader("content-type", "application/json");
-      if (req.headers.cookie !== "member=demo") res.statusCode = 401;
+      const cookies = req.headers.cookie?.split("; ");
+      if (!cookies?.includes("member=demo")) res.statusCode = 401;
+      else if (!cookies.includes("suda-csrf-token=local") || req.headers["x-suda-csrf-token"] !== "local") res.statusCode = 403;
       res.end(JSON.stringify({ mine: [], skills: [], departments: [] }));
       return;
     }
@@ -86,9 +96,9 @@ void app.whenReady().then(async () => {
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
     const base = `http://127.0.0.1:${port}`;
-    const miaoda = session.fromPartition("persist:lxe-workbench-team-skills");
     const localPreview = (profile: Electron.Session) => readTeamRecommendations({
-      fetch: (_url, init) => profile.fetch(base + "/api/recommendations", init),
+      cookies: { get: filter => profile.cookies.get({ ...filter, url: base + "/api/recommendations" }) },
+      fetch: (url, init) => profile.fetch(base + (url === TEAM_SKILLS_URL ? "/library" : "/api/recommendations"), init),
     }, () => false);
     await miaoda.cookies.set({ url: base, name: "member", value: "demo", httpOnly: true });
     assert.equal((await localPreview(miaoda)).status, "ready");

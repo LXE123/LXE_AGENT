@@ -78,19 +78,76 @@ test("home batches rotate after permission filtering and keep other departments 
   expect(() => read(0, 0.5)).toThrow("Invalid team recommendations");
 });
 
+const api = TEAM_SKILLS_URL + "/api/recommendations";
+const csrfHeader = "X-Suda-Csrf-Token";
+const cookie = (value: string) => ({ get: async (filter: Electron.CookiesGetFilter) => {
+  expect(filter).toEqual({ url: api, name: "suda-csrf-token" });
+  return value ? [{ value }] : [];
+} });
+
 test("fixed Miaoda endpoint and isolated session; login, denied and network failures remain distinct", async () => {
-  const read = (response: Response) => readTeamRecommendations({ fetch: async (url, init) => {
-    expect(url).toBe(TEAM_SKILLS_URL + "/api/recommendations");
+  const read = (response: Response) => readTeamRecommendations({ cookies: cookie("current"), fetch: async (url, init) => {
+    expect(url).toBe(api);
+    expect(new Headers(init?.headers).get(csrfHeader)).toBe("current");
     expect(init).toMatchObject({ credentials: "include", cache: "no-store", redirect: "manual" });
     return response;
   } }, () => false);
   expect(await read(new Response(null, { status: 302 }))).toEqual({ status: "login" });
   expect(await read(new Response(null, { status: 401 }))).toEqual({ status: "login" });
+  expect(await read(new Response(null, { status: 403, headers: { "x-login-url": "/login" } }))).toEqual({ status: "login" });
   expect(await read(new Response(null, { status: 403 }))).toEqual({ status: "denied" });
+  expect(await read(Response.json({ message: "Forbidden" }, { status: 403 }))).toEqual({ status: "denied" });
+  expect(await read(new Response("Forbidden: no access to csrf token settings", { status: 403 }))).toEqual({ status: "denied" });
   await expect(read(new Response("sensitive upstream", { status: 503 }))).rejects.toThrow("Team recommendations HTTP 503");
   const result = await read(Response.json({ mine: [], departments, skills: [] }));
   expect(result.status).toBe("ready");
   expect(teamDestinationUrl("recommendations")).toBe(TEAM_SKILLS_URL + "/recommendations");
   expect(teamDestinationUrl("skill:" + skill(1, []).id)).toBe(TEAM_SKILLS_URL + "/contributions/" + skill(1, []).id);
   expect(teamDestinationUrl("skill:../admin")).toBeUndefined();
+});
+
+test("missing cookie opens only the fixed library document and rechecks the same session", async () => {
+  for (const [http, expected] of [[302, "login"], [401, "login"], [403, "denied"], [200, "csrf"]] as const) {
+    const result = await readTeamRecommendations({ cookies: cookie(""), fetch: async (url, init) => {
+      expect(url).toBe(TEAM_SKILLS_URL);
+      expect(init).toMatchObject({ credentials: "include", cache: "no-store", redirect: "manual" });
+      expect(new Headers(init?.headers).has(csrfHeader)).toBe(false);
+      return new Response(null, { status: http });
+    } }, () => false);
+    expect(result).toEqual({ status: expected });
+  }
+});
+
+test("invalid cookie content never reaches the request or the dashboard", async () => {
+  const result = await readTeamRecommendations({
+    cookies: cookie("malformed\r\nvalue"), fetch: async () => { throw new Error("unexpected fetch"); },
+  }, () => false);
+  expect(result).toEqual({ status: "csrf" });
+});
+
+test("only Miaoda CSRF failures refresh the cookie and retry once within the original timeout", async () => {
+  for (const message of ["not found in cookie", "not found in header", "not match"]) {
+    const requests: Array<[string, string | null]> = [];
+    let token = "old";
+    let signal: AbortSignal | null | undefined;
+    const result = await readTeamRecommendations({
+      cookies: { get: filter => cookie(token).get(filter) },
+      fetch: async (url, init) => {
+        signal ??= init?.signal;
+        expect(signal).toBeDefined();
+        expect(init?.signal).toBe(signal);
+        expect(init?.redirect).toBe("manual");
+        requests.push([String(url), new Headers(init?.headers).get(csrfHeader)]);
+        if (url === TEAM_SKILLS_URL) {
+          token = "new";
+          return new Response("<html/>");
+        }
+        if (token === "new" && message === "not match") return Response.json({ mine: [], departments, skills: [] });
+        return new Response("Forbidden，csrf token " + message + ".", { status: 403 });
+      },
+    }, () => false);
+    expect(result.status).toBe(message === "not match" ? "ready" : "csrf");
+    expect(requests).toEqual([[api, "old"], [TEAM_SKILLS_URL, null], [api, "new"]]);
+    expect(result).not.toHaveProperty("token");
+  }
 });

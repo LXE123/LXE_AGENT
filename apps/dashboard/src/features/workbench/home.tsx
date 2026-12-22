@@ -110,7 +110,8 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
       {error ? <Notice tone="danger" title={copy.failed} action={<Button size="sm" onClick={refresh}>{copy.retry}</Button>}>{error}</Notice> :
         !result ? <LoadingState layout="inline">{copy.loading}</LoadingState> :
         result.status === "login" ? <Notice action={<Button size="sm" onClick={showAll}>{copy.loginAction}</Button>}>{copy.login}</Notice> :
-        result.status === "denied" ? <Notice tone="warning" action={<Button size="sm" onClick={() => open()}>{openTeamSkills}</Button>}>{copy.denied}</Notice> :
+        result.status === "csrf" || result.status === "denied" ?
+          <Notice tone="warning" action={<Button size="sm" onClick={() => open()}>{openTeamSkills}</Button>}>{copy[result.status]}</Notice> :
         !picks.length ? <div className="home-no-picks">
           <BrandMark shape="pudding" />
           <EmptyState layout="inline" role="status" action={

@@ -1,3 +1,4 @@
+import { createLogger } from "@lxe/core";
 import type { DesktopCloudState } from "@lxe/desktop-protocol";
 import { TEAM_SKILLS_URL, validTeamSkillId, type HomePick, type TeamDepartment, type TeamRecommendations } from "@lxe/desktop-protocol/team-skills";
 
@@ -106,18 +107,53 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch =
   return { status: "ready", departments, ...preview(mine, departmentIndex === -1 ? batch : 0) };
 }
 
-export async function readTeamRecommendations(profile: Pick<Electron.Session, "fetch">, allowLinkFox: () => boolean,
+type RecommendationSession = Pick<Electron.Session, "fetch"> & {
+  cookies: { get(filter: Electron.CookiesGetFilter): Promise<Pick<Electron.Cookie, "value">[]> };
+};
+const recommendationsUrl = TEAM_SKILLS_URL + "/api/recommendations";
+const logger = createLogger("desktop.team-skills");
+
+async function rejection(response: Response) {
+  if (response.status === 401 || response.headers.has("x-login-url")
+    || (response.status >= 300 && response.status < 400)) return "login";
+  if (response.status !== 403) return;
+  // Miaoda's CSRF middleware sends these plain-text 403s before the controller runs.
+  const failure = /^Forbidden[，,]\s*(csrf token not (?:found in (?:cookie|header)|match))\.$/i.exec((await response.text()).trim());
+  // Only the recognized reason is safe to log, never the headers or arbitrary response body.
+  logger.warn("recommendations_forbidden", { status: response.status, reason: failure?.[1] });
+  return failure ? "csrf" : "denied";
+}
+
+export async function readTeamRecommendations(profile: RecommendationSession, allowLinkFox: () => boolean,
   batch?: number, departmentIndex?: number): Promise<TeamRecommendations> {
-  // Use the isolated Miaoda session, never the dashboard's cookies or an Agent identity.
-  const response = await profile.fetch(TEAM_SKILLS_URL + "/api/recommendations", {
-    credentials: "include", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12_000),
-    headers: { Accept: "application/json" },
-  });
-  if (response.status === 401 || response.headers.has("x-login-url") ||
-    (response.status >= 300 && response.status < 400)) return { status: "login" };
-  if (response.status === 403) return { status: "denied" };
-  if (!response.ok) throw new Error("Team recommendations HTTP " + response.status);
-  if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Expected JSON from team recommendations");
-  const data = await response.json().catch(() => { throw new Error("Invalid team recommendations JSON"); });
-  return homeRecommendations(data, allowLinkFox(), batch, departmentIndex);
+  // Keep the token in the team library's isolated session. Never forward it on a redirect.
+  const options = { credentials: "include", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12_000) } as const;
+  const readToken = async () => (await profile.cookies.get({ url: recommendationsUrl, name: "suda-csrf-token" }))[0]?.value;
+  let token = await readToken();
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!token || attempt > 0) {
+      // Only a document request can issue a missing cookie. No page scripts need to run.
+      const page = await profile.fetch(TEAM_SKILLS_URL, { ...options, headers: { Accept: "text/html" } });
+      const status = await rejection(page);
+      if (status) return { status };
+      await page.body?.cancel();
+      if (!page.ok) throw new Error("Team library HTTP " + page.status);
+      token = await readToken();
+    }
+    if (!token || !/^[!-~]+$/.test(token)) {
+      logger.warn("recommendations_csrf_cookie_unavailable", { reason: token ? "invalid" : "missing" });
+      return { status: "csrf" };
+    }
+    const response = await profile.fetch(recommendationsUrl, {
+      ...options, headers: { Accept: "application/json", "X-Suda-Csrf-Token": token },
+    });
+    const status = await rejection(response);
+    if (status === "csrf") continue;
+    if (status) return { status };
+    if (!response.ok) throw new Error("Team recommendations HTTP " + response.status);
+    if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Expected JSON from team recommendations");
+    const data = await response.json().catch(() => { throw new Error("Invalid team recommendations JSON"); });
+    return homeRecommendations(data, allowLinkFox(), batch, departmentIndex);
+  }
+  return { status: "csrf" };
 }
