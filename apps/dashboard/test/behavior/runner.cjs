@@ -1067,10 +1067,11 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await waitFor("document.querySelector('.desktop-credential-row')", "provider settings");
         assert.equal(await js("document.querySelectorAll('[data-provider=openai]').length"), 1);
         assert.equal(await js("document.querySelector('[data-provider=openai]').textContent.includes('Image generation')"), true);
-        assert.deepEqual(await js("Array.from(document.querySelectorAll('select[aria-label^=\"Image generation\"]'), s => [s.ariaLabel, s.value, s.disabled])"), [
-          ["Image generation · Seedream 5.5", "local", false],
-          ["Image generation · GPT Image 2.6", "", true],
-        ]);
+        const mediaStatus = await js(`Object.fromEntries([...document.querySelectorAll('.desktop-media-list .desktop-setting-row')]
+          .map(row => [row.querySelector('strong').textContent, row.querySelector('.desktop-media-status .ui-badge').textContent]))`);
+        assert.equal(mediaStatus["Image generation · Seedream 5.5"], "Personal key");
+        assert.equal(mediaStatus["Image generation · GPT Image 2.6"], "No key configured");
+        assert.equal(await js("document.querySelectorAll('.desktop-media-list select, .desktop-media-status button').length"), 0);
         assert.equal(await js("document.querySelector('[data-provider=bailian]').closest('section').ariaLabel"), "Image and video generation");
         await click("[data-provider=deepseek] button");
         await focus(".desktop-credential-editor input");
