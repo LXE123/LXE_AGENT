@@ -95,7 +95,7 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch =
     const items: HomePick[] = picks.sort(order).map(hit => ({ hit, turn: take(hit) }))
       .sort((a, b) => a.hit.tier - b.hit.tier || a.turn - b.turn || order(a.hit, b.hit))
       .slice(current * 3, current * 3 + 3).map(({ hit: { skill, rule, member } }) => ({
-        id: skill.id, name: skill.name, title: skill.displayName || skill.name, scene: rule.scene,
+        id: skill.id, title: skill.displayName || skill.name, scene: rule.scene,
         reason: rule.reason, department: teams.get(member)!.name,
       }));
     return pages > 1 ? { picks: items, nextBatch: (current + 1) % pages } : { picks: items };

@@ -24,7 +24,7 @@ test("workbench inherits opt-in parent picks and balances direct departments at 
   off.rules[0]!.enabled = false;
   const result = preview([skill(1, ["a"]), skill(2, ["a"]), skill(3, ["b"]), skill(4, ["sales"]), excluded, off, skill(7, ["c"])]);
   expect(result.picks.map(p => p.title)).toEqual(["task1", "task3", "task2"]);
-  expect(result.picks.map(p => p.name)).toEqual(["task1", "task3", "task2"]);
+  expect(result.picks[0]).not.toHaveProperty("name");
   expect(result.departments.map(d => d.picks.map(p => p.title))).toEqual([["task1", "task2", "task4"], ["task3"]]);
   expect(JSON.stringify(result)).not.toContain("private sample");
   expect(preview([skill(1, ["a"])], ["invalid"])).toEqual({ status: "ready", departments: [], picks: [] });
@@ -66,9 +66,9 @@ test("home batches rotate after permission filtering and keep other departments 
   expect(first.nextBatch).toBe(1);
   const next = read(first.nextBatch!);
   expect(next.nextBatch).toBe(0);
-  expect([...first.picks, ...next.picks].map(p => p.name).sort()).toEqual(["task2", "task3", "task4", "task5", "task6"]);
+  expect([...first.picks, ...next.picks].map(p => p.title).sort()).toEqual(["task2", "task3", "task4", "task5", "task6"]);
   const scoped = read(1, 0);
-  expect(scoped.departments[0]!.picks.map(p => p.name)).toEqual(["task5"]);
+  expect(scoped.departments[0]!.picks.map(p => p.title)).toEqual(["task5"]);
   expect(scoped.departments[0]!.nextBatch).toBe(0);
   expect(scoped.departments[1]!.nextBatch).toBeUndefined();
   expect(scoped.picks).toEqual(first.picks);

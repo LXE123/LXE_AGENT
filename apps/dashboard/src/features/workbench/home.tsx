@@ -13,7 +13,6 @@ import { Notice } from "../../shared/ui/notice";
 import type { SessionWorkspace } from "../sessions/use-session-workspace";
 import { HomeFavorites } from "./home-favorites";
 import { HomeRecent } from "./home-recent";
-import { HomeScenes } from "./home-scenes";
 import type { DirectoryTask, DirectoryTaskGroup } from "./task-directory";
 import { PickArtwork } from "./pick-artwork";
 import { propForPick } from "./pick-prop";
@@ -52,7 +51,6 @@ function letterAt(index: number, count: number) {
 }
 
 function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }: HomeProps & { identity: string }) {
-  const insert = workspace.actions.startPromptConversation;
   const skills = props.skills ?? emptySkills;
   const { home: copy, openTeamSkills } = useUiText().workbenchIndex;
   const read = window.lxe?.desktop?.teamRecommendations;
@@ -90,12 +88,9 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
   };
   const showAll = () => open("recommendations");
   return <div className="workbench-home">
-    <div className="home-start">
-      <div className="home-greeting"><BrandFamily title="LXE" /><h2>{copy.greeting}</h2></div>
-      <HomeScenes key={selected} picks={picks} skills={skills} insert={insert} details={id => open(`skill:${id}`)} />
-    </div>
+    <div className="home-greeting"><BrandFamily title="LXE" /><h2>{copy.greeting}</h2></div>
     <HomeFavorites storageKey={"lxe.workbench.favorites.v1." + identity} skills={skills} groups={props.groups}
-      shortcuts={props.shortcuts} onOpen={props.onOpen} insert={insert} ready={props.ready} error={props.error} />
+      shortcuts={props.shortcuts} onOpen={props.onOpen} insert={workspace.actions.startPromptConversation} ready={props.ready} error={props.error} />
     <HomeRecent workspace={workspace} groups={props.groups} />
     {read && result?.status !== "unavailable" && <section aria-labelledby="home-picks-title" className="home-recommendations">
       <div className="home-section-header">

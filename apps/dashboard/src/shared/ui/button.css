@@ -39,10 +39,6 @@
   padding-inline: var(--space-16);
 }
 
-.ui-button[data-shape="pill"] { border-radius: var(--radius-full); padding-inline: var(--space-16); }
-.ui-button[data-shape="pill"][data-variant="secondary"] { background: var(--surface); }
-.ui-button[data-shape="pill"][data-variant="secondary"]:hover:not(:disabled) { background: var(--fill); }
-
 .ui-icon-button {
   flex: none;
   width: var(--button-height);

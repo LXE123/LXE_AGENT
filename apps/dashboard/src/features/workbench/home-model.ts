@@ -1,4 +1,4 @@
-import type { HomePick, SessionPayload, SkillPayload } from "@lxe/desktop-protocol";
+import type { SessionPayload, SkillPayload } from "@lxe/desktop-protocol";
 import { sessionRowState, type SessionRowStatuses } from "../sessions/session-row-state";
 import type { DirectoryTask } from "./task-directory";
 
@@ -28,17 +28,6 @@ export function readFavorites(storage: Pick<Storage, "getItem">, key: string): F
     }
   }
   return [...result.values()];
-}
-
-export function sceneGroups(picks: HomePick[]) {
-  const groups = new Map<string, HomePick[]>();
-  for (const pick of picks) {
-    const label = pick.scene.trim() || pick.title;
-    const group = groups.get(label) ?? [];
-    if (!group.some(item => item.id === pick.id)) group.push(pick);
-    groups.set(label, group);
-  }
-  return [...groups].map(([label, items]) => ({ label, items }));
 }
 
 export function recentWork(sessions: SessionPayload[], status: SessionRowStatuses) {

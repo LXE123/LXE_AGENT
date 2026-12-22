@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { HomePick, SessionPayload } from "@lxe/desktop-protocol";
-import { readFavorites, recentWork, sceneGroups } from "../../../src/features/workbench/home-model";
+import type { SessionPayload } from "@lxe/desktop-protocol";
+import { readFavorites, recentWork } from "../../../src/features/workbench/home-model";
 
 test("automatic suggestions and an intentionally empty list remain distinct", () => {
   const read = (data: string | null) => readFavorites({ getItem: () => data }, "device");
@@ -16,15 +16,6 @@ test("favorites preserve order, ignore broken records and separate tasks from ch
   const prompt = { kind: "template", id: "1", text: "/report then /review", title: "Review" };
   const entries = [skill, null, { ...task, task: " " }, prompt, task, skill, { ...prompt, text: 1 }];
   expect(readFavorites({ getItem: key => key === "a" ? JSON.stringify(entries) : null }, "a")).toEqual([skill, prompt, task]);
-});
-
-test("the current department preview defines scenes and the skill order within each scene", () => {
-  const pick = (name: string, scene: string): HomePick => ({
-    scene, id: name, name, title: name, reason: "", department: "Design",
-  });
-  const [a, b, c] = [pick("draw", " Design "), pick("review", ""), pick("color", "Design")] as const;
-  expect(sceneGroups([a, b, c, a])).toEqual([{ label: "Design", items: [a, c] }, { label: "review", items: [b] }]);
-  expect(sceneGroups([])).toEqual([]);
 });
 
 test("resume skips empty chats and puts waiting and active work ahead of recent history", () => {

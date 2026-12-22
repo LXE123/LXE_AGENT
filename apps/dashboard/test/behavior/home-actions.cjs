@@ -58,25 +58,5 @@ module.exports = async ({ load, js, state, click, waitFor, capture, settle }) =>
   await click(".home-manage");
   await click("dialog footer button");
   await waitFor("document.querySelectorAll('.home-favorite').length === 1", "automatic task defaults");
-  await click(".workbench-index-header nav button:nth-child(2)");
-  await js("behavior.setHealth({gateway:'starting'})"); await settle();
-  await js(`behavior.skillTask.extraSkills([{name:'stock-plan', description:'备货清单', source:'user', references:[],
-    location:'/fixture/stock-plan', tasks:[]}]); behavior.setHealth({gateway:'ready'})`);
-  const picks = [
-    ["amazon-fba-capacity-report", "FBA 库容报告", "查看仓库剩余容量。"],
-    ["stock-plan", "备货清单", "结合可用库容核算本周备货量。"],
-    ["stock-order", "采购单", "将确认后的备货计划整理成采购单。"],
-  ].map(([name, title, reason], i) => ({ name, title, reason, id: "46970b8d-5689-4781-897c-faf06baccf3" + i,
-    department: "亚马逊部", scene: "仓储备货" }));
-  await js(`window.lxe.desktop.teamRecommendations = async () => ({status:"ready", departments:[], picks:${JSON.stringify(picks)}}); void 0`);
-  await click(".workbench-index-header nav button:first-child");
-  await waitFor("document.querySelectorAll('.home-scenes button').length === 1", "grouped scene");
-  await click(".home-scenes button");
-  assert.equal(await js("document.querySelectorAll('dialog input:checked').length"), 2);
-  await capture("workbench-home-scene");
-  await click(primary);
-  await waitFor("document.querySelector('.reference-editor')?.textContent.includes('仓储备货')", "scene draft");
-  const draft = await js("document.querySelector('.reference-editor').textContent");
-  assert.ok(draft.includes("amazon-fba-capacity-report") && draft.includes("stock-plan") && !draft.includes("stock-order"), draft);
   await noSend();
 };

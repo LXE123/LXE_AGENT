@@ -105,7 +105,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       ["Shopee部", "订单履约", "Shopee 店铺订单", "核对待处理订单和包裹，提前发现发货积压。"],
       ["亚马逊部", "关键词研究", "亚马逊 ABA 搜索词分析", "跟踪关键词排名，判断需求是增长还是波动。"],
     ].map(([department, scene, title, reason], i) => ({
-      id: "46970b8d-5689-4781-897c-faf06baccf3" + i, name: ["linkfox-pango-amazon", "linkfox-shopee-store-orders", "linkfox-aba-intelligent-query"][i], department, scene, title, reason,
+      id: "46970b8d-5689-4781-897c-faf06baccf3" + i, department, scene, title, reason,
     }));
     const fixture = { status: "ready", picks, nextBatch: 1, departments: ["亚马逊部", "Shopee部", "速卖通部", "Coupang部"].map(name =>
       ({ name, picks: picks.filter(item => item.department === name) })) };
@@ -126,13 +126,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js(`(() => {
       const rect = selector => document.querySelector(selector).getBoundingClientRect();
       return rect(".workbench-index-header h1").right < rect(".workbench-index-header nav").left
-        && Math.abs(rect(".home-scenes").left - rect(".home-shortcuts").left) < 1
+        && Math.abs(rect(".home-greeting").left - rect(".home-shortcuts").left) < 1
+        && document.querySelector(".home-greeting").nextElementSibling.matches("section[aria-labelledby=quick-tasks-title]")
+        && !document.querySelector(".home-greeting button, .home-scenes")
         && rect(".home-shortcuts > :last-child").top === rect(".home-shortcuts > :first-child").top
         && !document.querySelector(".workbench-home :is(textarea, [contenteditable=true])");
-    })()`), true, "inline navigation and four shortcuts aligned below the scenes");
+    })()`), true, "inline navigation and four shortcuts directly below the greeting");
     await click(".home-refresh");
     await waitFor(count(1), "next batch");
-    assert.equal(await js("document.querySelector('.home-scenes button')?.textContent"), "库存盘点");
+    assert.equal(await js("document.querySelector('.home-pick strong')?.textContent"), "仓库盘点");
     await click(".home-refresh");
     await waitFor(count(3), "wrap to first batch");
     await win.setContentSize(560, 1060); await settle();
@@ -175,7 +177,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       ["人力资源部", "内部沟通", "面试邀请邮件", "根据候选人信息和面试安排起草邀请邮件。"],
       ["设计部", "部门工具", "灵感助手", "整理本周收藏的参考资料，按主题归档。"],
     ].map(([department, scene, title, reason], i) => ({
-      id: "46970b8d-5689-4781-897c-faf06baccf4" + i, name: "office-skill-" + i, department, scene, title, reason,
+      id: "46970b8d-5689-4781-897c-faf06baccf4" + i, department, scene, title, reason,
     }));
     const otherTeams = { status: "ready", picks: office.slice(0, 3), departments: ["财务部", "人力资源部", "设计部"].map(name =>
       ({ name, picks: office.filter(item => item.department === name) })) };
@@ -196,10 +198,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor(count(2), "HR recommendations");
     assert.deepEqual(await artwork(), [["l", "document", true], ["e", "plane", true]]);
     await capture("workbench-home-hr");
-    assert.deepEqual(await js("[...document.querySelectorAll('.home-scenes button')].map(b => b.textContent)"), ["员工入职", "内部沟通"]);
-    await click(".home-scenes button:first-child");
-    assert.equal(await js("document.querySelector('dialog .home-scene-entry')?.innerText.includes('查看并安装')"), true);
-    await click("dialog footer button:first-child");
+    assert.equal(await js("document.querySelectorAll('.home-pick-action').length"), 2);
     await click(".home-departments input[value='2']");
     await waitFor("Boolean(document.querySelector('.pick-art[data-prop=spark]'))", "generic design tool");
     assert.deepEqual(await artwork(), [["l", "palette", true], ["e", "spark", true]]);
@@ -207,7 +206,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await js("window.homeData = {status:'login'}; behavior.ui.cloud({permission_version: 1200})");
     await waitFor("document.querySelector('.home-recommendations')?.innerText.includes('去登录')", "grant change drops stale results");
     assert.equal(await js(count(0)), true);
-    assert.equal(await js("!!document.querySelector('.home-scenes')"), false);
     await js("window.homeData = window.savedData; void 0");
     await click(".home-refresh");
     await waitFor(count(3), "refresh after login");
@@ -216,7 +214,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal(await js("history.state.view"), "skill:" + picks[0].id);
     await win.setContentSize(1200, 900);
   });
-  await step("Home resumes sessions and opens favorites and scenes as editable drafts without sending", async () => {
+  await step("Home resumes sessions and opens favorites as editable drafts without sending", async () => {
     await require("./home-actions.cjs")({ load, js, state, click, waitFor, capture, settle });
   });
   await step("Skill tasks group by skill type, filter by a remembered type and search titles and summaries", async () => {
