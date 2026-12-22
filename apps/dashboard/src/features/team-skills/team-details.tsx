@@ -17,6 +17,7 @@ type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
 
 export function catalogMessage(error: unknown, copy: Copy, local = false) {
   const reason = error instanceof Error ? error.message : String(error);
+  if (reason.includes("Team catalog ZIP extension required")) return copy.zipExtension;
   if (reason.includes("Team catalog archive failed")) return copy.downloadFailed;
   const status = reason.match(/Team catalog HTTP (\d+)/)?.[1];
   switch (status) {
@@ -24,16 +25,17 @@ export function catalogMessage(error: unknown, copy: Copy, local = false) {
     case "403": return copy.forbidden;
     case "404": case "409": return copy.stale;
     case "429": return copy.busy;
+    case "502": case "504": return copy.upstream;
     case "503": return copy.unavailable;
     default: return local && !reason.includes("Team catalog") ? copy.failed + " · " + reason : copy.error;
   }
 }
 
-export function useTeamDetail(epoch: number, item: TeamCatalogItem | undefined, refresh: number) {
+export function useTeamDetail(epoch: number, item: TeamCatalogItem | undefined) {
   const copy = useUiText().teamSkills.catalog;
   const [state, set] = useState<{ key: string; data?: TeamSkillDetail; error?: string }>();
   const id = item?.id, version = item?.version;
-  const key = [epoch, id, version, refresh].join("/");
+  const key = [epoch, id, version].join("/");
   useEffect(() => {
     if (!id || !version) { set(undefined); return; }
     let live = true;

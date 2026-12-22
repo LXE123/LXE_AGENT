@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { NativeTeamCatalog } from "../src/main/app-shell/native-team-catalog";
 import type { CloudFetch } from "../src/main/cloud/account-cloud-client";
 import type { TeamInstallTicket } from "@lxe/desktop-protocol/team-skills";
@@ -171,7 +171,9 @@ test("export validates the signed bytes, writes only the chosen ZIP and omits ac
   try {
     const { catalog } = session;
     expect(await catalog.archive(0, id, version, async () => undefined)).toBe(false);
-    await expect(catalog.archive(0, id, version, async () => "wrong.exe")).rejects.toThrow();
+    for (const path of ["report", "wrong.exe"]) {
+      await expect(catalog.archive(0, id, version, async () => path)).rejects.toThrow("ZIP extension required");
+    }
     expect(grants).toBe(0);
     expect(await catalog.archive(0, id, version, async name => {
       expect(name).toBe("report-v1.0.0.zip"); return path;
@@ -187,4 +189,52 @@ test("export validates the signed bytes, writes only the chosen ZIP and omits ac
     session.stop();
     await rm(temp, { recursive: true, force: true });
   }
+});
+
+test("local pages and updates share one scan, rechecking installations without sending them", async () => {
+  const rows = Array.from({ length: 300 }, (_, i) => ({ ...item, version: "1.0.1",
+    id: id.slice(0, -3) + String(i).padStart(3, "0") }));
+  const requests: number[] = [];
+  const { catalog } = fixture(async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    expect(body).toEqual({ action: "list", q: "", tags: [], sort: "smart", department: null, page: body.page });
+    requests.push(body.page);
+    return Response.json({ ...page, page: body.page, total: rows.length, items: rows.slice((body.page - 1) * 24, body.page * 24) });
+  });
+  let local = "1.0.0";
+  const host = { versions: async (ids: string[]) => Object.fromEntries(ids.map(key => [key, local])) };
+  const installed = { ...query, section: "installed" as const };
+  expect((await catalog.list(0, installed, host)).total).toBe(300);
+  expect((await catalog.list(0, { ...installed, page: 2 }, host)).items[0]?.id).toBe(rows[24]!.id);
+  local = "1.0.1";
+  expect((await catalog.list(0, { ...query, section: "updates" }, host)).total).toBe(0);
+  expect(requests).toEqual(Array.from({ length: 13 }, (_, i) => i + 1));
+  await catalog.list(0, { ...installed, refresh: true }, host);
+  expect(requests).toHaveLength(26);
+});
+
+test("local scans expire, isolate filters and accounts and never cache authorization for an action", async () => {
+  const clock = spyOn(Date, "now").mockReturnValue(10_000);
+  const requests: string[] = [];
+  const { catalog, switchTo, stop } = fixture(async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    requests.push(body.action);
+    if (body.action === "list") return Response.json(page);
+    return new Response("denied", { status: 403 });
+  });
+  const host = { versions: noLocal };
+  const input = { ...query, section: "installed" as const };
+  try {
+    await catalog.list(0, input, host);
+    await catalog.list(0, input, host);
+    const filtered = { ...input, tags: ["Sales"] };
+    await catalog.list(0, filtered, host);
+    clock.mockReturnValue(40_001);
+    await catalog.list(0, filtered, host);
+    await expect(catalog.detail(0, id, version)).rejects.toThrow("HTTP 403");
+    await catalog.list(0, filtered, host);
+    switchTo("account");
+    await catalog.list(1, filtered, host);
+    expect(requests).toEqual(["list", "list", "list", "detail", "list", "list"]);
+  } finally { stop(); clock.mockRestore(); }
 });

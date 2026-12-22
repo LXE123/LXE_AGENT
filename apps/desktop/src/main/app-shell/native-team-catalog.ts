@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { writeFile, rename, unlink } from "node:fs/promises";
 import { readTeamZip } from "@lxe/desktop-protocol/team-zip";
 import {
-  parseTeamInstallTicket, validTeamSkillId, validTeamVersion,
+  parseTeamInstallTicket, validTeamSkillId, validTeamVersion, TEAM_CATALOG_REUSE_MS,
   type TeamSkillFile, type TeamSkillDetail, type TeamCatalogPage, type TeamCatalogQuery, type TeamCatalogSession, type TeamCatalogItem,
   type TeamDepartment, type TeamInstallResult, type TeamInstallTicket,
 } from "@lxe/desktop-protocol/team-skills";
@@ -40,6 +40,10 @@ export class NativeTeamCatalog {
   private readonly client: AccountCloudClient;
   private epoch = 0;
   private latestList?: AbortController;
+  // Keep only the most recent complete scan. Never cache local versions, files or grants.
+  private scan: undefined | {
+    key: string; expires: number; directory: Omit<TeamCatalogPage, "installed">;
+  };
   private controller = new AbortController();
 
   constructor(private readonly account: Account, private readonly fetch: CloudFetch) {
@@ -54,11 +58,12 @@ export class NativeTeamCatalog {
   watch(listener: (session: TeamCatalogSession) => void) {
     const unsubscribe = this.account.onDidChange(() => {
       this.epoch++;
+      this.scan = undefined;
       this.controller.abort();
       this.controller = new AbortController();
       listener(this.session());
     });
-    return () => { unsubscribe(); this.controller.abort(); };
+    return () => { unsubscribe(); this.scan = undefined; this.controller.abort(); };
   }
 
   check(epoch: number) {
@@ -76,7 +81,10 @@ export class NativeTeamCatalog {
       return result;
     } catch (error) {
       // The upstream body may contain a signed URL. Send only the HTTP status.
-      if (error instanceof CloudHttpError) throw new Error("Team catalog HTTP " + error.httpStatus);
+      if (error instanceof CloudHttpError) {
+        if (epoch === this.epoch && [401, 403, 404, 409].includes(error.httpStatus)) this.scan = undefined;
+        throw new Error("Team catalog HTTP " + error.httpStatus);
+      }
       throw new Error("Team catalog unavailable");
     }
   }
@@ -97,21 +105,35 @@ export class NativeTeamCatalog {
         && count(data.total) && count(data.page) && data.page > 0 && Array.isArray(data.departments));
       return { ...data, items: data.items.map(card) };
     };
-    const data = await load(section === "all" ? page : 1);
-    const departments = data.departments.map(row => {
-      check(count(row.count));
-      return { ...department(row), count: row.count };
-    });
-    // As in the embedded library, filter locally before paging. Never send the installation list to Miaoda.
-    const visible = new Map(data.items.map(item => [item.id, item]));
-    if (section !== "all") {
-      for (let n = 2; n <= Math.ceil(data.total / 24); n++) {
-        const next = await load(n);
-        if (next.page !== n || !next.items.length) break;
-        for (const item of next.items) visible.set(item.id, item);
+    const key = JSON.stringify([epoch, q, sort, filter, [...tags].sort()]);
+    const cached = this.scan;
+    const localSection = section !== "all";
+    let directory: Omit<TeamCatalogPage, "installed">;
+    if (localSection && !query.refresh && cached?.key === key && cached.expires > Date.now()) {
+      directory = cached.directory;
+    } else {
+      this.scan = undefined;
+      const data = await load(localSection ? 1 : page);
+      const departments = data.departments.map(row => {
+        check(count(row.count));
+        return { ...department(row), count: row.count };
+      });
+      directory = { items: data.items, departments, tags: data.tags, total: data.total, page: data.page };
+      if (localSection) {
+        // Filter before paging. Never send the local installation list to Miaoda.
+        const visible = new Map(data.items.map(item => [item.id, item]));
+        for (let n = 2; n <= Math.ceil(data.total / 24); n++) {
+          const next = await load(n);
+          check(next.page === n && next.items.length > 0);
+          for (const item of next.items) visible.set(item.id, item);
+        }
+        directory.items = [...visible.values()];
+        signal.throwIfAborted();
+        this.check(epoch);
+        this.scan = { key, directory, expires: Date.now() + TEAM_CATALOG_REUSE_MS };
       }
     }
-    const ids = [...visible.keys()];
+    const ids = directory.items.map(item => item.id);
     const installed: Record<string, string> = {};
     for (let offset = 0; offset < ids.length; offset += 100) {
       const batch = ids.slice(offset, offset + 100);
@@ -122,14 +144,13 @@ export class NativeTeamCatalog {
       for (const id of batch) if (validTeamVersion(local[id])) installed[id] = local[id]!;
     }
     this.check(epoch);
-    if (section === "all") return { items: data.items, installed, departments, tags: data.tags, total: data.total, page: data.page };
-    const items = [...visible.values()].filter(item => {
+    if (!localSection) return { ...directory, installed };
+    const items = directory.items.filter(item => {
       const local = installed[item.id];
       return local && (section === "installed" || local.localeCompare(item.version, "en", { numeric: true }) < 0);
     });
     const current = Math.min(page, Math.max(1, Math.ceil(items.length / 24)));
-    return { items: items.slice((current - 1) * 24, current * 24), installed, departments, tags: data.tags,
-      total: items.length, page: current };
+    return { ...directory, items: items.slice((current - 1) * 24, current * 24), installed, total: items.length, page: current };
   }
 
   async detail(epoch: number, id: string, version: string): Promise<TeamSkillDetail> {
@@ -174,7 +195,7 @@ export class NativeTeamCatalog {
     const stem = typeof name === "string" && /^[\p{L}\p{N}_-]{1,100}$/u.test(name) ? name : id;
     const destination = await choose(stem + "-v" + version + ".zip");
     if (!destination) return false;
-    check(/\.zip$/i.test(destination));
+    if (!/\.zip$/i.test(destination)) throw new Error("Team catalog ZIP extension required");
     const ticket = parseTeamInstallTicket(await this.request(epoch, { action: "archive", id, version }));
     this.check(epoch);
     check(ticket.skillId === id && ticket.version === version);

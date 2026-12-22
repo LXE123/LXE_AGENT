@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ArrowUpRight, LayoutGrid, List, X, Boxes, Calculator, ChartColumn, Check, ChevronLeft, ChevronRight, Clipboard, Download, FileSpreadsheet,
   Handshake, Layers, ListChecks, Package, Palette, RefreshCw, Ship, ShoppingCart, Store, Table, Truck, Warehouse,
   type LucideIcon,
 } from "lucide-react";
 import {
-  TEAM_SKILLS_URL, type TeamCatalogAction, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery,
+  TEAM_CATALOG_REUSE_MS, TEAM_SKILLS_URL, type TeamCatalogAction, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery,
 } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
 import { ICON } from "../../shared/icon-size";
@@ -25,6 +25,9 @@ const icons = new Map<string, LucideIcon>(Object.entries({
 }));
 const initial: TeamCatalogQuery = { q: "", tags: [], section: "all", department: null, page: 1, sort: "smart" };
 const sorts = ["smart", "updated", "downloads", "name"] as const;
+function isUpdate(installed: string | undefined, version: string) {
+  return !!installed && installed.localeCompare(version, "en", { numeric: true }) < 0;
+}
 function Mark({ item }: { item: TeamCatalogItem }) {
   const Icon = icons.get(item.icon) ?? Layers;
   return <span className="team-mark" data-color={item.iconColor}><Icon size={ICON.lg} aria-hidden /></span>;
@@ -41,32 +44,49 @@ function groups(items: TeamCatalogItem[], enabled: boolean) {
   return result;
 }
 
-export function NativeCatalog({ epoch }: { epoch: number }) {
+export function NativeCatalog({ epoch, visible }: { epoch: number; visible: boolean }) {
   const copy = useUiText().teamSkills.catalog;
   const desktop = window.lxe!.desktop;
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState(initial);
   const [page, setPage] = useState<TeamCatalogPage>();
-  const [refresh, setRefresh] = useState(0);
+  const lastLoaded = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
   const [selected, setSelected] = useState<string>();
-  const [update, setUpdate] = useState<TeamCatalogItem>();
+  const [updateId, setUpdateId] = useState<string>();
+  const update = page?.items.find(item => item.id === updateId);
   const [pending, setPending] = useState<TeamCatalogAction>();
   const scroll = useRef<HTMLDivElement>(null);
   const [grid, setGrid] = useState(false);
   const detail = page?.items.find(item => item.id === selected);
   const filters = query.q || query.department || query.tags.length;
   const grouping = query.sort === "smart" && !query.q && !query.department;
-  const info = useTeamDetail(epoch, update ?? detail, refresh);
+  // Refresh the list first. A retry must never start another request for a stale release.
+  const info = useTeamDetail(epoch, loading ? undefined : update ?? detail);
+  useLayoutEffect(() => {
+    if (visible && lastLoaded.current && Date.now() - lastLoaded.current >= TEAM_CATALOG_REUSE_MS) {
+      setLoading(true);
+      setQuery(previous => ({ ...previous, refresh: true }));
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (!page || loading) return;
+    if (selected && !detail) setSelected(undefined);
+    if (updateId && (!update || !isUpdate(page.installed[updateId], update.version))) {
+      setUpdateId(undefined);
+      setActionError(copy.stale);
+    }
+  }, [page, loading, selected, detail, updateId, update, copy]);
   const addTag = (tag: string) => {
     if (!tag || query.tags.includes(tag) || query.tags.length >= 5) return;
     filter({ tags: [...query.tags, tag] });
   };
 
   function filter(patch: Partial<TeamCatalogQuery>) {
-    setQuery(old => ({ ...old, page: 1, ...patch }));
+    setQuery(old => ({ ...old, refresh: false, page: 1, ...patch }));
     setActionError("");
     scroll.current?.scrollTo(0, 0);
   }
@@ -82,14 +102,18 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
     setLoading(true);
     setError("");
     void desktop.teamCatalogList(epoch, query).then(next => {
-      if (active) setPage(next);
+      if (active) { lastLoaded.current = Date.now(); setPage(next); }
     }).catch(cause => {
-      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setSelected(undefined); }
+      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setSelected(undefined); setUpdateId(undefined); }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [epoch, query, refresh, desktop, copy]);
+  }, [epoch, query, desktop, copy]);
 
-  const reload = () => { setActionError(""); setRefresh(n => n + 1); };
+  const reload = () => {
+    setActionError("");
+    setLoading(true);
+    setQuery(previous => ({ ...previous, refresh: true }));
+  };
   async function run(item: TeamCatalogItem, action: TeamCatalogAction["action"], archiveVersion?: string) {
     const installed = page?.installed[item.id];
     const request = { action, id: item.id, name: item.name, version: archiveVersion ?? (action === "install" ? item.version : installed ?? item.version),
@@ -100,7 +124,7 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
       if (await desktop.teamCatalogAction(epoch, request) && action !== "use" && action !== "archive") {
         if (query.section !== "all") {
           if (action === "uninstall" || query.section === "updates") setSelected(undefined);
-          reload();
+          setQuery(previous => ({ ...previous, refresh: false }));
         }
         setPage(current => {
           if (!current) return current;
@@ -111,12 +135,12 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
         });
       }
     } catch (cause) { setActionError(catalogMessage(cause, copy, true)); }
-    finally { setPending(undefined); setUpdate(undefined); }
+    finally { setPending(undefined); setUpdateId(undefined); }
   }
 
   function actions(item: TeamCatalogItem, full = false) {
     const installed = page?.installed[item.id];
-    const newer = installed && installed.localeCompare(item.version, "en", { numeric: true }) < 0;
+    const newer = isUpdate(installed, item.version);
     const busy = pending?.id === item.id && pending.action;
     const disabled = !!pending || loading || (full && !info.data);
     return <>
@@ -125,14 +149,14 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
       {installed && <Button disabled={disabled} loading={busy === "use"}
         onClick={() => void run(item, "use")}>{copy.use}</Button>}
       {(!installed || newer) && <Button variant={full ? "primary" : "secondary"} disabled={disabled}
-        loading={busy === "install"} onClick={() => newer ? setUpdate(item) : void run(item, "install")}>
+        loading={busy === "install"} onClick={() => newer ? setUpdateId(item.id) : void run(item, "install")}>
         {newer ? copy.update + " v" + item.version : copy.install}
       </Button>}
     </>;
   }
   const actionNotice = actionError && <Notice tone="danger" action={<Button size="sm" onClick={reload}>{copy.refresh}</Button>}>{actionError}</Notice>;
 
-  return <div className="team-native" ref={scroll}>
+  return <div className="team-native" ref={scroll} hidden={!visible}>
     <div className="team-directory">
       <header>
         <h1>{copy.title}</h1>
@@ -152,7 +176,7 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
           placeholder={copy.search} value={search} onChange={e => setSearch(e.currentTarget.value)} />
         <Select aria-label={copy.department} value={query.department ?? ""} onChange={e => filter({ department: e.currentTarget.value || null, tags: [] })}>
           <option value="">{copy.department}</option>
-          {page?.departments.map(d => <option value={d.openId} key={d.openId}>{d.name.replace(/^LXR_/, "")} ({d.count})</option>)}
+          {page?.departments.map(d => <option value={d.openId} key={d.openId}>{d.name.replace(/^LXR_/, "")}{query.section === "all" && ` (${d.count})`}</option>)}
         </Select>
         <Select aria-label={copy.tag} value="" disabled={query.tags.length >= 5} onChange={e => addTag(e.currentTarget.value)}>
           <option value="">{query.tags.length === 5 ? copy.tagLimit : query.tags.length ? copy.addTag : copy.tag}</option>
@@ -201,14 +225,14 @@ export function NativeCatalog({ epoch }: { epoch: number }) {
         </>}
       </Tabs>
     </div>
-    {detail && page && <TeamDetails key={detail.id + detail.version} epoch={epoch} item={detail} info={info} installed={page.installed[detail.id]}
+    {visible && detail && page && <TeamDetails key={detail.id + detail.version} epoch={epoch} item={detail} info={info} installed={page.installed[detail.id]}
       busy={!!pending} footer={actions(detail, true)} notice={actionNotice}
       onClose={() => { setSelected(undefined); setActionError(""); }}
       onRetry={reload} onTag={tag => { setSelected(undefined); filter({ tags: [tag], department: null }); }}
       onDownload={version => void run(detail, "archive", version)} />}
-    {update && <ConfirmDialog title={(update.displayName || update.name) + " · v" + page?.installed[update.id] + " → v" + update.version}
+    {visible && update && <ConfirmDialog title={(update.displayName || update.name) + " · v" + page?.installed[update.id] + " → v" + update.version}
       description={copy.overwrite} confirmLabel={copy.confirmUpdate} cancelLabel={copy.cancel}
-      pending={!!pending} confirmDisabled={!info.data} onCancel={() => setUpdate(undefined)} onConfirm={() => void run(update, "install")}>
+      pending={!!pending} confirmDisabled={loading || !info.data} onCancel={() => setUpdateId(undefined)} onConfirm={() => void run(update, "install")}>
       {info.error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{info.error}</Notice>
         : !info.data ? <LoadingState /> : <ReleaseNotes detail={info.data} installed={page?.installed[update.id]} />}
     </ConfirmDialog>}

@@ -14,6 +14,10 @@ export function TeamSkillsPage({ visible }: { visible: boolean }) {
   const copy = useUiText().teamSkills.catalog;
   const desktop = window.lxe?.desktop;
   const [state, setState] = useState<TeamCatalogSession | null>(null);
+  const [openedEpoch, setOpenedEpoch] = useState<number>();
+  useEffect(() => {
+    if (visible && state?.mode === "account") setOpenedEpoch(state.epoch);
+  }, [visible, state]);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -29,11 +33,11 @@ export function TeamSkillsPage({ visible }: { visible: boolean }) {
     return () => { active = false; stop(); };
   }, [desktop, attempt]);
   if (!desktop?.teamCatalogSession || state?.mode === "device") return <WebCatalog visible={visible} />;
-  if (!visible) return null;
+  if (!visible && (failed || state?.mode !== "account" || openedEpoch !== state.epoch)) return null;
   if (failed) return <Notice tone="danger" action={<Button onClick={() => setAttempt(n => n + 1)}>{copy.retry}</Button>}>{copy.error}</Notice>;
   if (!state) return <LoadingState />;
   if (state.mode === "expired") return <Notice tone="warning">{copy.expired}</Notice>;
-  return <NativeCatalog key={state.epoch} epoch={state.epoch} />;
+  return <NativeCatalog key={state.epoch} epoch={state.epoch} visible={visible} />;
 }
 
 function WebCatalog({ visible }: { visible: boolean }) {
