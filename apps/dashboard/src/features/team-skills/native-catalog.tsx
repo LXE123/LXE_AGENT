@@ -1,38 +1,21 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import {
-  ArrowUpRight, LayoutGrid, List, X, Boxes, Calculator, ChartColumn, Check, ChevronLeft, ChevronRight, Clipboard, Download, FileSpreadsheet,
-  Handshake, Layers, ListChecks, Package, Palette, RefreshCw, Ship, ShoppingCart, Store, Table, Truck, Warehouse,
-  type LucideIcon,
-} from "lucide-react";
-import {
-  TEAM_CATALOG_REUSE_MS, TEAM_SKILLS_URL, type TeamCatalogAction, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery,
+  TEAM_CATALOG_REUSE_MS, type TeamCatalogAction, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery,
 } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
-import { ICON } from "../../shared/icon-size";
 import { Button, IconButton } from "../../shared/ui/button";
 import { ConfirmDialog } from "../../shared/ui/dialog";
-import { Input, Select } from "../../shared/ui/field";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
-import { Tabs } from "../../shared/ui/tabs";
+import { CatalogFilters, CatalogSidebar, CatalogHeader, SkillMark, departmentName } from "./catalog-controls";
 import { TeamDetails, ReleaseNotes, useTeamDetail, catalogMessage } from "./team-details";
 import "./native-catalog.css";
 
-const icons = new Map<string, LucideIcon>(Object.entries({
-  spreadsheet: FileSpreadsheet, chart: ChartColumn, calculator: Calculator, table: Table, "list-checks": ListChecks,
-  clipboard: Clipboard, store: Store, "shopping-cart": ShoppingCart, warehouse: Warehouse, truck: Truck, ship: Ship,
-  package: Package, boxes: Boxes, handshake: Handshake, palette: Palette, layers: Layers,
-}));
 const initial: TeamCatalogQuery = { q: "", tags: [], section: "all", department: null, page: 1, sort: "smart" };
-const sorts = ["smart", "updated", "downloads", "name"] as const;
 function isUpdate(installed: string | undefined, version: string) {
   return !!installed && installed.localeCompare(version, "en", { numeric: true }) < 0;
 }
-function Mark({ item }: { item: TeamCatalogItem }) {
-  const Icon = icons.get(item.icon) ?? Layers;
-  return <span className="team-mark" data-color={item.iconColor}><Icon size={ICON.lg} aria-hidden /></span>;
-}
-
 function groups(items: TeamCatalogItem[], enabled: boolean) {
   const result: { group: TeamCatalogItem["departmentGroup"]; items: TeamCatalogItem[] }[] = [];
   for (const item of items) {
@@ -51,6 +34,8 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
   const [query, setQuery] = useState(initial);
   const [page, setPage] = useState<TeamCatalogPage>();
   const lastLoaded = useRef(0);
+  const back = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLButtonElement | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [actionError, setActionError] = useState("");
@@ -59,10 +44,10 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
   const update = page?.items.find(item => item.id === updateId);
   const [pending, setPending] = useState<TeamCatalogAction>();
   const scroll = useRef<HTMLDivElement>(null);
-  const [grid, setGrid] = useState(false);
+  const [grid, setGrid] = useState(true);
   const detail = page?.items.find(item => item.id === selected);
   const filters = query.q || query.department || query.tags.length;
-  const grouping = query.sort === "smart" && !query.q && !query.department;
+  const grouping = query.section === "all" && query.sort === "smart" && !query.q && !query.department;
   // Refresh the list first. A retry must never start another request for a stale release.
   const info = useTeamDetail(epoch, loading ? undefined : update ?? detail);
   useLayoutEffect(() => {
@@ -80,16 +65,15 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
       setActionError(copy.stale);
     }
   }, [page, loading, selected, detail, updateId, update, copy]);
-  const addTag = (tag: string) => {
-    if (!tag || query.tags.includes(tag) || query.tags.length >= 5) return;
-    filter({ tags: [...query.tags, tag] });
-  };
-
   function filter(patch: Partial<TeamCatalogQuery>) {
     setQuery(old => ({ ...old, refresh: false, page: 1, ...patch }));
     setActionError("");
-    scroll.current?.scrollTo(0, 0);
   }
+
+  // The results scroller is hidden while a detail is open. Reset only after a new filter is visible.
+  useLayoutEffect(() => {
+    if (!query.refresh) scroll.current?.scrollTo(0, 0);
+  }, [query]);
 
   useEffect(() => {
     if (search.trim() === query.q) return;
@@ -143,93 +127,115 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
     const newer = isUpdate(installed, item.version);
     const busy = pending?.id === item.id && pending.action;
     const disabled = !!pending || loading || (full && !info.data);
-    return <>
-      {full && installed && <Button variant="danger-soft" disabled={disabled} loading={busy === "uninstall"}
-        onClick={() => void run(item, "uninstall")}>{copy.remove}</Button>}
-      {installed && <Button disabled={disabled} loading={busy === "use"}
-        onClick={() => void run(item, "use")}>{copy.use}</Button>}
-      {(!installed || newer) && <Button variant={full ? "primary" : "secondary"} disabled={disabled}
-        loading={busy === "install"} onClick={() => newer ? setUpdateId(item.id) : void run(item, "install")}>
-        {newer ? copy.update + " v" + item.version : copy.install}
-      </Button>}
-    </>;
+    const size = full ? "md" : "sm";
+    const use = installed && <Button size={size} variant={full && !newer ? "primary" : "secondary"}
+      disabled={disabled} loading={busy === "use"} onClick={() => void run(item, "use")}>{copy.use}</Button>;
+    const install = (!installed || newer) && <Button size={size} variant={full || newer ? "primary" : "secondary"} disabled={disabled}
+      loading={busy === "install"} onClick={() => newer ? setUpdateId(item.id) : void run(item, "install")}>
+      {!newer ? copy.install : full ? copy.update + " v" + item.version : copy.updateShort}
+    </Button>;
+    return full ? <>{install}{use}</> : <>{use}{install}</>;
   }
   const actionNotice = actionError && <Notice tone="danger" action={<Button size="sm" onClick={reload}>{copy.refresh}</Button>}>{actionError}</Notice>;
 
-  return <div className="team-native" ref={scroll} hidden={!visible}>
-    <div className="team-directory">
-      <header>
-        <h1>{copy.title}</h1>
-        {page && <span className="team-total">{copy.total(page.total)}</span>}
-        <IconButton className="team-refresh" label={copy.refresh} icon={RefreshCw} loading={loading} disabled={!!pending} onClick={reload} />
-        <a href={TEAM_SKILLS_URL} target="_blank" rel="noopener noreferrer">{copy.manage}<ArrowUpRight size={ICON.sm} /></a>
-      </header>
-      <div className="team-views">
-        <IconButton variant="ghost" icon={List} label={copy.list} aria-pressed={!grid} onClick={() => setGrid(false)} />
-        <IconButton variant="ghost" icon={LayoutGrid} label={copy.grid} aria-pressed={grid} onClick={() => setGrid(true)} />
-      </div>
-      <Tabs label={copy.title} value={query.section} items={[
-        { id: "all", label: copy.all }, { id: "installed", label: copy.installed }, { id: "updates", label: copy.updates },
-      ]} onValueChange={section => filter({ section })}>
-      <div className="team-filters">
-        <Input type="search" maxLength={200} aria-label={copy.search}
-          placeholder={copy.search} value={search} onChange={e => setSearch(e.currentTarget.value)} />
-        <Select aria-label={copy.department} value={query.department ?? ""} onChange={e => filter({ department: e.currentTarget.value || null, tags: [] })}>
-          <option value="">{copy.department}</option>
-          {page?.departments.map(d => <option value={d.openId} key={d.openId}>{d.name.replace(/^LXR_/, "")}{query.section === "all" && ` (${d.count})`}</option>)}
-        </Select>
-        <Select aria-label={copy.tag} value="" disabled={query.tags.length >= 5} onChange={e => addTag(e.currentTarget.value)}>
-          <option value="">{query.tags.length === 5 ? copy.tagLimit : query.tags.length ? copy.addTag : copy.tag}</option>
-          {page?.tags.filter(tag => !query.tags.includes(tag)).map(tag => <option key={tag}>{tag}</option>)}
-        </Select>
-        <Select aria-label={copy.sort} value={query.sort} onChange={e => filter({ sort: e.currentTarget.value as TeamCatalogQuery["sort"] })}>
-          {sorts.map(sort => <option key={sort} value={sort}>{copy[sort]}</option>)}
-        </Select>
-      </div>
-      {!!query.tags.length && <div className="team-tags team-active-tags">{query.tags.map(tag =>
-        <Button key={tag} size="sm" trailingIcon={X} aria-label={copy.removeTag(tag)}
-          onClick={() => filter({ tags: query.tags.filter(value => value !== tag) })}>{tag}</Button>)}</div>}
-      {!detail && actionNotice}
-      {error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{error}</Notice>
-        : !page ? <LoadingState /> : !page.items.length ? <div className="team-none">
-          {filters ? <>{copy.noMatches}<Button onClick={() => { setSearch(""); filter({ ...initial, section: query.section }); }}>{copy.clear}</Button></> : query.section === "all" ? copy.empty : query.section === "updates" ? copy.noUpdates : copy.noInstalled}
-        </div> : <>
-          {groups(page.items, grouping).map(({ group, items }) => <section className="team-group" key={group?.openId ?? "other"}>
-            {group && <h2>{page.departments.find(d => d.openId === group.openId)?.name.replace(/^LXR_/, "") ?? copy.other}
-              {query.section === "all" && <small>{group.count}</small>}</h2>}
-            <ul className="team-results" data-grid={grid} aria-busy={loading}>
-            {items.map(item => {
-              const installed = page.installed[item.id];
-              return <li key={item.id}>
-                <button type="button" className="team-about" disabled={loading || !!pending} onClick={() => { setSelected(item.id); setActionError(""); }}>
-                  <Mark item={item} />
-                  <span className="team-body">
-                    <span className="team-name">{item.displayName || item.name}<small>v{item.version}</small></span>
-                    <span className="team-summary">{item.description}</span>
-                  </span>
-                </button>
-                <div className="team-meta">
-                  <span><Download size={ICON.sm} />{copy.downloadUsers(item.downloadUsers)}</span>
-                  {installed && <span className="team-installed"><Check size={ICON.sm} />{copy.installed} v{installed}</span>}
-                </div>
-                <div className="team-controls">{actions(item)}</div>
-              </li>;
-            })}
-            </ul>
-          </section>)}
-          {page.total > 24 && <nav className="team-pager">
-            <IconButton label={copy.previous} icon={ChevronLeft} disabled={loading || page.page <= 1} onClick={() => filter({ page: page.page - 1 })} />
-            {page.page} / {Math.ceil(page.total / 24)}
-            <IconButton label={copy.next} icon={ChevronRight} disabled={loading || page.page * 24 >= page.total} onClick={() => filter({ page: page.page + 1 })} />
-          </nav>}
+  function navigate(section: TeamCatalogQuery["section"], department: string | null) {
+    setSelected(undefined);
+    if (query.section !== section || query.department !== department) filter({ section, department, tags: [] });
+  }
+  const closeDetail = () => { setSelected(undefined); setActionError(""); };
+  const navigation = {
+    query, departments: page?.departments ?? [], onSelect: navigate, detail: !!detail,
+    total: !loading && !filters && query.section === "all" ? page?.total : undefined,
+    onHome: () => detail ? closeDetail() : scroll.current?.scrollTo({ top: 0, behavior: "smooth" }),
+  };
+
+  useLayoutEffect(() => {
+    if (selected) back.current?.focus({ preventScroll: true });
+    else if (previousFocus.current) {
+      previousFocus.current.focus({ preventScroll: true });
+      previousFocus.current = null;
+    }
+  }, [selected]);
+
+  return <div className="team-native" hidden={!visible}>
+    <CatalogSidebar {...navigation} />
+    <div className="team-main">
+      <CatalogHeader {...navigation} key={String(visible)}>
+        {detail ? <Button className="team-back" ref={back} variant="ghost" icon={ArrowLeft}
+          onKeyDown={event => { if (event.key === "Escape" && !pending) closeDetail(); }}
+          onClick={closeDetail}>{copy.back}</Button> : <>
+          <h1>{copy.library}</h1>
+          {page && <span className="team-total" role="status">{copy.total(page.total)}</span>}
+          <IconButton className="team-refresh" label={copy.refresh} icon={RefreshCw} loading={loading} disabled={!!pending} onClick={reload} />
         </>}
-      </Tabs>
+      </CatalogHeader>
+      <div className="team-scroll" ref={scroll} hidden={!!detail}>
+        <div className="team-directory">
+          <CatalogFilters search={search} setSearch={setSearch} query={query} filter={filter}
+            grid={grid} setGrid={setGrid} tags={page?.tags ?? []} active={visible && !detail} />
+          {!detail && actionNotice}
+          {error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{error}</Notice>
+            : !page ? <LoadingState /> : !page.items.length ? <div className="team-none">
+              {query.section !== "all" ? <>
+                {filters ? copy.noMatches : query.section === "updates" ? copy.noUpdates : copy.noInstalled}
+                <Button onClick={() => navigate("all", null)}>{query.q ? copy.searchAll : copy.browse}</Button>
+              </> : filters ? <>{copy.noMatches}<Button onClick={() => {
+                const keepSearch = !!query.department || query.tags.length > 0;
+                if (!keepSearch) setSearch("");
+                filter({ department: null, tags: [], q: keepSearch ? query.q : "" });
+              }}>{query.q && (query.department || query.tags.length) ? copy.expandSearch : copy.clear}</Button></>
+                : copy.empty}
+            </div> : <>
+              {groups(page.items, grouping).map(({ group, items }) => <section className="team-group" key={group?.openId ?? "other"}>
+                {group && <h2>{departmentName(page.departments.find(d => d.openId === group.openId)?.name ?? copy.other)}
+                  <small>{group.count}</small></h2>}
+                <ul className="team-results" data-grid={grid} aria-busy={loading}>
+                  {items.map(item => {
+                    const departments = item.departments.filter(d => d.openId !== (group?.openId ?? query.department));
+                    const updated = Date.parse(item.updatedAt);
+                    const name = item.displayName || item.name;
+                    return <li key={item.id}>
+                      <SkillMark item={item} />
+                      <div className="team-body">
+                        <button type="button" className="team-about" disabled={loading || !!pending} onClick={event => {
+                          previousFocus.current = event.currentTarget;
+                          setSelected(item.id);
+                          setActionError("");
+                        }}>{name}</button>
+                        <div className="team-meta">
+                          <span>{copy.downloadUsers(item.downloadUsers)}</span>
+                          {Number.isFinite(updated) && <time dateTime={item.updatedAt} title={new Date(updated).toLocaleString(document.documentElement.lang || undefined)}>
+                            {copy.updatedAgo(Math.max(0, Math.floor((Date.now() - updated) / 86400000)), new Date(updated).toLocaleDateString(document.documentElement.lang || undefined))}
+                          </time>}
+                        </div>
+                        <p className="team-summary">{item.description}</p>
+                        <div className="team-footer">
+                          {!!departments.length && <div className="team-badges">
+                            {departments.map(d => <Button key={d.openId} className="team-dept-badge" size="sm" title={d.name}
+                              onClick={() => navigate("all", d.openId)}><span>{departmentName(d.name)}</span></Button>)}
+                          </div>}
+                          <div className="team-controls">{actions(item)}</div>
+                        </div>
+                      </div>
+                    </li>;
+                  })}
+                </ul>
+              </section>)}
+              {page.total > 24 && <nav className="team-pager">
+                <Button disabled={loading || page.page <= 1} onClick={() => filter({ page: page.page - 1 })}>{copy.previous}</Button>
+                {page.page} / {Math.ceil(page.total / 24)}
+                <Button disabled={loading || page.page * 24 >= page.total} onClick={() => filter({ page: page.page + 1 })}>{copy.next}</Button>
+              </nav>}
+            </>}
+        </div>
+      </div>
+      {detail && page && <TeamDetails key={detail.id + detail.version} epoch={epoch} item={detail} info={info}
+        visible={visible} installed={page.installed[detail.id]} busy={!!pending} actions={actions(detail, true)} notice={actionNotice}
+        onUninstall={() => void run(detail, "uninstall")}
+        onClose={closeDetail}
+        onRetry={reload} onTag={tag => { setSelected(undefined); filter({ tags: [tag], department: null, section: "all" }); }}
+        onDepartment={id => navigate("all", id)} onDownload={version => void run(detail, "archive", version)} />}
     </div>
-    {visible && detail && page && <TeamDetails key={detail.id + detail.version} epoch={epoch} item={detail} info={info} installed={page.installed[detail.id]}
-      busy={!!pending} footer={actions(detail, true)} notice={actionNotice}
-      onClose={() => { setSelected(undefined); setActionError(""); }}
-      onRetry={reload} onTag={tag => { setSelected(undefined); filter({ tags: [tag], department: null }); }}
-      onDownload={version => void run(detail, "archive", version)} />}
     {visible && update && <ConfirmDialog title={(update.displayName || update.name) + " · v" + page?.installed[update.id] + " → v" + update.version}
       description={copy.overwrite} confirmLabel={copy.confirmUpdate} cancelLabel={copy.cancel}
       pending={!!pending} confirmDisabled={loading || !info.data} onCancel={() => setUpdateId(undefined)} onConfirm={() => void run(update, "install")}>

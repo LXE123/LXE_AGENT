@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { Check, Copy as CopyIcon, Download, File, Folder, Share2 } from "lucide-react";
+import { Check, ChevronDown, Copy as CopyIcon, Download, File, Folder, Share2 } from "lucide-react";
 import { TEAM_SKILLS_URL, type TeamCatalogItem, type TeamSkillDetail, type TeamSkillFile } from "@lxe/desktop-protocol/team-skills";
 import { copyTextToClipboard } from "../../shared/content";
 import { useUiText } from "../../shared/i18n";
@@ -11,7 +11,7 @@ import { Button, IconButton } from "../../shared/ui/button";
 import { Dialog } from "../../shared/ui/dialog";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
-import { Tabs } from "../../shared/ui/tabs";
+import { departmentName, SkillMark } from "./catalog-controls";
 
 type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
 
@@ -121,15 +121,6 @@ function Tree({ files, select, selected, prefix = "" }: {
   </ul>;
 }
 
-function FileBrowser({ epoch, detail }: { epoch: number; detail: TeamSkillDetail }) {
-  const [path, select] = useState(() => detail.files.find(p => /(^|\/)SKILL\.md$/.test(p)) ?? detail.files[0]);
-  if (!path) return null;
-  return <div className="team-files">
-    <Tree files={detail.files} select={select} selected={path} />
-    <div key={path}><FilePreview path={path} epoch={epoch} detail={detail} /></div>
-  </div>;
-}
-
 export function ReleaseNotes({ detail, installed, download, busy }: {
   detail: TeamSkillDetail; installed?: string; download?(version: string): void; busy?: boolean;
 }) {
@@ -140,53 +131,97 @@ export function ReleaseNotes({ detail, installed, download, busy }: {
   return <div className="team-history">{entries.map(row => <article key={row.version}>
     <div>
       <strong>v{row.version}</strong>
+      {download && row.version === detail.version && <small>{copy.current}</small>}
       {installed === row.version && <span className="team-installed">{copy.installed}</span>}
-      <time>{new Date(row.publishedAt).toLocaleDateString()}</time>
-      {download && <IconButton icon={Download} label={copy.downloadVersion(row.version)} disabled={busy}
+      {download && <IconButton className="team-version-download" icon={Download} label={copy.downloadVersion(row.version)} disabled={busy}
         onClick={() => download(row.version)} />}
+    </div>
+    <div className="team-release-info">
+      <time>{new Date(row.publishedAt).toLocaleDateString(document.documentElement.lang || undefined)}</time>
+      {download && <span>{copy.downloadCount(row.downloads)}</span>}
     </div>
     {row.releaseNotes && <p>{row.releaseNotes}</p>}
   </article>)}</div>;
 }
 
-export function TeamDetails({ epoch, item, info, installed, busy, footer, notice, onClose, onTag, onDownload, onRetry }: {
-  epoch: number; item: TeamCatalogItem; info: ReturnType<typeof useTeamDetail>; installed?: string; busy: boolean;
-  footer: ReactNode; notice: ReactNode; onClose(): void; onTag(tag: string): void; onDownload(version: string): void; onRetry(): void;
+export function TeamDetails({ epoch, item, info, installed, visible, busy, actions, notice, onUninstall, onClose, onTag, onDepartment, onDownload, onRetry }: {
+  epoch: number; item: TeamCatalogItem; info: ReturnType<typeof useTeamDetail>; installed?: string; visible: boolean; busy: boolean;
+  actions: ReactNode; notice: ReactNode; onUninstall(): void; onClose(): void; onTag(tag: string): void; onDepartment(id: string): void;
+  onDownload(version: string): void; onRetry(): void;
 }) {
   const copy = useUiText().teamSkills.catalog;
-  const [tab, setTab] = useState<"readme" | "files" | "history" | "info">("readme");
+  const [path, select] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
   const title = item.displayName || item.name;
   const summary = Array.from(item.description.trim().replace(/\s+/gu, " "));
   const share = [title + " v" + item.version, summary.slice(0, 120).join("") + (summary.length > 120 ? "…" : ""),
     copy.view + "\n" + TEAM_SKILLS_URL + "/contributions/" + item.id].join("\n\n");
   const data = info.data;
-  return <Dialog title={title + " · v" + item.version} size="lg"
-    description={item.displayName ? item.name : undefined} busy={busy} onClose={onClose}
-    headerActions={<CopyButton label={copy.share} value={share} share />}
-    footerStart={<Button icon={Download} disabled={busy || !data} onClick={() => onDownload(item.version)}>{copy.zip}</Button>}
-    footer={footer}>
-    <div className="team-modal">
-    {notice}
-    {info.error ? <Notice tone="danger" action={<Button onClick={onRetry}>{copy.retry}</Button>}>{info.error}</Notice>
-      : !data ? <LoadingState /> :
-      <Tabs<typeof tab> label={copy.detail} value={tab} onValueChange={setTab} items={[
-        { id: "readme", label: copy.readme }, { id: "files", label: copy.files }, { id: "history", label: copy.history }, { id: "info", label: copy.info },
-      ]}>
-        {tab === "readme" ? <Source path="SKILL.md" content={data.readme} /> :
-          tab === "files" ? <FileBrowser epoch={epoch} detail={data} /> :
-          tab === "history" ? <ReleaseNotes detail={data} installed={installed} download={onDownload} busy={busy} /> :
-          <div className="team-detail">
-            <p>{item.description}</p>
-            <div className="team-tags">{item.tags.map(tag => <Button key={tag} size="sm" disabled={busy} onClick={() => onTag(tag)}>{tag}</Button>)}</div>
-            <dl>
-              <dt>{copy.version}</dt><dd>v{item.version}</dd>
-              {installed && <><dt>{copy.local}</dt><dd>v{installed}</dd></>}
-              <dt>{copy.date}</dt><dd>{new Date(item.updatedAt).toLocaleDateString()}</dd>
-              <dt>{copy.size}</dt><dd>{(item.size / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 })} KB</dd>
-              {item.departments.length > 0 && <><dt>{copy.applicable}</dt><dd>{item.departments.map(d => d.name).join(" · ")}</dd></>}
-            </dl>
-          </div>}
-      </Tabs>}
+  return <div className="team-scroll" onKeyDown={event => {
+    if (event.key === "Escape" && !event.defaultPrevented && !path && !busy) onClose();
+  }}>
+    <div className="team-directory">
+      {notice}
+      <article className="team-detail">
+        <header>
+          <div className="team-detail-heading">
+            <SkillMark item={item} /><h1>{title}</h1><span>v{item.version}</span>
+          </div>
+          {item.displayName && <div className="team-identifier">{item.name}</div>}
+          <p>{item.description}</p>
+          <div className="team-actions team-detail-actions">
+            {actions}
+            <Button className="team-download" icon={Download} disabled={busy || !data} onClick={() => onDownload(item.version)}>{copy.zip}</Button>
+            <CopyButton label={copy.share} value={share} share />
+          </div>
+        </header>
+        <section className="team-properties">
+          <h2>{copy.properties}</h2>
+          <dl>
+            <dt>{copy.labels}</dt><dd className="team-badges">{item.tags.length ? item.tags.map(tag =>
+              <Button key={tag} className="team-dept-badge" size="sm" onClick={() => onTag(tag)}><span>{tag}</span></Button>) : copy.notTagged}</dd>
+            <dt>{copy.applicable}</dt><dd className="team-badges">{item.departments.length ? item.departments.map(d =>
+              <Button key={d.openId} className="team-dept-badge" size="sm" onClick={() => onDepartment(d.openId)}><span>{departmentName(d.name)}</span></Button>) : copy.unspecified}</dd>
+            <dt>{copy.date}</dt><dd>{new Date(item.updatedAt).toLocaleString(document.documentElement.lang || undefined, {
+              dateStyle: "medium", timeStyle: "short",
+            })}</dd>
+            <dt>{copy.downloadLabel}</dt><dd>{copy.downloadUsers(item.downloadUsers)}</dd>
+            {installed && <><dt>{copy.local}</dt><dd className="team-actions">
+              v{installed}<Button size="sm" variant="danger-soft" disabled={busy || !data} onClick={onUninstall}>{copy.remove}</Button>
+            </dd></>}
+          </dl>
+        </section>
+        {info.error ? <Notice tone="danger" action={<Button onClick={onRetry}>{copy.retry}</Button>}>{info.error}</Notice>
+          : !data ? <LoadingState /> : <>
+            <section className="team-description">
+              <h2>{copy.description}</h2>
+              <Source path="SKILL.md" content={data.readme} />
+            </section>
+            {(data.files.length > 0 || data.history.length > 0) && <aside className="team-package" data-expanded={expanded}>
+              <div className="team-package-toggle">
+                <Button aria-expanded={expanded} trailingIcon={ChevronDown} onClick={() => setExpanded(!expanded)}>
+                  {copy.packageAndHistory}
+                </Button>
+              </div>
+              {data.files.length > 0 && <>
+                <h2>{copy.packageFiles}</h2>
+                <p className="team-package-summary">{copy.packageInfo(data.files.length,
+                  (item.size / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " KB")}</p>
+                <Tree files={data.files} select={select} selected={path ?? ""} />
+              </>}
+              {data.history.length > 0 && <>
+                <h2>{copy.releases}</h2>
+                <ReleaseNotes detail={data} installed={installed} download={onDownload} busy={busy} />
+              </>}
+            </aside>}
+          </>}
+      </article>
+      {visible && path && data && <Dialog size="lg" title={copy.packageFiles} onClose={() => select(undefined)}>
+        <div className="team-files">
+          <Tree files={data.files} select={select} selected={path} />
+          <div key={path}><FilePreview path={path} epoch={epoch} detail={data} /></div>
+        </div>
+      </Dialog>}
     </div>
-  </Dialog>;
+  </div>;
 }
