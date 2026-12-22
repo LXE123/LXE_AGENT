@@ -61,13 +61,17 @@ export class AccountCloudClient implements CloudContextQuery, NativeCloudClient 
     return this.json(server, path, signal, body);
   }
 
-  private async json(server: string, path: string, signal: AbortSignal, body?: unknown): Promise<unknown> {
+  teamSkills(body: unknown, signal: AbortSignal): Promise<unknown> {
+    return this.json(this.account.serverOrigin, "/account/desktop/skills", signal, body, 30_000);
+  }
+
+  private async json(server: string, path: string, signal: AbortSignal, body?: unknown, timeout = 15_000): Promise<unknown> {
     if (server !== this.account.serverOrigin) throw new Error("Invalid account server origin");
     const token = this.account.sessionMode() === "account" && !this.account.isExpired() && this.account.activeToken();
     const denied = () => new CloudHttpError({ code: "account_session_required", diagnostic: ACCOUNT_EXPIRED,
       userMessage: undefined }, 401, ACCOUNT_EXPIRED);
     if (!token) throw denied();
-    const deadline = AbortSignal.any([signal, AbortSignal.timeout(15_000)]);
+    const deadline = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
     let response: Response;
     try {
       response = await this.fetch(server + path, {
