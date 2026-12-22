@@ -152,7 +152,7 @@ export function createImageService(executionPaths: ExecutionPaths, getApiKey: (p
     const key = await getApiKey(provider, model, signal);
     signal.throwIfAborted();
     if (!key) throw new ToolExecutionError("failed_precondition",
-      `请先在「设置 → 模型设置 → 本地模型密钥」保存个人 ${provider === "openai" ? "OpenAI" : "火山方舟"} API Key。`);
+      `请先在「设置 → 模型与额度」保存个人 ${provider === "openai" ? "OpenAI" : "火山方舟"} API Key。`);
     const { url, body } = await imageRequest(provider, fields, references, policy.workspaceRoot, signal);
     signal.throwIfAborted();
     let response: Response;

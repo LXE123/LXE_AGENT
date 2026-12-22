@@ -432,11 +432,12 @@ test("media gets just-in-time, model-bound credentials without persisting the co
   const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
   const video = { kind: "video", provider: "bailian", model: "happywan" };
   let prohibited = false;
+  let published = [image, video];
   let calls = 0;
   const cloud = f.make({ accessClient: { request: async (_, path) => {
     if (path === "/api/v1/device-access") return {
       response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
-      managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [image, video],
+      managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: published,
     };
     calls++;
     if (prohibited) throw new Error("revoked");
@@ -446,42 +447,56 @@ test("media gets just-in-time, model-bound credentials without persisting the co
   } } });
   const signal = new AbortController().signal;
   const picture = () => cloud.mediaCredentials("image", image.provider, image.model, signal);
-  const movie = (binding?: string) => cloud.mediaCredentials("video", video.provider, video.model, signal, binding);
+  const movie = (binding?: string | null) => cloud.mediaCredentials("video", video.provider, video.model, signal, binding);
   f.config.saveLocalModelCredential({ provider: "volcengine", api_key: "personal-ark" });
+  f.config.saveLocalModelCredential({ provider: "bailian", api_key: "personal-video", workspace_id: "ws-personal" });
+  const personalTask = await movie();
+  expect(personalTask).toMatchObject({ apiKey: "personal-video", workspaceId: "ws-personal" });
   await cloud.start();
   try {
-    expect(f.config.state().media_sources).toEqual({ image: "local", video: "cloud" });
-    expect((await picture()).apiKey).toBe("personal-ark");
     expect(calls).toBe(0);
-    f.config.selectMediaSource("image", "cloud");
-    await expect(cloud.mediaCredentials("image", "openai", "gpt-image-2.6-flare", signal)).rejects.toThrow("模型设置");
+    expect(f.config.companyMedia()).toEqual(["image", "video"]);
+    await expect(cloud.mediaCredentials("image", "openai", "gpt-image-2.6-flare", signal)).rejects.toThrow("模型与额度");
     expect((await picture()).apiKey).toBe("company-fixture-1");
     const submitted = await movie();
     expect(submitted).toMatchObject({ apiKey: "company-fixture-2", workspaceId: "ws-company" });
-    f.config.saveLocalModelCredential({ provider: "bailian", api_key: "personal-video", workspace_id: "ws-personal" });
-    f.config.selectMediaSource("video", "local");
-    expect((await movie()).apiKey).toBe("personal-video");
-    expect((await movie("binding" in submitted ? submitted.binding : "")).apiKey).toBe("company-fixture-3");
+    // Existing tasks keep their original payer. Unbound legacy tasks cannot guess a company workspace.
+    expect((await movie("binding" in personalTask ? personalTask.binding : "")).apiKey).toBe("personal-video");
+    await expect(movie(null)).rejects.toThrow("原始凭据来源");
     prohibited = true;
     await expect(picture()).rejects.toThrow("revoked");
+    await expect(movie()).rejects.toThrow("revoked");
+    expect(calls).toBe(4);
+    prohibited = false;
+    published = [image];
+    await cloud.check();
+    expect(cloud.state().native_access?.paused_media).toEqual(["video"]);
+    await expect(movie()).rejects.toThrow("已暂停");
+    cloud.confirmPersonalMedia("video");
+    expect((await movie()).apiKey).toBe("personal-video");
+    const binding = "binding" in submitted ? submitted.binding : "";
+    await expect(movie(binding)).rejects.toThrow("未授权");
     f.config.deleteLocalModelCredential("bailian");
     await expect(movie()).rejects.toThrow("百炼");
-    expect(calls).toBe(4);
+    published = [image, video];
+    await cloud.check();
+    expect((await movie(binding)).apiKey).toBe("company-fixture-5");
+    expect((await movie()).apiKey).toBe("company-fixture-6");
     expect(JSON.stringify([cloud.state(), f.config.state(), logs, f.config.environment()])).not.toContain("company-fixture-");
     for (const file of readdirSync(join(f.root, "config"), { withFileTypes: true })) {
       if (file.isFile()) expect(readFileSync(join(f.root, "config", file.name)).toString()).not.toContain("company-fixture-");
     }
   } finally { await cloud.stop(); }
   f.restart();
-  expect(f.config.state().media_sources).toEqual({ image: "cloud", video: "local" });
+  expect(f.config.companyMedia()).toEqual(["image", "video"]);
 });
 
-test("personal OpenAI and company Seedream stay separate on upgrade, changes and restart", async () => {
+test("company images override old personal choices per provider and check the exact published model", async () => {
   const f = fixture();
   f.config.saveLocalModelCredential({ provider: "openai", api_key: "personal-oa" });
   const path = join(f.root, "config", "settings.json");
   const settings = JSON.parse(readFileSync(path, "utf8"));
-  settings.llm.media_sources = { image: "cloud" };
+  settings.llm.media_sources = { image: "local", openai_image: "local" };
   writeFileSync(path, JSON.stringify(settings));
   f.restart();
   const seed = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
@@ -489,7 +504,6 @@ test("personal OpenAI and company Seedream stay separate on upgrade, changes and
   const sun = { ...flare, model: "gpt-image-2.6-sunburst" };
   let published = [seed, flare, sun, flare];
   let substitute: typeof seed | undefined;
-  let switchDuringFetch = false;
   const requests: string[] = [];
   const cloud = f.make({ accessClient: { request: async (_, route) => {
     if (route === "/api/v1/device-access") return {
@@ -502,18 +516,15 @@ test("personal OpenAI and company Seedream stay separate on upgrade, changes and
     const target = published.find(t => t.model === params.model);
     expect(params).toEqual(target);
     requests.push(params.model!);
-    if (switchDuringFetch) f.config.selectMediaSource("openai_image", "local");
     return { device: f.device, credential: { ...(substitute ?? target), api_key: "company-test-" + params.provider } };
   } } });
   const call = (t: typeof seed) => cloud.mediaCredentials("image", t.provider, t.model, new AbortController().signal);
   try {
     await cloud.start();
     expect(cloud.state().native_access?.media).toEqual(["image", "openai_image"]);
-    expect(f.config.state().media_sources).toEqual({ image: "cloud", openai_image: "local" });
-    expect((await call(sun)).apiKey).toBe("personal-oa");
+    expect(f.config.companyMedia()).toEqual(["image", "openai_image"]);
     expect(requests).toEqual([]);
     expect((await call(seed)).apiKey).toBe("company-test-volcengine");
-    f.config.selectMediaSource("openai_image", "cloud");
     expect((await call(flare)).apiKey).toBe("company-test-openai");
     expect((await call(sun)).apiKey).toBe("company-test-openai");
     await expect(call({ ...seed, model: flare.model })).rejects.toThrow("Unsupported");
@@ -529,24 +540,225 @@ test("personal OpenAI and company Seedream stay separate on upgrade, changes and
     await expect(call(sun)).rejects.toThrow("未授权");
     published = [seed];
     await cloud.check();
-    await expect(call(flare)).rejects.toThrow("未授权");
+    await expect(call(flare)).rejects.toThrow("已暂停");
     expect(requests).toHaveLength(5);
+    cloud.confirmPersonalMedia("openai_image");
+    expect((await call(sun)).apiKey).toBe("personal-oa");
     expect((await call(seed)).apiKey).toBe("company-test-volcengine");
     published = [seed, flare, sun];
     await cloud.check();
-    switchDuringFetch = true;
-    await expect(call(flare)).rejects.toThrow("来源已变更");
-    f.config.deleteLocalModelCredential("openai");
-    await cloud.check();
-    await expect(call(flare)).rejects.toThrow("缺少个人密钥");
+    // Confirming a stale dialog after recovery must not override company billing.
+    cloud.confirmPersonalMedia("openai_image");
+    expect((await call(flare)).apiKey).toBe("company-test-openai");
     expect(requests).toHaveLength(7);
+    published = [seed];
+    await cloud.check();
+    f.config.deleteLocalModelCredential("openai");
+    expect(() => cloud.confirmPersonalMedia("openai_image")).toThrow("个人密钥");
+    await expect(call(flare)).rejects.toThrow("已暂停");
     expect(JSON.stringify([cloud.state(), f.config.state(), logs, f.config.environment()])).not.toContain("company-test-");
     for (const file of readdirSync(join(f.root, "config"), { withFileTypes: true })) {
       if (file.isFile()) expect(readFileSync(join(f.root, "config", file.name)).toString()).not.toContain("company-test-");
     }
   } finally { await cloud.stop(); }
   f.restart();
-  expect(f.config.state().media_sources).toEqual({ image: "cloud", openai_image: "local" });
+  expect(f.config.companyMedia()).toEqual(["image", "openai_image"]);
+});
+
+test("switching accounts cannot bill personal media before the old gateway stops", async () => {
+  const f = fixture();
+  f.config.saveLocalModelCredential({ provider: "volcengine", api_key: "private-ark" });
+  f.config.saveLocalModelCredential({ provider: "bailian", api_key: "private-video", workspace_id: "ws-private" });
+  const reset = Promise.withResolvers<void>();
+  const device = { kind: "account_user", id: "employee", display_name: "Employee", wireguard_ip: "" };
+  const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
+  let signedIn = false, issued = 0;
+  const cloud = f.make({
+    onPermissionChanged: () => reset.promise,
+    account: { serverOrigin: "https://account.test", sessionMode: () => signedIn ? "account" : "device",
+      activeToken: () => signedIn ? "a".repeat(43) : null, isExpired: () => false, markSessionExpired() {} },
+    accountFetch: async url => {
+      const path = new URL(url).pathname;
+      if (path === "/api/v1/device-context") return Response.json({
+        response_schema: "lxe.device-context.v1", device, permission: {
+          assignment_version: 1, profile: { id: "direct", revision: 1, labels: { "zh-CN": "员工", "en-US": "Employee" } },
+          grants: { skill_types: ["default"], desktop_features: [], server_capabilities: ["image_generation"], erp_actions: [] },
+        },
+      });
+      if (path === "/api/v1/device-access") return Response.json({
+        response_schema: "lxe.device-access.v1", device, management_role: "member", management_version: 1,
+        managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [image],
+      });
+      expect(path).toBe("/api/v1/device-access/media-credential");
+      issued++;
+      return Response.json({ device, credential: { ...image, api_key: "company-ark" } });
+    },
+  });
+  const signal = new AbortController().signal;
+  const picture = () => cloud.mediaCredentials("image", image.provider, image.model, signal);
+  const movie = () => cloud.mediaCredentials("video", "bailian", "happywan", signal);
+  const previous = cloud.check();
+  const waiting = picture();
+  signedIn = true;
+  const switching = cloud.handleAccountChanged();
+  try {
+    await expect(waiting).rejects.toThrow("身份已变更");
+    expect(cloud.state().native_access?.media_syncing).toBe(true);
+    await expect(picture()).rejects.toThrow("身份正在切换");
+    await expect(movie()).rejects.toThrow("身份正在切换");
+    expect(f.requests).toHaveLength(0);
+    expect(issued).toBe(0);
+    reset.resolve();
+    await switching;
+    expect((await picture()).apiKey).toBe("company-ark");
+    expect(issued).toBe(1);
+  } finally { reset.resolve(); await Promise.all([previous, switching]); await cloud.stop(); }
+});
+
+test("media waits for the initial company manifest but not unrelated exec credentials", async () => {
+  const f = fixture();
+  f.config.saveLocalModelCredential({ provider: "volcengine", api_key: "private-ark" });
+  const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
+  const manifest = Promise.withResolvers<void>();
+  const exec = Promise.withResolvers<void>();
+  const cloud = f.make({ accessClient: { request: async (_, route) => {
+    if (route === "/api/v1/device-access") {
+      await manifest.promise;
+      return { response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+        managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [image],
+        managed_exec_env_v1: ["LINKFOX_AGENT_API_KEY"] };
+    }
+    if (route.endsWith("/exec-environment")) {
+      await exec.promise;
+      return { device: f.device, environment: { LINKFOX_AGENT_API_KEY: "fixture" } };
+    }
+    return { device: f.device, credential: { ...image, api_key: "company-ark" } };
+  } } });
+  const start = cloud.start();
+  try {
+    const picture = cloud.mediaCredentials("image", image.provider, image.model, new AbortController().signal);
+    const caller = new AbortController();
+    const cancelled = cloud.mediaCredentials("image", image.provider, image.model, caller.signal).catch(e => e);
+    const reason = new Error("cancel one caller");
+    caller.abort(reason);
+    expect(await Promise.race([cancelled, Bun.sleep(500).then(() => "blocked")])).toBe(reason);
+    manifest.resolve();
+    expect((await picture).apiKey).toBe("company-ark");
+    expect(cloud.state().native_access?.media_syncing).toBe(false);
+  } finally { manifest.resolve(); exec.resolve(); await start; await cloud.stop(); }
+});
+
+test("company video polls wait for the new manifest while personal polls stay independent", async () => {
+  const f = fixture();
+  f.config.saveLocalModelCredential({ provider: "bailian", api_key: "private-video", workspace_id: "ws-private" });
+  const video = { kind: "video", provider: "bailian", model: "happywan" };
+  const manifest = Promise.withResolvers<void>();
+  let delay = false, workspace = "ws-team";
+  const cloud = f.make({ accessClient: { request: async (_, route) => {
+    if (route === "/api/v1/device-access") {
+      if (delay) await manifest.promise;
+      return { response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+        managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [video] };
+    }
+    return { device: f.device, credential: { ...video, api_key: "company-video", workspace_id: workspace } };
+  } } });
+  const movie = (binding?: string) => cloud.mediaCredentials("video", video.provider, video.model, new AbortController().signal, binding);
+  try {
+    const local = await movie();
+    await cloud.start();
+    const company = await movie();
+    if (!("binding" in local && "binding" in company)) throw new Error("missing video binding");
+    delay = true;
+    const check = cloud.check();
+    const poll = movie(company.binding).catch((e: Error) => e);
+    expect(await Promise.race([movie(local.binding), Bun.sleep(500).then(() => "blocked")])).toMatchObject({ apiKey: "private-video" });
+    manifest.resolve();
+    await check;
+    expect(await poll).toMatchObject({ apiKey: "company-video", binding: company.binding });
+    workspace = "ws-other";
+    await expect(movie(company.binding)).rejects.toThrow("公司身份和百炼业务空间");
+  } finally { manifest.resolve(); await cloud.stop(); }
+});
+
+test("media consent is blocked during a refresh and available right after clearing the model cache", async () => {
+  const f = fixture();
+  f.config.saveLocalModelCredential({ provider: "volcengine", api_key: "private-ark" });
+  f.config.rememberCompanyMedia(["image"]);
+  const states: boolean[] = [];
+  const cloud = f.make({ onStateChanged: state => states.push(!!state.native_access?.media_syncing) });
+  const picture = () => cloud.mediaCredentials("image", "volcengine", "doubao-seedream-5-5-261028", new AbortController().signal);
+  try {
+    await cloud.start();
+    const checking = cloud.check();
+    expect(states.at(-1)).toBe(true);
+    expect(cloud.state().native_access?.paused_media).toEqual([]);
+    cloud.confirmPersonalMedia("image");
+    expect(f.config.companyMedia()).toEqual(["image"]);
+    await checking;
+    expect(states.at(-1)).toBe(false);
+    const requests = f.requests.length;
+    const cleared = await cloud.clearModelCache();
+    expect(cleared.native_access).toMatchObject({ media_syncing: false, paused_media: ["image"] });
+    expect(f.config.managedLlmState().credentials).toHaveLength(0);
+    await expect(picture()).rejects.toThrow("已暂停");
+    cloud.confirmPersonalMedia("image");
+    expect((await picture()).apiKey).toBe("private-ark");
+    expect(f.requests).toHaveLength(requests);
+  } finally { await cloud.stop(); }
+});
+
+test("a stale account expiry cannot override the current device's media access", async () => {
+  const f = fixture();
+  const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
+  const cloud = f.make({
+    account: { serverOrigin: "https://account.test", sessionMode: () => "device", activeToken: () => null,
+      isExpired: () => true, markSessionExpired() {} },
+    accessClient: { request: async (_, path) => path === "/api/v1/device-access"
+      ? { response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+          managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [image] }
+      : { device: f.device, credential: { ...image, api_key: "company-ark" } } },
+  });
+  try {
+    expect((await cloud.start()).native_access?.media).toEqual(["image"]);
+    expect((await cloud.mediaCredentials("image", image.provider, image.model, new AbortController().signal)).apiKey).toBe("company-ark");
+  } finally { await cloud.stop(); }
+});
+
+test("offline restart never bills a personal key without confirmation, and each recovery resets consent", async () => {
+  const f = fixture();
+  f.config.saveLocalModelCredential({ provider: "volcengine", api_key: "private-ark" });
+  f.config.rememberCompanyMedia(["image"]);
+  const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };
+  const create = () => f.make({ accessClient: { request: async (_, path) => {
+    if (path === "/api/v1/device-access") return {
+      response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+      managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_media_v1: [image],
+    };
+    return { device: f.device, credential: { ...image, api_key: "company-ark" } };
+  } } });
+  f.setOffline(true);
+  f.restart();
+  let cloud = create();
+  const picture = () => cloud.mediaCredentials("image", image.provider, image.model, new AbortController().signal);
+  try {
+    await cloud.start();
+    expect(cloud.state().native_access).toMatchObject({ status: "offline", paused_media: ["image"] });
+    await expect(picture()).rejects.toThrow("已暂停");
+    expect(cloud.confirmPersonalMedia("image").native_access?.paused_media).toEqual([]);
+    expect((await picture()).apiKey).toBe("private-ark");
+    await cloud.stop();
+    f.restart();
+    cloud = create();
+    await cloud.start();
+    expect((await picture()).apiKey).toBe("private-ark");
+    f.setOffline(false);
+    await cloud.check();
+    expect((await picture()).apiKey).toBe("company-ark");
+    f.setDenied(true);
+    await cloud.check();
+    await expect(picture()).rejects.toThrow("已暂停");
+    expect(cloud.state().native_access).toMatchObject({ status: "denied", paused_media: ["image"] });
+  } finally { await cloud.stop(); }
 });
 
 test("deleting a chat key cannot switch to the company payer on refresh or restart", async () => {
@@ -617,7 +829,8 @@ test.each([
     // Expiry can be observed before the account change listener clears native caches.
     expired = true;
     expect(cloud.state()).toMatchObject({ account_expired: true, native_access: { status: "denied", media: [] } });
-    await expect(picture()).rejects.toThrow("请先连接公司");
+    expect(cloud.state().native_access?.paused_media).toEqual([source]);
+    await expect(picture()).rejects.toThrow("已暂停");
     expect(requests).toBe(0);
     expired = false;
     expect((await picture()).apiKey).toBe("simulated-media");

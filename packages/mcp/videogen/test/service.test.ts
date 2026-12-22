@@ -17,14 +17,18 @@ const audio = { type: "reference_audio", source: url };
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const key = "test-bailian-secret";
-function fixture(send: typeof harnessFetch) {
+function fixture(send: typeof harnessFetch, apiKey = key) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "videogen-")));
   roots.push(root);
-  const service = createVideoService(new ExecutionPaths(root), async () => ({ workspaceId: "ws-1", apiKey: key }), send, 0);
+  const service = createVideoService(new ExecutionPaths(root), async () => ({ workspaceId: "ws-1", apiKey }), send, 0);
   const run = (input: unknown, mode: "workspace-write" | "read-only" = "workspace-write", signal = new AbortController().signal) =>
     service(input, { sessionId: "session", workspaceRoot: root, mode }, signal);
   return { root, run };
 }
+test("missing video credentials point to the current settings page before any network call", async () => {
+  const { run } = fixture(async () => { throw new Error("unexpected API call"); }, "");
+  await expect(run({ prompt: "手表" })).rejects.toThrow("设置 → 模型与额度 → 阿里云百炼");
+});
 const reply = (status: string, more = {}) => Response.json({ output: { task_id: "task-a", task_status: status, ...more } });
 test.each([
   ["text", [], "auto"], ["first", [first], "auto"], ["last", [last], "auto"], ["both", [first, last], "auto"],

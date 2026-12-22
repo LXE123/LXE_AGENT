@@ -94,7 +94,7 @@ export class NativeCloudAccess {
     }
   }
 
-  async sync(device: DesktopObservedDevice, freshGateway: boolean, onExecReady: () => void): Promise<void> {
+  async sync(device: DesktopObservedDevice, freshGateway: boolean, ready: { media(): void; exec(): void }): Promise<void> {
     this.cancel(!!this.execCache && sameObservedDevice(this.execCache.owner, device));
     const epoch = this.epoch;
     const controller = new AbortController(); this.controller = controller;
@@ -120,7 +120,7 @@ export class NativeCloudAccess {
         || !Number.isSafeInteger(status.management_version) || status.management_version < 1) throw new Error("Invalid native cloud status");
       const targets = publishedMedia(status.managed_media_v1);
       const media = [...new Set(targets.map(t => t.id))];
-      if (media.length) this.options.config.initializeMediaSources(media);
+      if (media.length) this.options.config.rememberCompanyMedia(media);
       const manifest = parseManagedManifest(status.managed_llm_v3 ?? status.managed_llm_v2);
       const cached = this.options.config.managedLlmState();
       const next: ManagedLlmState = { ...manifest, credentials: cached.credentials.filter(c =>
@@ -132,6 +132,7 @@ export class NativeCloudAccess {
       this.targets = targets;
       this.value = { ...this.value, media, status: "connected", is_admin: status.management_role === "administrator",
         verified_at: Math.floor(this.options.now() / 1000), last_error: "", model_status: "unavailable" };
+      ready.media();
       let modelError: unknown;
       const refreshModels = async () => {
         if (!deferManifest) {
@@ -159,7 +160,7 @@ export class NativeCloudAccess {
         }
       };
       await Promise.all([
-        this.refreshExecEnvironment(device, advertised, controller.signal).then(onExecReady),
+        this.refreshExecEnvironment(device, advertised, controller.signal).then(ready.exec),
         refreshModels(),
       ]);
       assertCurrent();

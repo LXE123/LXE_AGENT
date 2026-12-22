@@ -27,7 +27,7 @@ export function createVideoService(paths: ExecutionPaths, credentials: (signal: 
     const resume = request.kind === "poll" ? filenames.binding(policy.workspaceRoot, request.id) : undefined;
     const { apiKey, workspaceId, binding } = await credentials(signal, resume);
     if (resume && binding !== resume) throw new Error("Video task credential source changed.");
-    if (!apiKey || !workspaceId) throw new Error("请在「设置 → 模型设置 → 本地模型密钥 → 阿里云百炼」填写北京地域的 API Key 和业务空间 ID。");
+    if (!apiKey || !workspaceId) throw new Error("请在「设置 → 模型与额度 → 阿里云百炼」填写北京地域的 API Key 和业务空间 ID。");
     if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/iu.test(workspaceId)) throw new Error("Invalid Bailian workspace ID.");
     const base = `https://${workspaceId}.cn-beijing.maas.aliyuncs.com/api/v1`;
     const auth = { Authorization: "Bearer " + apiKey };

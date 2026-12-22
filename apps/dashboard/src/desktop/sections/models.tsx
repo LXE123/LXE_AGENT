@@ -1,6 +1,7 @@
 import type { Language } from "../../shared/i18n";
 import { useUiText } from "../../shared/i18n";
-import { Field, Select } from "../../shared/ui/field";
+import { Badge } from "../../shared/ui/badge";
+import { Button } from "../../shared/ui/button";
 import { CloudModelCache } from "../cloud-model-cache";
 import { DesktopSectionHeading } from "../settings-section-heading";
 import { UsagePanel } from "../usage-panel";
@@ -17,31 +18,38 @@ export function ModelsSection({ settings, language }: { settings: DesktopSetting
   const t = useUiText().desktop;
   const { cloud, setup, desktop } = settings;
   const access = cloud.native_access;
+  const syncing = access?.media_syncing ?? access?.status === "checking";
   return (
     <section className="desktop-settings-section desktop-models-panel">
       <DesktopSectionHeading title={t.sectionTitles.models} headingRef={settings.sectionHeadingRef}
         description={t.base.description} />
       <div className="desktop-setting-row">
-        <div className="desktop-setting-copy"><strong>{t.sectionTitles.cloud}</strong></div>
+        <div className="desktop-setting-copy"><strong>{t.base.cloudChat}</strong></div>
         <span>{access ? t.cloud.nativeAccess.models[access.model_status] : t.cloudStates[cloud.connection]}</span>
       </div>
-      <div className="desktop-field-grid">
+      <div className="desktop-field-grid desktop-media-list">
         {mediaOptions.map(({ id, kind, provider, model }) => {
           const personal = setup.local_model_providers.some(info =>
             info.provider === provider && info.configured && info.capabilities.includes(kind));
           const company = access?.status === "connected" && !cloud.account_expired && access.media?.includes(id);
-          const current = setup.media_sources?.[id] ?? (personal ? "local" : company ? "cloud" : "");
+          const paused = !syncing && !company && access?.paused_media?.includes(id);
+          const status = syncing ? t.cloud.nativeAccess.models.pending
+            : company ? t.base.mediaCompany : paused ? t.base.mediaPaused
+            : personal ? t.base.mediaPersonal : t.base.mediaUnconfigured;
           const label = t.base[kind] + " · " + model;
-          const unavailable = " · " + t.base.mediaUnavailable;
-          return <Field key={id} layout="row" label={label}>
-            <Select aria-label={label} value={current}
-              disabled={settings.saving || settings.selectingMedia || (!company && !personal)}
-              onChange={e => void settings.actions.selectMediaSource(id, e.target.value as "cloud" | "local")}>
-              {!current && <option disabled value="">{t.base.mediaUnconfigured}</option>}
-              <option value="cloud" disabled={!company}>{t.base.mediaCompany}{!company && unavailable}</option>
-              <option value="local" disabled={!personal}>{t.base.mediaPersonal}{!personal && unavailable}</option>
-            </Select>
-          </Field>;
+          return <div key={id} className="desktop-setting-row">
+            <div className="desktop-setting-copy"><strong>{label}</strong></div>
+            <div className="desktop-media-status">
+              <Badge tone={company ? "success" : paused ? "warning" : "neutral"}>
+                {status}
+              </Badge>
+              {paused && personal && <Button size="sm" disabled={settings.saving || settings.confirmingMedia}
+                aria-label={t.base.usePersonalMedia + " · " + model}
+                onClick={() => settings.actions.requestPersonalMedia(id, model)}>
+                {t.base.usePersonalMedia}
+              </Button>}
+            </div>
+          </div>;
         })}
       </div>
       <ModelCredentials settings={settings} />
