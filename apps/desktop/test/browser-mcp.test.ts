@@ -62,6 +62,12 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
     const properties = (name: string) => Object.keys(client.tools.find(t => t.name === name)!.inputSchema.properties!).sort();
     expect(properties("get_page_text")).toEqual(["max_chars", "tabId"]);
     expect(properties("read_page")).toEqual(["depth", "filter", "max_chars", "ref_id", "tabId"]);
+    for (const name of ["tabs_select", "tabs_close"]) {
+      expect(client.tools.find(tool => tool.name === name)?.inputSchema).toMatchObject({
+        required: ["tabId"], properties: { tabId: { description: expect.not.stringMatching(/default|omit/i) } },
+      });
+      expect(() => browserInput(name, {})).toThrow("Missing tabId");
+    }
     expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "get_page_text", "javascript_tool", "navigate",
       "read_console_messages", "read_network_requests", "read_page", "resize_window",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
@@ -119,7 +125,7 @@ test("browser refuses malformed and out-of-scope operations", () => {
     ["read_network_requests", { urlPattern: "x".repeat(2049) }], ["read_network_requests", { includeHeaders: true }],
     ["computer", { action: "key", key: "Control+V" }], ["computer", { action: "click" }],
     ["computer", { action: "screenshot", ref: "id" }], ["computer", { action: "scroll", direction: "down", amount: 0 }],
-    ["find", { query: " " }], ["form_input", { ref: "x", value: {} }], ["tabs_select", {}], ["tabs_select", { tabId: "x", handoff: "true" }],
+    ["find", { query: " " }], ["form_input", { ref: "x", value: {} }], ["tabs_select", { tabId: "x", handoff: "true" }],
   ] as const) expect(() => browserInput(name, args)).toThrow();
 });
 
