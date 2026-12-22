@@ -15,7 +15,6 @@ EXAMPLES = (
     "mabang_download_fba_delivery_csv",
     "mabang_replenishment_template",
     "mabang_calculate_store_msku_replenishment",
-    "amazon_operations_analyze_listing",
 )
 
 

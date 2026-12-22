@@ -49,7 +49,7 @@
 
 ### lxeskillCLI
 
-- [lxeskill 命令手册](lxeskill-cli/commands.md)：按 FBA、备货、运营查找命令，查看用途、典型示例和参数帮助入口。
+- [lxeskill 命令手册](lxeskill-cli/commands.md)按 FBA 和备货分组，提供命令用途、典型示例和参数帮助入口。
 - [FBA 术语与文件对照](lxeskill-cli/fba-glossary.md)：跨马帮、WMS、亚马逊卖家后台与 FBA ERP 的单据、业务文件与动作边界。
 
 - [马帮浏览器认证](../python/lxeskill_cli/browser_auth_service/README.md)：桌面认证窗口、独立 CLI 浏览器绑定和排障。
