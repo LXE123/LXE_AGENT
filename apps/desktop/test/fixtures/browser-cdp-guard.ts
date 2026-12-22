@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import type { Browser } from "../../src/main/manual-tools/browsers";
+import type { ManualBrowsers } from "../../src/main/manual-tools/browsers";
 import { browserHeapGuard } from "../../src/main/manual-tools/browser-cdp-guard";
 
 type Call = (name: string, args?: Record<string, unknown>) => Promise<any>;
 
-export async function checkCdpGuard(tab: Browser, sibling: Browser, call: Call, other: Call, previousId: string) {
+export async function checkCdpGuard(browsers: ManualBrowsers, call: Call, other: Call, previousId: string) {
+  const tab = browsers.tabs("network")[0]!, sibling = browsers.tabs("network-other")[0]!;
   const wc = tab.contents!, peer = sibling.contents!, cdp = tab.cdp!;
   const script = (text: string) => call("javascript_tool", { action: "javascript_exec", text });
   const old = await cdp.ensure();
@@ -40,6 +41,8 @@ export async function checkCdpGuard(tab: Browser, sibling: Browser, call: Call, 
   assert(!wc.debugger.isAttached());
 
   // Disconnect after a side effect but before the script produces a result.
+  await other("resize_window", { preset: "tablet" });
+  assert.equal(sibling.emulation.size?.width, 768);
   const started = new Promise(resolve => wc.once("page-title-updated", resolve));
   const pending = assert.rejects(script(`
     window.runs = (window.runs || 0) + 1;
@@ -52,8 +55,13 @@ export async function checkCdpGuard(tab: Browser, sibling: Browser, call: Call, 
   browserHeapGuard.check(1_500_000_000);
   await pending;
   assert(!wc.debugger.isAttached() && !peer.debugger.isAttached());
+  // The old CDP session took its metrics with it. A turn reset and ordinary
+  // page reads must not reconnect just to clear those expired overrides.
+  browsers.endTurn(sibling.snapshot.sessionId, "t");
+  assert(!sibling.emulation.active);
   await sibling.cdp!.prepare();
   await other("read_page");
+  assert(!sibling.emulation.needsSync);
   assert(!peer.debugger.isAttached());
   assert.equal((await script("window.runs")).result, 1);
   assert(!peer.debugger.isAttached());

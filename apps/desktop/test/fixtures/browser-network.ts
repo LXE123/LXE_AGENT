@@ -154,7 +154,7 @@ export async function checkNetwork(browsers: ManualBrowsers, call: Call, other: 
     await script("console.log('after-reconnect')");
     assert.equal((await logs("before-close")).total + (await logs("offline")).total, 0);
     assert.equal((await logs("after-reconnect")).total, 1);
-    await checkCdpGuard(browsers.tabs("network")[0]!, browsers.tabs("network-other")[0]!, call, other, (await one("/online")).requestId);
+    await checkCdpGuard(browsers, call, other, (await one("/online")).requestId);
     reconnect.abort();
     assert(!wc.debugger.isAttached());
     console.log("BROWSER_NETWORK_OK");

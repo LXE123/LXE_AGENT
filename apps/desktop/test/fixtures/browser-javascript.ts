@@ -64,7 +64,7 @@ export async function checkJavaScript(wc: WebContents, desktop: Call, feishu: Ca
   await wc.executeJavaScript("document.cookie = 'theme=midnight-blue'");
   const labels = await run('({ token: "column-name", cookie: "label", theme: "midnight-blue" })');
   assert.deepEqual(labels.result, { token: "column-name", cookie: "label", theme: "midnight-blue" });
-  await run(`${secret}.value = "pass"; void 0`);
+  await run(`${secret}.value = "pass-1"; void 0`);
   await assert.rejects(run(`throw new Error("bad field " + ${secret}.value)`), error => {
     assert.match(String(error), /bad field/);
     assert.doesNotMatch(String(error), /pass/);

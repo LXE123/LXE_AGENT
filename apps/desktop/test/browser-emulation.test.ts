@@ -122,6 +122,29 @@ test("a queued turn reset still restores the manual viewport after a failed agen
   expect(state.syncing).toBe(false);
 });
 
+test("detaching CDP expires applied metrics and media without forgetting the requested viewport", async () => {
+  const state = new BrowserEmulation();
+  const lifetime = new AbortController();
+  let connections = 0;
+  const tab = {
+    view: { setBounds() {}, webContents: { debugger: { async sendCommand() {} } } },
+    cdp: { connected: true, ensure: async () => { connections++; return { lifetime: lifetime.signal }; } },
+  } as unknown as Browser;
+  state.layout(pane);
+  state.change(tablet, "run");
+  const undoScheme = state.change(undefined, undefined, "dark");
+  await state.sync(tab, true);
+  expect(state.scale).toBeLessThan(1);
+  lifetime.abort();
+  expect(state.scale).toBe(1);
+  expect(state.needsSync).toBe(true);
+  state.reset("run");
+  undoScheme();
+  expect(state.needsSync).toBe(false);
+  await state.sync(tab, true);
+  expect(connections).toBe(1);
+});
+
 test("a partial CDP failure restores metrics, preserves the actual error and allows retry", async () => {
   const state = new BrowserEmulation();
   const commands: string[] = [];

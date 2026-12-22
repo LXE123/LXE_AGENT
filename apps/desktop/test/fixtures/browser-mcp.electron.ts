@@ -164,7 +164,7 @@ void app.whenReady().then(async () => {
   win.hide();
   const cold = session("cold");
   const created = await cold("tabs_create", { url });
-  await checkHiddenCapture(win, service.browsers.tabs("cold")[0]!, service.browsers.tabs("local")[0]!,
+  await checkHiddenCapture(win, service.browsers,
     signal => cold("computer", { action: "screenshot" }, signal),
     () => local("computer", { action: "screenshot", tabId }),
     () => cold("tabs_close", { tabId: created.tabId }));

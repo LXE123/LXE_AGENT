@@ -1,10 +1,11 @@
 import { BaseWindow, type BrowserWindow, type NativeImage } from "electron";
 import assert from "node:assert/strict";
-import type { Browser } from "../../src/main/manual-tools/browsers";
+import type { ManualBrowsers } from "../../src/main/manual-tools/browsers";
 
-export async function checkHiddenCapture(win: BrowserWindow, tab: Browser, active: Browser,
+export async function checkHiddenCapture(win: BrowserWindow, browsers: ManualBrowsers,
   capture: (signal?: AbortSignal) => Promise<NativeImage>, captureActive: () => Promise<NativeImage>,
   close: () => Promise<unknown>) {
+  const tab = browsers.tabs("cold")[0]!, active = browsers.tabs("local")[0]!;
   const view = tab.view!, wc = view.webContents, original = wc.capturePage.bind(wc);
   const activeView = active.view!, bounds = activeView.getBounds();
   const windows = () => BaseWindow.getAllWindows().filter(other => other !== win);
@@ -43,6 +44,32 @@ export async function checkHiddenCapture(win: BrowserWindow, tab: Browser, activ
   assert(second[0]! > second[2]!, "parallel captures must stay isolated");
   assert(!win.isVisible());
   restored();
+
+  // Layout can arrive before a window visibility event. Hold the native read
+  // open until the retry finishes so its late result cannot satisfy the test.
+  for (const target of [tab, active]) {
+    const surface = target.view!, contents = surface.webContents, read = contents.capturePage;
+    const entered = Promise.withResolvers<void>(), late = Promise.withResolvers<NativeImage>();
+    contents.capturePage = () => {
+      contents.capturePage = read;
+      entered.resolve();
+      return late.promise;
+    };
+    try {
+      const shot = target === tab ? capture() : captureActive();
+      await Promise.race([entered.promise, shot.then(() => assert.fail("native read was skipped"))]);
+      assert(!win.contentView.children.includes(surface));
+      const { sessionId, id } = target.snapshot;
+      browsers.layout(sessionId, id, contents.id, target === tab ? null : { ...bounds, mode: "live", radius: 0 });
+      assert(win.contentView.children.includes(surface));
+      assert.equal(windows().length, 0);
+      assert(!(await shot).isEmpty());
+    } finally {
+      contents.capturePage = read;
+      late.resolve(red);
+    }
+    restored();
+  }
 
   // Interrupt an outstanding native read. A late result must not move the view again.
   const stallOnce = (interrupt: () => void) => {

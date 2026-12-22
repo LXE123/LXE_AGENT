@@ -11,7 +11,9 @@ export async function checkBrowserMask(wc: WebContents, run: (args: Record<strin
     const field = (attrs, top) => '<input value="sample" style="position:absolute;left:0;top:'+top+'px;width:150px;height:40px;background:lime" '+attrs+'>';
     document.body.innerHTML = field("id=pw type=password", 30) + field("autocomplete=one-time-code", 90) +
       field("autocomplete=cc-number", 150) + field("id=plain", 210) + field("id=secure", 270) +
-      field("id=digits", 610) + field("id=cell maxlength=1", 680);
+      field("id=digits", 610) + field("id=cell maxlength=1", 680) +
+      field("type=button id=show-password", 210);
+    document.getElementById("show-password").style.left = "200px";
     digits.value = "4111 1111 1111 1111";
     plain.value = "123-4567890-1234567";
     cell.value = "3";
@@ -42,6 +44,7 @@ export async function checkBrowserMask(wc: WebContents, run: (args: Record<strin
     assert(grey(pixel(shot, 100, y)), "sensitive field at " + y);
   }
   assert(green(pixel(shot, 140, 230)), "ordinary input stays visible " + pixel(shot, 140, 230));
+  assert(green(pixel(shot, 220, 230)), "show-password button stays visible");
   assert(green(pixel(shot, 260, 430)), "readable iframe stays visible outside sensitive fields");
   assert(grey(pixel(shot, 260, 545)), "uninspectable iframe is covered");
   await js('pw.type="text";void 0');

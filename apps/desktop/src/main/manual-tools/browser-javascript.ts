@@ -3,6 +3,7 @@ import { sanitizeLogValueWithPolicy } from "@lxe/core";
 import { safeErrorText } from "@lxe/desktop-protocol/rpc-error";
 import type { Browser } from "./browsers";
 import { sensitiveValues } from "./browser-mask";
+import { fieldValueMask } from "./browser-text-mask";
 import { interruptible } from "./browser-page";
 
 interface Evaluation {
@@ -21,11 +22,7 @@ const executionMs = 5000;
 // Inspect both sides of the call: the script may fill or remove a sensitive field.
 // Redaction is best effort, not a security boundary for arbitrary page code.
 function output({ result, exceptionDetails: error }: Evaluation, values: string[]) {
-  const secrets = [...new Set(values)].sort((a, b) => b.length - a.length);
-  function mask(text: string) {
-    for (const value of secrets) text = text.replaceAll(value, "█");
-    return text;
-  }
+  const mask = fieldValueMask(values);
   if (error) {
     const exception = error.exception;
     throw new Error(safeErrorText(mask(exception?.description ?? String(exception?.value ?? error.text))));
@@ -39,11 +36,17 @@ function output({ result, exceptionDetails: error }: Evaluation, values: string[
   // Inspect text and sampled values without treating page data as a log record.
   function clean(value: unknown, depth = 0): unknown {
     if (typeof value === "string") return sanitizeLogValueWithPolicy(mask(value), { maxString: limit });
-    if (typeof value === "number" && secrets.includes(String(value))) return "[redacted]";
+    if (typeof value === "number" && values.includes(String(value))) return "[redacted]";
     if (value && typeof value === "object") {
       if (depth >= 64) return "[max depth]";
       if (Array.isArray(value)) return value.map(v => clean(v, depth + 1));
-      return Object.fromEntries(Object.entries(value).map(([key, v]) => [mask(key), clean(v, depth + 1)]));
+      const keys = new Set<string>();
+      return Object.fromEntries(Object.entries(value).map(([key, v]) => {
+        const name = mask(key);
+        if (keys.has(name)) throw new Error("Masking sensitive values produced duplicate JSON keys. Return an array of entries instead.");
+        keys.add(name);
+        return [name, clean(v, depth + 1)];
+      }));
     }
     return value;
   }

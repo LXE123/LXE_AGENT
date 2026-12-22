@@ -17,6 +17,36 @@ export async function checkConsole(wc: WebContents, call: Call, tabId: string) {
   assert.equal((await read({ pattern: "early-main" })).total, 1);
   assert.equal((await read({ onlyErrors: true, pattern: "early-main" })).total, 0);
   assert.equal((await read({ onlyErrors: true, pattern: "uncaught-fixture" })).total, 1);
+  // An unchecked checkbox defaults to "on". Neither that nor a single OTP
+  // digit should rewrite ordinary keys, numbers or the cached console text.
+  await wc.executeJavaScript(`
+    const fields = document.createElement("div");
+    fields.id = "mask-fixture";
+    fields.innerHTML = '<input type=checkbox id=show-password><input maxlength=1 value=2><input maxlength=1 value=3>' +
+      '<input name=cvv value=847><input type=password value=pass><input autocomplete=one-time-code value=12345>' +
+      '<input autocomplete=one-time-code value=123456>';
+    for (const type of ["checkbox", "radio", "submit", "button", "reset", "image"]) {
+      const el = document.createElement("input");
+      el.type = type;
+      el.name = "remember_password";
+      el.value = type + "-choice";
+      fields.append(el);
+    }
+    document.body.append(fields);
+    console.log("button json connection 2026 847 pass 12345 123456 1234567");
+  `);
+  const script = (text: string) => call("javascript_tool", { action: "javascript_exec", text });
+  const ordinary = { button: "json connection", id2: 2, id3: 3, year: "2026", short: [847, "pass", 12345],
+    labels: "checkbox-choice radio-choice submit-choice button-choice reset-choice image-choice" };
+  const data = await script(`({ ...${JSON.stringify(ordinary)}, numbers: [123456, 1234567], text: "123456 0123456" })`);
+  assert.deepEqual(data.result, { ...ordinary, numbers: ["[redacted]", 1234567], text: "█ 0123456" });
+  await assert.rejects(script('({"hidden-fixture":1,"123456":2})'), /duplicate JSON keys/);
+  const line = async () => (await read({ pattern: "button json" })).messages[0]?.text;
+  const expected = "button json connection 2026 847 pass 12345 █ 1234567";
+  assert.equal(await line(), expected);
+  await wc.executeJavaScript('document.getElementById("mask-fixture").remove()');
+  assert.equal(await line(), expected);
+
   await call("javascript_tool", { action: "javascript_exec", text: "console.warn('from-script')" });
   await wc.executeJavaScript(`
     for(let i=1; i<=80; i++) console.info("Line.*", i);

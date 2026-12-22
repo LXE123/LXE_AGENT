@@ -85,7 +85,15 @@ export async function captureBrowserPage(window: BrowserWindow, tab: Browser, re
       const parked = !!emulated && (hidden(window) || !view.getVisible());
       const release = parked || hidden(window) ? borrowView(window, view, parked) : undefined;
       tab.cancelCapture = closing => {
-        if (!closing && !emulated && !tab.emulation.size) return;
+        if (!closing && !emulated && !tab.emulation.size) {
+          // Layout runs synchronously. Give it the real view before retrying
+          // the interrupted read under the original capture deadline.
+          if (release) {
+            release(true);
+            retry();
+          }
+          return;
+        }
         lifetime.abort(new Error(closing ? "Browser tab was closed or detached" : "Browser layout changed. Take a new screenshot."));
         // Restore the borrowed view before a layout can write new bounds.
         release?.(!closing);

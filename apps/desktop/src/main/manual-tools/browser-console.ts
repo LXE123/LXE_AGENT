@@ -1,6 +1,7 @@
 import { redactCredentialText } from "@lxe/desktop-protocol/rpc-error";
 import type { BrowserInput } from "../gateway/browser-tools";
 import type { BrowserNetwork } from "./browser-network";
+import { fieldValueMask } from "./browser-text-mask";
 
 interface RemoteValue {
   objectId?: string;
@@ -151,12 +152,12 @@ export class BrowserConsole {
   list(pageUrl: string, { onlyErrors, pattern = "", limit = 50 }: BrowserInput, values: string[]) {
     const frame = this.document();
     if (!frame || frame.origin !== URL.parse(pageUrl)?.origin) throw new Error("Console recording does not match the current page.");
-    const secrets = [...values].sort((a, b) => b.length - a.length);
+    const mask = fieldValueMask(values);
     const matches = [];
     for (const item of this.messages) {
       // Keep a match masked after the field disappears or the page reloads.
       const before = item.text.length;
-      for (const value of secrets) item.text = item.text.replaceAll(value, "█");
+      item.text = mask(item.text);
       this.chars -= before - item.text.length;
       if ((!onlyErrors || item.level === "error") && item.text.includes(pattern)) {
         matches.push({ level: item.level, text: item.text, truncated: item.truncated, earlierLoad: item.loader !== frame.loaderId });

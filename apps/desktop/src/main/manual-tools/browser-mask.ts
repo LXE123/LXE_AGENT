@@ -26,7 +26,7 @@ function fieldDetector() {
   type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
   return (el: Field) => {
     if (el.type === "password") protectedFields.add(el);
-    if (!el.value || el.type === "hidden") return false;
+    if (!el.value || /^(hidden|checkbox|radio|submit|button|reset|image)$/.test(el.type)) return false;
     if (protectedFields.has(el)) return true;
     const style = getComputedStyle(el);
     const security = style.getPropertyValue("-webkit-text-security");
@@ -93,7 +93,9 @@ function collectValues(sensitive: ReturnType<typeof fieldDetector>) {
   const values = new Set<string>();
   let length = 0;
   function add(value: string) {
-    if (!value || values.has(value)) return;
+    // Short codes and individual OTP cells still need screenshot coverage.
+    // Never use them as global substitutions in scripts or console history.
+    if (value.length < 6 || values.has(value)) return;
     values.add(value);
     length += value.length;
     if (length > 32000 || values.size > 256) throw new Error("Sensitive value inspection limit exceeded");

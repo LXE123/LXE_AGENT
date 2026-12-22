@@ -61,7 +61,8 @@ export class BrowserEmulation {
   get size() { return this.agent ? this.agent.size : this.manual; }
   get syncing() { return !!this.pending; }
   get active() { return !!(this.size || this.scheme); }
-  get scale() { return this.applied && !this.applied.lifetime.aborted ? this.applied.scale : 1; }
+  private get liveApplied() { return this.applied?.lifetime.aborted ? undefined : this.applied; }
+  get scale() { return this.liveApplied?.scale ?? 1; }
 
   change(size: BrowserSize | null | undefined, turn?: string, scheme?: Scheme) {
     const manual = this.manual, agent = this.agent, color = this.scheme, notice = this.viewportResetNotice;
@@ -132,7 +133,10 @@ export class BrowserEmulation {
     return fitViewport(pane, size);
   }
 
-  get needsSync() { return this.active || !!this.pending || !!this.applied?.size || !!this.applied?.scheme; }
+  get needsSync() {
+    const live = this.liveApplied;
+    return this.active || this.syncing || !!live?.size || !!live?.scheme;
+  }
 
   async sync(tab: Browser, explicit: boolean): Promise<void> {
     // Only the caller that started an update owns its error. Wait for rollback
