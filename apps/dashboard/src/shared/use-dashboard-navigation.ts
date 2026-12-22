@@ -11,7 +11,7 @@ export function browserStorage(): Storage | undefined {
 
 export function useDashboardNavigation() {
   const lastCapabilityView = useRef<CapabilityView>(undefined);
-  const lastWorkbenchIndex = useRef<WorkbenchIndexView>("tasks");
+  const lastWorkbenchIndex = useRef<WorkbenchIndexView>("home");
   const lastView = useCallback(() => lastCapabilityView.current ?? readStoredCapabilityView(browserStorage()), []);
   const restore = useCallback(() => dashboardRouteFromHistory(window.history.state, lastView()), [lastView]);
   const [route, setRoute] = useState(restore);

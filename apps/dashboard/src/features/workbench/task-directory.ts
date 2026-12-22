@@ -48,6 +48,14 @@ export function filterDirectoryTasks(groups: readonly DirectoryTaskGroup[], type
     .filter(group => group.tasks.length > 0);
 }
 
+/** Rank only tasks in the current directory. Fill unused slots across types in catalog order. */
+export function quickTasks(groups: DirectoryTaskGroup[], lastRun: (skill: string, task: string) => number) {
+  return groups.flatMap(group => group.tasks.map((item, index) =>
+    ({ item, index, time: lastRun(item.skill, item.task.id) })))
+    .sort((a, b) => b.time - a.time || a.index - b.index)
+    .slice(0, 4).map(({ item }) => item);
+}
+
 /** The type filter is remembered per device. */
 export function readTaskTypeFilter(storage: Pick<Storage, "getItem"> | undefined): string {
   try {

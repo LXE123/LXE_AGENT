@@ -1,3 +1,5 @@
+import { teamDestinationUrl, type TeamDestination } from "@lxe/desktop-protocol/team-skills";
+
 // Layouts group pages for rendering. History still addresses each page directly.
 export const HOME_ENTRY = "sessions";
 export const HOME_SHORTCUT_IDS = ["workbench"] as const;
@@ -63,7 +65,7 @@ export function storeCapabilityView(
   }
 }
 
-const WORKBENCH_INDEX_VIEWS = ["tasks", "tools"] as const;
+export const WORKBENCH_INDEX_VIEWS = ["home", "tasks", "tools"] as const;
 export type WorkbenchIndexView = typeof WORKBENCH_INDEX_VIEWS[number];
 
 const WORKBENCH_TOOL_PARENTS = {
@@ -71,13 +73,13 @@ const WORKBENCH_TOOL_PARENTS = {
   "input-assets": "tools",
 } satisfies Record<string, WorkbenchIndexView>;
 export type WorkbenchToolView = keyof typeof WORKBENCH_TOOL_PARENTS;
-export type WorkbenchTaskView = `task:${string}/${string}`;
+export type WorkbenchTaskView = `${"task" | "home-task"}:${string}/${string}`;
 export type WorkbenchView = WorkbenchIndexView | WorkbenchToolView | WorkbenchTaskView;
 
-const TASK_VIEW = /^task:([^/\s]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
+const TASK_VIEW = /^(?:home-)?task:([^/\s]+)\/([a-z0-9]+(?:-[a-z0-9]+)*)$/;
 
-export function workbenchTaskView(skill: string, task: string): WorkbenchTaskView {
-  return `task:${skill}/${task}`;
+export function workbenchTaskView(skill: string, task: string, from: "tasks" | "home" = "tasks"): WorkbenchTaskView {
+  return `${from === "home" ? "home-task" : "task"}:${skill}/${task}`;
 }
 
 /** The skill and task a task view names, or null for any other view. */
@@ -87,7 +89,8 @@ export function parseWorkbenchTaskView(view: unknown): { skill: string; task: st
 }
 
 export function workbenchParent(view: WorkbenchView): WorkbenchIndexView {
-  if (view === "tasks" || view === "tools") return view;
+  if (view === "home" || view === "tasks" || view === "tools") return view;
+  if (view.startsWith("home-task:")) return "home";
   return parseWorkbenchTaskView(view) ? "tasks" : WORKBENCH_TOOL_PARENTS[view as WorkbenchToolView];
 }
 
@@ -99,8 +102,8 @@ function restoreWorkbenchView(state: HistoryFields): WorkbenchView {
   const value = "view" in state ? state.view : state.workbenchView;
   if (typeof value === "string" && Object.hasOwn(WORKBENCH_TOOL_PARENTS, value)) return value as WorkbenchToolView;
   const task = parseWorkbenchTaskView(value);
-  if (task) return workbenchTaskView(task.skill, task.task);
-  return WORKBENCH_INDEX_VIEWS.find(view => view === value) ?? "tasks";
+  if (task) return workbenchTaskView(task.skill, task.task, String(value).startsWith("home-task:") ? "home" : "tasks");
+  return WORKBENCH_INDEX_VIEWS.find(view => view === value) ?? "home";
 }
 
 const noView = () => undefined;
@@ -110,7 +113,7 @@ const restoreView = {
   automations: noView,
   capabilities: restoreCapabilityView,
   activity: noView,
-  "team-skills": noView,
+  "team-skills": ({ view }: HistoryFields) => teamDestinationUrl(view) ? view as TeamDestination : undefined,
 } satisfies Record<DashboardSection, (state: HistoryFields, last: CapabilityView) => unknown>;
 
 type SectionView<S extends DashboardSection> = ReturnType<(typeof restoreView)[S]>;

@@ -1,7 +1,14 @@
 export const workbenchZh = {
   workbenchIndex: {
     eyebrow: "工作台",
-    views: { tasks: "技能任务", tools: "设置与工具" },
+    views: { home: "首页", tasks: "技能任务", tools: "设置与工具" },
+    home: {
+      picks: "为你推荐", allPicks: "全部推荐", allDepartments: "综合推荐", department: "所属部门",
+      tasks: "快捷任务", allTasks: "全部任务", refresh: "刷新推荐", loading: "正在读取部门推荐…",
+      login: "登录团队技能库，查看所在部门的推荐。", loginAction: "去登录",
+      denied: "当前账号没有访问推荐的权限。", none: "当前部门暂无符合权限的推荐。",
+      failed: "推荐加载失败", retry: "重试", noTasks: "本机暂无可用任务。安装带任务表单的技能后，就能在这里打开。",
+    },
     layouts: { label: "显示方式", grid: "卡片视图", list: "列表视图" },
     back: "返回工作台",
     tasksLoading: "正在读取技能任务…",
@@ -106,7 +113,14 @@ export const workbenchZh = {
 export const workbenchEn: typeof workbenchZh = {
   workbenchIndex: {
     eyebrow: "Workbench",
-    views: { tasks: "Skill tasks", tools: "Settings & tools" },
+    views: { home: "Home", tasks: "Skill tasks", tools: "Settings & tools" },
+    home: {
+      picks: "For you", allPicks: "All recommendations", allDepartments: "All my departments", department: "Department",
+      tasks: "Quick tasks", allTasks: "All tasks", refresh: "Refresh recommendations", loading: "Loading recommendations…",
+      login: "Sign in to Team skills to see your department’s picks.", loginAction: "Sign in",
+      denied: "This account doesn’t have access to recommendations.", none: "No recommendations available for this department.",
+      failed: "Couldn’t load recommendations", retry: "Retry", noTasks: "Install a skill with a task form to open it here.",
+    },
     layouts: { label: "Layout", grid: "Card view", list: "List view" },
     back: "Back to workbench",
     tasksLoading: "Reading skill tasks…",

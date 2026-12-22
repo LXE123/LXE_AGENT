@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { TEAM_SKILLS_URL, type TeamUseTarget } from "@lxe/desktop-protocol/team-skills";
 import { RECENT_SELECTION_MS } from "../../src/main/manual-tools/tab-budget";
 import { ManualBrowsers } from "../../src/main/manual-tools/browsers";
+import { readTeamRecommendations } from "../../src/main/app-shell/team-recommendations";
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
 
 app.setPath("userData", process.argv[2]!);
@@ -70,9 +71,17 @@ void app.whenReady().then(async () => {
       return version;
     },
   });
-  session.fromPartition("persist:lxe-workbench-team-skills").protocol.handle("https", () =>
-    new Response("<title>Catalog</title><input>", { headers: { "Content-Type": "text/html" } }));
+  session.fromPartition("persist:lxe-workbench-team-skills").protocol.handle("https", request =>
+    request.url === TEAM_SKILLS_URL + "/api/recommendations"
+      ? Response.json({ mine: [], departments: [], skills: [] })
+      : new Response("<title>Catalog</title><input>", { headers: { "Content-Type": "text/html" } }));
   const server = createServer((req, res) => {
+    if (req.url === "/api/recommendations") {
+      res.setHeader("content-type", "application/json");
+      if (req.headers.cookie !== "member=demo") res.statusCode = 401;
+      res.end(JSON.stringify({ mine: [], skills: [], departments: [] }));
+      return;
+    }
     res.setHeader("content-type", "text/html; charset=utf-8");
     res.end(`<title>${req.url}</title><input value="hello">`);
   });
@@ -80,6 +89,13 @@ void app.whenReady().then(async () => {
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as { port: number }).port;
     const base = `http://127.0.0.1:${port}`;
+    const miaoda = session.fromPartition("persist:lxe-workbench-team-skills");
+    const localPreview = (profile: Electron.Session) => readTeamRecommendations({
+      fetch: (_url, init) => profile.fetch(base + "/api/recommendations", init),
+    }, () => false);
+    await miaoda.cookies.set({ url: base, name: "member", value: "demo", httpOnly: true });
+    assert.equal((await localPreview(miaoda)).status, "ready");
+    assert.equal((await localPreview(session.defaultSession)).status, "login");
     await win.loadURL("data:text/html," + encodeURIComponent("<main></main><div hidden role=menu>menu</div>"));
     const make = async (id: string, url?: string) => {
       const { mountSrc } = browsers.create("chat", id, "/fixture", url);
@@ -94,8 +110,8 @@ void app.whenReady().then(async () => {
       if (url) await wait(() => guest.getURL() === url && !guest.isLoading(), "loaded " + id);
       return { mountSrc, guest };
     };
-    const showCatalog = async () => {
-      const ticket: string = await js("window.lxe.desktop.teamSkillsView('show')");
+    const showCatalog = async (destination?: string) => {
+      const ticket: string = await js(`window.lxe.desktop.teamSkillsView('show', ${JSON.stringify(destination)})`);
       await js(`(() => {
         const frame = document.createElement('iframe'); frame.id = ${JSON.stringify(ticket)}; document.querySelector('main').append(frame);
         const guest = document.createElement('webview'); guest.src = ${JSON.stringify(ticket)}; frame.contentDocument.body.append(guest);
@@ -111,8 +127,14 @@ void app.whenReady().then(async () => {
     browsers.navigate("chat", "first", base + "/two");
     await wait(() => first.guest.getURL() === base + "/two" && !first.guest.isLoading(), "second navigation");
     browsers.visible("chat", "first", first.mountSrc, false);
-    const catalog = await showCatalog();
-    await wait(() => catalog.getURL() === TEAM_SKILLS_URL && !catalog.isLoading(), "catalog home");
+    assert.equal(await js("window.lxe.desktop.teamRecommendations().then(r => r.status)"), "ready");
+    await assert.rejects(js("window.lxe.desktop.teamSkillsView('show', 'skill:../admin')"));
+    const catalog = await showCatalog("recommendations");
+    await wait(() => catalog.getURL() === TEAM_SKILLS_URL + "/recommendations" && !catalog.isLoading(), "cold recommendations");
+    await js(`window.lxe.desktop.teamSkillsView("show", "skill:${skillId}")`);
+    assert.equal(catalog.getURL(), TEAM_SKILLS_URL + "/contributions/" + skillId);
+    await catalog.loadURL(TEAM_SKILLS_URL);
+    catalog.navigationHistory.clear();
     const host = "window.lxeTeamSkills";
     const id = JSON.stringify(skillId);
     // Before any simulated click on this page, so no transient user activation remains.

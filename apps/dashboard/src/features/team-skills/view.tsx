@@ -1,5 +1,5 @@
 import { NativeCatalog } from "./native-catalog";
-import type { TeamCatalogSession } from "@lxe/desktop-protocol/team-skills";
+import type { TeamCatalogSession, TeamDestination } from "@lxe/desktop-protocol/team-skills";
 import { Notice } from "../../shared/ui/notice";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
@@ -10,7 +10,9 @@ import { navigationIcons } from "../../shared/navigation-icons";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
 import "./theme.css";
 
-export function TeamSkillsPage({ visible }: { visible: boolean }) {
+type PageProps = { visible: boolean; destination?: TeamDestination };
+
+export function TeamSkillsPage({ visible, destination }: PageProps) {
   const copy = useUiText().teamSkills.catalog;
   const desktop = window.lxe?.desktop;
   const [state, setState] = useState<TeamCatalogSession | null>(null);
@@ -32,7 +34,7 @@ export function TeamSkillsPage({ visible }: { visible: boolean }) {
     void desktop.teamCatalogSession().then(apply).catch(() => { if (active) setFailed(true); });
     return () => { active = false; stop(); };
   }, [desktop, attempt]);
-  if (!desktop?.teamCatalogSession || state?.mode === "web" || state?.mode === "device") return <WebCatalog visible={visible} />;
+  if (!desktop?.teamCatalogSession || state?.mode === "web" || state?.mode === "device") return <WebCatalog visible={visible} destination={destination} />;
   if (!visible && (failed || state?.mode !== "account" || openedEpoch !== state.epoch)) return null;
   if (failed) return <Notice tone="danger" action={<Button onClick={() => setAttempt(n => n + 1)}>{copy.retry}</Button>}>{copy.error}</Notice>;
   if (!state) return <LoadingState />;
@@ -40,7 +42,7 @@ export function TeamSkillsPage({ visible }: { visible: boolean }) {
   return <NativeCatalog key={state.epoch} epoch={state.epoch} visible={visible} />;
 }
 
-function WebCatalog({ visible }: { visible: boolean }) {
+function WebCatalog({ visible, destination }: PageProps) {
   const t = useUiText(), copy = t.teamSkills;
   const viewport = useRef<HTMLDivElement>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -56,7 +58,8 @@ function WebCatalog({ visible }: { visible: boolean }) {
     let current = true;
     const retry = previousAttempt.current !== attempt;
     previousAttempt.current = attempt;
-    void control(retry ? "retry" : "show").then(src => {
+    if (destination) { setError(""); setLoading(true); }
+    void control(retry ? "retry" : "show", destination).then(src => {
       if (current) { setMountSrc(src); setConfirmed(true); }
     }).catch(cause => {
       if (current) { setLoading(false); setError(String(cause)); }
@@ -65,7 +68,7 @@ function WebCatalog({ visible }: { visible: boolean }) {
       current = false;
       void control("hide").catch(cause => console.error("Failed to hide team skills", cause));
     };
-  }, [visible, control, attempt]);
+  }, [visible, control, attempt, destination]);
 
   useLayoutEffect(() => {
     const element = viewport.current;

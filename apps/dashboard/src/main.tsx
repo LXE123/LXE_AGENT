@@ -106,6 +106,7 @@ function App({
 
   const pageContext: PageContext = {
     route, navigate, reportPageQueryStatus, runtimeReady: dashboardRuntimeReady,
+    desktopCloud,
     workspace, assetSlots, setError, setDetailTarget,
     modelsQuery, sessionModelQuery,
     // Read the session query flags only when rendering the conversation.

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  ALL_TASK_TYPES, filterDirectoryTasks, groupDirectoryTasks, readTaskTypeFilter, resolveTaskTypeFilter, storeTaskTypeFilter,
+  ALL_TASK_TYPES, quickTasks, filterDirectoryTasks, groupDirectoryTasks, readTaskTypeFilter, resolveTaskTypeFilter, storeTaskTypeFilter,
 } from "../../../src/features/workbench/task-directory";
 import { UI_TEXT } from "../../../src/shared/i18n";
 
@@ -17,6 +17,15 @@ const skills = [
   { name: "old-replenish", type: "amazon_replenish", tasks: [task("legacy", "旧备货任务")] },
   { name: "no-tasks", type: "amazon_operations" },
 ] as never[];
+
+test("home shortcuts prefer recent available tasks and fill across skill types", () => {
+  const groups = groupDirectoryTasks(skills.slice(0, 5), t);
+  const picks = quickTasks(groups, (_, id) => id === "create-stock-shipment" ? 9 : id === "store-msku" ? 5 : 0);
+  expect(picks).toHaveLength(4);
+  expect(picks.slice(0, 2).map(item => item.task.id)).toEqual(["create-stock-shipment", "store-msku"]);
+  expect(new Set(quickTasks(groups, () => 0).map(item => item.skill)).size).toBe(4);
+  expect(quickTasks([], () => 9)).toEqual([]);
+});
 
 describe("groupDirectoryTasks", () => {
   test("uses catalog order and names, retaining each unregistered code", () => {

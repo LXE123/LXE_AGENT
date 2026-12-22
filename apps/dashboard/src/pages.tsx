@@ -20,6 +20,7 @@ export type PageContext = {
   navigate: Navigate;
   reportPageQueryStatus: ReportPageQueryStatus;
   runtimeReady: boolean;
+  desktopCloud: ComponentProps<typeof WorkbenchPage>["cloud"];
   setError: (message: string) => void;
   setDetailTarget: (target: DetailTarget) => void;
   workspace: Pick<SessionWorkspace, "selection" | "conversation" | "sidebar" | "actions" | "queryStatus">;
@@ -61,7 +62,7 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     icon: navigationIcons.workbench,
     contentClassName: "workbench-theme",
     keepAlive: true,
-    render: ({ route, navigate, runtimeReady, assetSlots, workspace }) => <WorkbenchPage
+    render: ({ route, navigate, runtimeReady, assetSlots, workspace, desktopCloud }) => <WorkbenchPage cloud={desktopCloud}
       view={route.section === "workbench" ? route.view : undefined} navigate={navigate}
       ready={runtimeReady} assetSlots={assetSlots} defaultDirectory={workspace.sidebar.defaultDirectory}
       onOpenSession={workspace.actions.openSessionRun} />,
@@ -97,7 +98,8 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     dividerBefore: true,
     contentClassName: "team-skills-panel",
     keepAlive: true,
-    render: (_ctx, visible) => <TeamSkillsPage visible={visible} />,
+    render: ({ route }, visible) => <TeamSkillsPage visible={visible}
+      destination={route.section === "team-skills" ? route.view : undefined} />,
   },
 };
 

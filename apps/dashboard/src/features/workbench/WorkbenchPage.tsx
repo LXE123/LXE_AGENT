@@ -1,3 +1,4 @@
+import type { DesktopCloudState } from "@lxe/desktop-protocol";
 import { useRef, useState, type ComponentProps } from "react";
 import { useUiText } from "../../shared/i18n";
 import { parseWorkbenchTaskView, workbenchParent, type Navigate, type WorkbenchView } from "../../shared/navigation";
@@ -10,28 +11,30 @@ type Props = {
   view: WorkbenchView | undefined;
   navigate: Navigate;
   ready: boolean;
+  cloud: DesktopCloudState;
   assetSlots: ReturnType<typeof useInputAssetSlots>;
   defaultDirectory: string;
   onOpenSession: ComponentProps<typeof SkillTaskWorkbench>["onOpenSession"];
 };
 
-export function WorkbenchPage({ view, navigate, ready, assetSlots,
+export function WorkbenchPage({ view, navigate, ready, assetSlots, cloud,
   defaultDirectory, onOpenSession }: Props) {
   const t = useUiText();
   // Remember the directory within this window, without retaining hidden tasks or subscriptions.
   const [query, setQuery] = useState("");
-  const scrollPositions = useRef({ tasks: 0, tools: 0 });
+  const scrollPositions = useRef({ home: 0, tasks: 0, tools: 0 });
   if (!view) return null;
   const onBack = () => navigate("workbench", workbenchParent(view));
 
   switch (view) {
+    case "home":
     case "tasks":
     case "tools": {
       const { slots } = assetSlots;
       const assetStatus = slots ? t.inputAssets.slotSummary(slots.filter(slot => slot.current !== null).length, slots.length) : "";
-      return <WorkbenchIndex key={view} view={view} ready={ready} assetStatus={assetStatus}
+      return <WorkbenchIndex key={view} cloud={cloud} view={view} ready={ready} assetStatus={assetStatus}
         query={query} setQuery={setQuery} scrollPositions={scrollPositions}
-        onOpen={next => navigate("workbench", next)} onOpenTeamSkills={() => navigate("team-skills")} />;
+        onOpen={next => navigate("workbench", next)} onOpenTeamSkills={destination => navigate("team-skills", destination)} />;
     }
     case "amazon-v2-settings":
       return <AmazonV2SettingsWorkbench onBack={onBack} />;
