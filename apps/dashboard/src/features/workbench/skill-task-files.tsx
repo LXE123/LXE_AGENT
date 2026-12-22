@@ -1,10 +1,14 @@
 import { useCallback, useId, useLayoutEffect, useReducer, useRef, useState } from "react";
 import { X } from "lucide-react";
 import type { DesktopDraftAttachmentPayload, SkillTask, SkillTaskFileField } from "@lxe/desktop-protocol";
+import { DraftImagePreview, useDraftThumbnail } from "../../shared/draft-image-preview";
 import { formatBytes } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { Button, IconButton } from "../../shared/ui/button";
 import { InlineError } from "../../shared/ui/feedback";
+import { Spinner } from "../../shared/ui/spinner";
+import { Card, CardLink } from "../../shared/ui/surface";
+import { useExitState } from "../../shared/ui/use-exit-presence";
 import { MAX_TASK_FILES, selectTaskFiles, type RejectedTaskFile } from "./skill-task-run";
 
 type Attachment = DesktopDraftAttachmentPayload;
@@ -104,6 +108,54 @@ export function useTaskFileDrafts(task: SkillTask | null, reportError: (message:
   return { drafts, stage, remove, send };
 }
 
+function TaskThumbnail({ item, onOpen }: { item: Attachment; onOpen(): void }) {
+  const t = useUiText();
+  const { url, loading, error } = useDraftThumbnail(item);
+  const [broken, setBroken] = useState(false);
+  const info = typeof item.size_bytes === "number" ? `${item.name} · ${formatBytes(item.size_bytes)}` : item.name;
+  return <CardLink aria-label={t.conversation.openFile(item.name)} aria-haspopup="dialog"
+    title={error ? `${info} · ${error}` : info} aria-busy={loading} onClick={onOpen}>
+    <span className="skill-task-thumbnail">
+      {url && !broken ? <img src={url} alt={item.name} draggable={false} onError={() => setBroken(true)} />
+        : loading ? <Spinner size="md" /> : t.filePreview.previewFailed}
+    </span>
+  </CardLink>;
+}
+
+function TaskFileList({ items, blocked, onRemove }: {
+  items: Attachment[]; blocked: boolean; onRemove(item: Attachment): void;
+}) {
+  const t = useUiText();
+  const { value, ref, open, setValue } = useExitState<HTMLDialogElement, string>();
+  const images = items.filter(item => item.media_type.startsWith("image/"));
+  const index = images.findIndex(item => item.attachment_id === value);
+  const current = images[index];
+  return <>
+    <ul className="skill-task-attachments">
+      {items.map(item => {
+        const remove = <IconButton size="sm" icon={X} disabled={blocked} label={t.conversation.removeAttachment(item.name)}
+          onClick={() => onRemove(item)} />;
+        return images.includes(item) ? <li className="skill-task-image" key={item.attachment_id}>
+          <Card padding="none">
+            <TaskThumbnail item={item} onOpen={() => setValue(item.attachment_id)} />
+            <div className="skill-task-image-caption">
+              <span>{item.name}</span>
+              {items.length === 1 && typeof item.size_bytes === "number" && <small>{formatBytes(item.size_bytes)}</small>}
+              {remove}
+            </div>
+          </Card>
+        </li> : <li className="skill-task-document" key={item.attachment_id}>
+          <span>{item.name}</span>
+          {typeof item.size_bytes === "number" && <small>{formatBytes(item.size_bytes)}</small>}
+          {remove}
+        </li>;
+      })}
+    </ul>
+    {current && <DraftImagePreview attachment={current} dialog={{ ref, open, onClose: () => setValue(undefined) }}
+      gallery={{ index, count: images.length, onChange: next => setValue(images[next]?.attachment_id) }} />}
+  </>;
+}
+
 export function TaskFileField({ field, draft, disabled, problem, onStage, onRemove }: {
   field: SkillTaskFileField;
   draft?: FileDraft;
@@ -153,12 +205,7 @@ export function TaskFileField({ field, draft, disabled, problem, onStage, onRemo
         extensions && copy.fileExtensions(extensions), field.help,
       ].filter(Boolean).join(" ")}</p>
     </div>
-    {draft?.items.length ? <ul>{draft.items.map(item => <li key={item.attachment_id}>
-      <span>{item.name}</span>
-      {typeof item.size_bytes === "number" && <small>{formatBytes(item.size_bytes)}</small>}
-      <IconButton size="sm" icon={X} disabled={blocked} label={t.conversation.removeAttachment(item.name)}
-        onClick={() => onRemove(item)} />
-    </li>)}</ul> : null}
+    {draft?.items.length ? <TaskFileList items={draft.items} blocked={!!blocked} onRemove={onRemove} /> : null}
     {errors.length > 0 && <InlineError id={`${id}-errors`}>{errors.map((message, index) => <div key={index}>{message}</div>)}</InlineError>}
   </fieldset>;
 }

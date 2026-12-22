@@ -7,7 +7,46 @@ import { join, resolve } from "node:path";
 import { IPC_CHANNELS } from "../../src/ipc-channels";
 import { parseDashboardRpcCall } from "@lxe/desktop-protocol";
 import { previewConversationAttachment } from "../../src/main/conversations/conversation-artifacts";
-import { imageBytesThumbnail, attachmentThumbnail } from "../../src/main/conversations/attachment-thumbnail";
+import { imageBytesThumbnail, attachmentThumbnail, draftImageSource } from "../../src/main/conversations/attachment-thumbnail";
+import { DesktopConversationAttachmentService } from "../../src/main/conversations/conversation-attachments";
+import { validateDraftImagePreviewVariant } from "../../src/main/ipc-validation";
+
+async function verifyDraftImages(root: string, js: (source: string) => Promise<unknown>) {
+  const drafts = new DesktopConversationAttachmentService();
+  ipcMain.handle(IPC_CHANNELS.previewDraftConversationFile, (_event, id, variant) => {
+    const [item] = drafts.resolve([id]);
+    return draftImageSource(item!.path, validateDraftImagePreviewVariant(variant));
+  });
+  const webp = await js(`(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 400; canvas.height = 800;
+    return canvas.toDataURL("image/webp");
+  })()`);
+  assert(typeof webp === "string");
+  assert.match(webp, /^data:image\/webp;base64,/);
+  const image = nativeImage.createFromPath(join(root, "image-one.png"));
+  for (const [ext, bytes, sizes] of [
+    ["png", image.toPNG(), [[320, 160], [600, 300]]],
+    ["jpg", image.toJPEG(80), [[320, 160], [600, 300]]],
+    ["jpeg", image.toJPEG(80), [[320, 160], [600, 300]]],
+    ["webp", Buffer.from(webp.split(",")[1]!, "base64"), [[160, 320], [400, 800]]],
+    ["gif", Buffer.from("R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==", "base64"), [[1, 1], [1, 1]]],
+  ] as const) {
+    const path = join(root, "draft." + ext);
+    writeFileSync(path, bytes);
+    const [item] = drafts.register([path]);
+    for (const [i, variant] of ["thumbnail", "expanded"].entries()) {
+      const result = await js(`window.lxe.desktop.previewDraftConversationFile("${item!.attachment_id}", "${variant}")`);
+      assert(result && typeof result === "object" && "data_url" in result && typeof result.data_url === "string");
+      assert.deepEqual(Object.keys(result), ["data_url"]);
+      const { width, height } = nativeImage.createFromDataURL(result.data_url).getSize();
+      assert.deepEqual([width, height], sizes[i], ext + " " + variant);
+    }
+    drafts.discard([item!.attachment_id]);
+    assert.deepEqual(readFileSync(path), bytes);
+  }
+  console.log("PASS: draft PNG, JPG, JPEG, WebP and GIF previews via isolated preload, originals unchanged");
+}
 
 app.whenReady().then(async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-sent-preview-"));
@@ -53,6 +92,7 @@ app.whenReady().then(async () => {
     window.webContents.on("console-message", (event) => { if (event.level === "error") errors.push(event.message); });
     await window.loadFile(resolve(process.argv[3]!));
     const js = (source: string) => window!.webContents.executeJavaScript(source);
+    await verifyDraftImages(root, js);
     const waitFor = (condition: string) => js(`new Promise((resolve,reject)=>{let tries=0;const timer=setInterval(()=>{
       if(${condition}){clearInterval(timer);resolve(true)}else if(++tries>250){clearInterval(timer);reject(new Error('Timed out: '+document.body.innerText))}
     },20)})`);

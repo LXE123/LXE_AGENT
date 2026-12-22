@@ -69,7 +69,7 @@ import { prepareClipboardScreenshot } from "./main/conversations/inbound-image";
 import { DesktopCloudEnrollmentManager } from "./main/cloud/rules/cloud-enrollment";
 import { DesktopConfigStore, readDesktopLoggingEnvironment } from "./main/config-store";
 import { ensureStartupSecretsReady } from "./main/config-store/secrets-recovery";
-import { attachmentThumbnail } from "./main/conversations/attachment-thumbnail";
+import { draftImageSource } from "./main/conversations/attachment-thumbnail";
 import { DesktopCloudContextClient } from "./main/cloud/cloud-context";
 import { DesktopCloudProxy } from "./main/cloud/cloud-proxy";
 import { DesktopCloudService } from "./main/cloud/desktop-cloud";
@@ -718,7 +718,7 @@ async function bootstrap(): Promise<void> {
     fileReadText: (handle, range) => gateway.fileReadText(handle, range),
     previewDraftConversationFile: async (attachmentId, variant = "expanded") => {
       const [attachment] = conversationAttachments.resolve([attachmentId]);
-      return { data_url: await attachmentThumbnail(attachment!.path, variant === "thumbnail" ? 320 : 1600) };
+      return draftImageSource(attachment!.path, variant);
     },
     discardConversationFiles: (attachmentIds) => conversationAttachments.discard(attachmentIds),
   };

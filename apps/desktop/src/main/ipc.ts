@@ -1,4 +1,5 @@
 import { validateTitlebarMenu } from "./app-shell/titlebar-menu";
+import type { DraftImageSource } from "../draft-image-preview";
 import { validateConversationLinkMenu } from "./conversations/conversation-link-menu";
 import { isAmazonV2Settings } from "./lxeskill/amazon-v2-settings";
 import { fileResult } from "./file-preview/errors";
@@ -81,7 +82,7 @@ export interface DesktopIpcApplication {
   registerConversationFiles(paths: string[]): DesktopInputAttachmentPayload[];
   registerPastedConversationText(text: unknown, name: unknown): Promise<DesktopDraftAttachmentPayload>;
   registerPastedConversationFiles(input: unknown): DesktopDraftAttachmentPayload[];
-  previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<{ data_url: string }>;
+  previewDraftConversationFile(attachmentId: string, variant?: "thumbnail" | "expanded"): Promise<DraftImageSource>;
   discardConversationFiles(attachmentIds: string[]): void;
 }
 
