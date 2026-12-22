@@ -39,6 +39,34 @@
 .skill-task-start { display: flex; align-items: center; gap: var(--space-12); flex-wrap: wrap; }
 .skill-task-range { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
 
+/* The picker owns positioning, focus restoration and light dismissal. */
+.ui-picker-popup:has(.skill-task-search) { width: anchor-size(width); }
+.skill-task-search { display: grid; gap: var(--space-4); min-width: 0; }
+.skill-task-search [role="listbox"] { max-height: min(36vh, 240px); overflow: auto; overscroll-behavior: contain; }
+.skill-task-search [role="option"] {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-8);
+  padding: var(--space-8) var(--space-10); border-radius: var(--radius-sm);
+  font-size: var(--font-size-ui); overflow-wrap: anywhere; cursor: pointer;
+}
+.skill-task-search [role="option"]:is([data-active], :hover) { background: var(--fill); }
+.skill-task-search [role="option"][aria-selected="true"] { color: var(--accent); }
+.skill-task-search [role="status"] { text-align: center; color: var(--text-muted); font-size: var(--font-size-small); }
+
+.skill-task-text-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-4); }
+
+.skill-task-advanced { min-width: 0; border-top: 1px solid var(--border); padding-top: var(--space-12); }
+.skill-task-advanced summary {
+  display: flex; gap: var(--space-6); align-items: center; cursor: pointer;
+  font-size: var(--font-size-ui); color: var(--text); min-height: var(--control-xs);
+}
+.skill-task-advanced[open] summary svg { transform: rotate(90deg); }
+.skill-task-advanced summary .skill-task-count {
+  flex: 1; min-width: 0; text-align: right; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.skill-task-advanced[open] summary .skill-task-count { display: none; }
+.skill-task-advanced > div { display: grid; gap: var(--space-20); margin-top: var(--space-16); }
+
 .skill-task-dropzone {
   display: grid; justify-items: start; gap: var(--space-6); padding: var(--space-12);
   border: 1px dashed var(--border); border-radius: var(--radius-md);

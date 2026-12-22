@@ -456,5 +456,65 @@
     "title": "relative inclusive span exceeds limit",
     "yaml": "version: 1\ntasks:\n  - id: a\n    title: Title\n    summary: Summary\n    fields:\n      - {id: f, label: F, type: date-range, max_days: 2, default: {start: today-1, end: today+1}}\n",
     "error": "tasks[0].fields[0].default: range exceeds max_days"
+  },
+  {
+    "title": "advanced multiline description",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, advanced: true, multiline: true, default: \"A\\nB\", max_length: 3}\n",
+    "error": null
+  },
+  {
+    "title": "token limits after trimming and deduplication",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiple: true, split: tokens, min_items: 2, max_items: 2, pattern: '^[AB]$', default: 'A，B；A B'}\n",
+    "error": null
+  },
+  {
+    "title": "legacy line keeps spaces and punctuation",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiple: true, max_items: 1, default: 'two words，comma'}\n",
+    "error": null
+  },
+  {
+    "title": "invalid disclosure flag",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, advanced: 1}\n",
+    "error": "tasks[0].fields[0].advanced: must be true or false"
+  },
+  {
+    "title": "conflicting text shapes",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiline: true, multiple: true}\n",
+    "error": "tasks[0].fields[0].multiline: cannot combine with multiple"
+  },
+  {
+    "title": "scalar cannot opt into tokens",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, split: tokens}\n",
+    "error": "tasks[0].fields[0].split: expected tokens with multiple: true"
+  },
+  {
+    "title": "no arbitrary token regex",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiple: true, split: foo}\n",
+    "error": "tasks[0].fields[0].split: expected tokens with multiple: true"
+  },
+  {
+    "title": "scalar cannot have batch limits",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, min_items: 2}\n",
+    "error": "tasks[0].fields[0].min_items: expected a positive integer with multiple: true"
+  },
+  {
+    "title": "fractional batch size",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiple: true, max_items: 1.1}\n",
+    "error": "tasks[0].fields[0].max_items: expected a positive integer with multiple: true"
+  },
+  {
+    "title": "inverted batch bounds",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiple: true, min_items: 3, max_items: 2}\n",
+    "error": "tasks[0].fields[0].min_items: must not exceed max_items"
+  },
+  {
+    "title": "duplicate default values cannot meet the minimum",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiple: true, split: tokens, min_items: 2, default: 'A A'}\n",
+    "error": "tasks[0].fields[0].default: violates min_items: 2"
+  },
+  {
+    "title": "too many default values",
+    "yaml": "version: 1\ntasks:\n  - id: test\n    title: T\n    summary: S\n    fields:\n      - {id: f, label: F, type: text, multiple: true, split: tokens, max_items: 1, default: 'A;B'}\n",
+    "error": "tasks[0].fields[0].default: violates max_items: 1"
   }
 ]

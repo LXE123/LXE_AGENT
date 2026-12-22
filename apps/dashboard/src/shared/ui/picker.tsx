@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Popover } from "./popover";
-import { SelectButton } from "./field";
+import { FieldContextReset, SelectButton } from "./field";
 import { useUiText } from "../i18n";
 
 export function Picker({ name, label, value, children, wide = false, placeholder, disabled, invalid, describedBy }: {
@@ -28,7 +28,7 @@ export function Picker({ name, label, value, children, wide = false, placeholder
       onClick={event => { event.preventDefault(); setOpen(!open); }}>{displayValue}</SelectButton>
     <Popover id={id} ref={popup} open={open} onOpenChange={setOpen} anchor={trigger} placement="bottom-end"
       role="group" aria-label={label} className={wide ? "ui-picker-popup ui-calendar-popup" : "ui-picker-popup"}>
-      {open && children(close)}
+      {open && <FieldContextReset>{children(close)}</FieldContextReset>}
     </Popover>
   </div>;
 }

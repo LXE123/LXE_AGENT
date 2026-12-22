@@ -4,15 +4,16 @@ import { useUiText, type UiText } from "../../shared/i18n";
 import { Button } from "../../shared/ui/button";
 import { CheckboxChip, Switch } from "../../shared/ui/choice";
 import { DateField } from "../../shared/ui/date-field";
-import { Field, Input, Select, Textarea } from "../../shared/ui/field";
-import { dateProblem, resolvedDateBounds, type SkillTaskFormValue, type SkillTaskProblem } from "./skill-task-run";
+import { Field, Input, Textarea } from "../../shared/ui/field";
+import { TaskChoice } from "./skill-task-choice";
+import { taskTextInput, dateProblem, resolvedDateBounds, type SkillTaskFormValue, type SkillTaskProblem } from "./skill-task-run";
 
 type Copy = UiText["skillTask"];
 const toggled = <T,>(items: readonly T[], item: T) => items.includes(item) ? items.filter(value => value !== item) : [...items, item];
 
 export function problemText(copy: Copy, problem: SkillTaskProblem): string {
   switch (problem.kind) {
-    case "min": case "max": case "too_long": case "max_days": return copy.problems[problem.kind](problem.limit);
+    case "min": case "max": case "too_long": case "min_items": case "max_items": case "max_days": return copy.problems[problem.kind](problem.limit);
     case "date_min": case "date_max": return copy.problems[problem.kind](problem.limit);
     case "pattern": return copy.problems.pattern(problem.values);
     default: return copy.problems[problem.kind];
@@ -64,25 +65,35 @@ export function TaskField({ copy, field, today, value, problem, disabled, onChan
         {message && <p className="skill-task-error" role="alert" id={`${descriptionId}-error`}>{message}</p>}
       </fieldset>;
     }
-    case "text":
-      return <Field label={field.label} optional={optional} error={error}
-        hint={field.multiple ? [copy.oneLine, field.help].filter(Boolean).join(" ") : field.help}>
-        {field.multiple
-          ? <Textarea rows={4} value={value as string} placeholder={field.placeholder} disabled={disabled} onChange={event => onChange(event.target.value)} />
-          : <Input value={value as string} placeholder={field.placeholder} maxLength={field.max_length} disabled={disabled} onChange={event => onChange(event.target.value)} />}
+    case "text": {
+      const raw = value as string;
+      const props = { value: raw, placeholder: field.placeholder, disabled };
+      if (!field.multiple && !field.multiline) return <Field label={field.label} optional={optional} error={error} hint={field.help}>
+        <Input {...props} maxLength={field.max_length} onChange={event => onChange(event.target.value)}/>
       </Field>;
+      const { values, duplicates, invalid, problem: live } = taskTextInput(field, raw);
+      // Counts update while typing. A partial token or an unfinished list can still become valid.
+      const overLimit = live?.kind === "max_items" || live?.kind === "too_long";
+      const message = error ?? (overLimit ? problemText(copy, live) : undefined);
+      const hint = field.multiple ? [field.split ? copy.tokenHint : copy.oneLine, field.help].filter(Boolean).join(" ") : field.help;
+      return <Field label={field.label} optional={optional} error={message} hint={hint}>
+        <Textarea {...props} rows={4} data-grow onChange={event => onChange(event.target.value)}/>
+        <div className="skill-task-text-meta">
+          <span className="skill-task-count" aria-live="polite">{field.multiple
+            ? copy.items(values.length - invalid.length, duplicates, invalid.length)
+            : copy.characters([...raw.trim()].length, field.max_length)}</span>
+          {duplicates > 0 && <Button variant="ghost" size="sm" className="skill-task-link workbench-action"
+            disabled={disabled} onClick={() => onChange(values.join("\n"))}>{copy.tidy}</Button>}
+        </div>
+      </Field>;
+    }
     case "number":
       return <Field label={field.label} optional={optional} error={error} hint={field.help}>
         <Input type="number" inputMode={field.integer ? "numeric" : "decimal"} value={value as string} min={field.min} max={field.max}
           step={field.integer ? 1 : "any"} disabled={disabled} onChange={event => onChange(event.target.value)} />
       </Field>;
     case "choice":
-      return <Field label={field.label} optional={optional} error={error} hint={field.help}>
-        <Select value={value as string} disabled={disabled} onChange={event => onChange(event.target.value)}>
-          {field.default === undefined ? <option value="">{copy.choose}</option> : null}
-          {field.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </Select>
-      </Field>;
+      return <TaskChoice field={field} value={value as string} disabled={disabled} error={error} onChange={onChange}/>;
     case "multi-choice": {
       const picked = value as string[];
       const all = picked.length === field.options.length;

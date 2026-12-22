@@ -61,6 +61,12 @@ export const workbenchZh = {
     noWorkspace: "找不到默认工作区，请先在设置里确认工作区目录。",
     restorePermissionFailed: (detail: string) => `还原会话权限失败：${detail}`,
     selectAll: "全选", clear: "清空", choose: "请选择", on: "开", off: "关", oneLine: "每行一个。",
+    unset: "不指定", advanced: "更多选项", advancedEmpty: "未设置", tokenHint: "用空格、逗号、分号或换行分隔。",
+    items: (ok: number, repeated: number, bad: number) => [
+      `有效 ${ok} 项`, repeated && `重复 ${repeated} 项`, bad && `格式有误 ${bad} 项`,
+    ].filter(Boolean).join(" · "),
+    tidy: "整理并去重", characters: (n: number, max?: number) => max ? `${n} / ${max} 字符` : `${n} 字符`,
+    searchOptions: "搜索名称或代码", noOptions: "没有匹配的选项",
     chooseFiles: "选择文件", stagingFiles: "正在暂存文件…", dropOneFile: "可拖入一个文件。重新选择可替换。",
     dropMultipleFiles: (limit: number) => `可拖入或多选文件，最多 ${limit} 个。`,
     fileExtensions: (list: string) => `支持 ${list}。`,
@@ -73,6 +79,7 @@ export const workbenchZh = {
     viewingPast: (when: string) => `正在查看 ${when} 的运行。`, backToLatest: "回到最新",
     fixFields: "有参数需要修改，见表单中的提示。",
     problems: {
+      min_items: (n: number) => `去重后至少需要 ${n} 项。`, max_items: (n: number) => `去重后最多允许 ${n} 项。`,
       required: "必填。", pick: "至少选择一项。", number: "请填写数字。", integer: "请填写整数。",
       file: "请至少选择一个文件。",
       partial_range: "请同时选择开始和结束日期。", date_order: "开始日期不能晚于结束日期。",
@@ -183,6 +190,12 @@ export const workbenchEn: typeof workbenchZh = {
     noWorkspace: "No default workspace found. Check the workspace folder in Settings first.",
     restorePermissionFailed: (detail: string) => `Could not restore the conversation permissions: ${detail}`,
     selectAll: "Select all", clear: "Clear", choose: "Choose…", on: "On", off: "Off", oneLine: "One per line.",
+    unset: "None", advanced: "More options", advancedEmpty: "Not set", tokenHint: "Separate with spaces, commas, semicolons or line breaks.",
+    items: (ok: number, repeated: number, bad: number) => [
+      `${ok} valid`, repeated && `${repeated} repeated`, bad && `${bad} invalid`,
+    ].filter(Boolean).join(" · "),
+    tidy: "Remove duplicates", characters: (n: number, max?: number) => max ? `${n} / ${max} characters` : `${n} characters`,
+    searchOptions: "Search by label or code", noOptions: "No matching options",
     chooseFiles: "Choose files", stagingFiles: "Staging files…", dropOneFile: "Drop one file here. Choose again to replace it.",
     dropMultipleFiles: (limit: number) => `Drop or select up to ${limit} files.`,
     fileExtensions: (list: string) => `Accepted extensions: ${list}.`,
@@ -195,6 +208,7 @@ export const workbenchEn: typeof workbenchZh = {
     viewingPast: (when: string) => `Viewing the run from ${when}.`, backToLatest: "Back to latest",
     fixFields: "Some inputs need fixing; see the notes in the form.",
     problems: {
+      min_items: (n: number) => `Enter at least ${n} distinct items.`, max_items: (n: number) => `Enter at most ${n} distinct items.`,
       required: "Required.", pick: "Select at least one.", number: "Enter a number.", integer: "Enter a whole number.",
       file: "Select at least one file.",
       partial_range: "Select both a start and an end date.", date_order: "Start must be on or before end.",

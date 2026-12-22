@@ -18,6 +18,11 @@ interface FieldContextValue {
 
 const FieldContext = createContext<FieldContextValue | null>(null);
 
+/** A nested control outside the labelled input must not inherit its id, hints or errors. */
+export function FieldContextReset({ children }: { children: ReactNode }) {
+  return <FieldContext.Provider value={null}>{children}</FieldContext.Provider>;
+}
+
 interface ControlOwnProps {
   /** md (36px, 13px text) is the default; sm (28px, 12px text) is for compact rows and toolbars. */
   size?: ControlSize;
