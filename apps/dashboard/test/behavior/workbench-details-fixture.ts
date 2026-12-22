@@ -19,7 +19,18 @@ export function createWorkbenchDetailsFixture(calls: { operation: string; input?
     desktop: {
       selectConversationFiles: async options => {
         calls.push({ operation: "selectFiles", input: options });
+        if (options?.extensions?.includes("png")) {
+          return [{ attachment_id: "selected-photo", name: "photo.png", media_type: "image/png", size_bytes: 1024 }];
+        }
         return [{ attachment_id: "selected-invoice", name: "invoice.xlsx", media_type: "application/octet-stream", size_bytes: 512 }];
+      },
+      previewDraftConversationFile: async (id, variant) => {
+        calls.push({ operation: "previewDraft", input: { id, variant } });
+        if (id === "drop-broken.png") throw new Error("Image could not be decoded");
+        const canvas = document.createElement("canvas");
+        canvas.width = variant === "thumbnail" ? 160 : 800;
+        canvas.height = canvas.width / 2;
+        return { data_url: canvas.toDataURL() };
       },
       stageDroppedConversationFiles: async files => {
         calls.push({ operation: "dropFiles", input: files.map(file => file.name) });

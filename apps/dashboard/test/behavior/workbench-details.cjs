@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const { mkdirSync, writeFileSync } = require("node:fs");
 const { join } = require("node:path");
 
-module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) => {
+module.exports = async ({ win, js, step, load, waitFor, click, key, settle, state }) => {
   const storageKey = (what) => `lxe.workbench.skill-task.amazon-fba-capacity-report/capacity-report.${what}.v1`;
   // Open the requested directory through the workbench Home navigation.
   const open = async (index, language = "zh", group = "tools", beforeOpen) => {
@@ -642,6 +642,56 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     const full = (await state()).calls.filter(call => call.operation === "sessions.send").at(-1);
     assert.equal(full.input.session_id, "task-full-session-1");
     assert.deepEqual(full.input.attachment_ids, ["selected-invoice"]);
+  });
+  await step("Task files preview only images, page within a field and preserve the submitted attachment order", async () => {
+    await openFileTask([
+      { id: "product", label: "商品原图", type: "file", multiple: false, required: true, extensions: ["png"] },
+      { id: "refs", label: "参考文件", type: "file", multiple: true, required: false },
+    ], false);
+    const fields = ".skill-task-input-files", zone = ".skill-task-dropzone";
+    const refs = fields + ":last-of-type", dialog = ".sent-image-dialog[open]";
+    await waitFor(`document.querySelectorAll('${zone}').length === 2`, "image fields ready");
+    await click(".skill-task-chips input");
+    await click(zone + " button");
+    await waitFor("document.querySelector('.skill-task-thumbnail img')?.naturalWidth === 160", "selected image thumbnail");
+    await click(".skill-task-image [aria-haspopup=dialog]");
+    await waitFor("document.querySelector('.image-preview-stage img')?.naturalWidth === 800", "expanded image on demand");
+    assert.equal(await js("document.querySelector('.image-pager')"), null);
+    await key("Escape");
+    await waitFor("!document.querySelector('.sent-image-dialog')", "single preview dismissed");
+    await js(`(() => {
+      const dataTransfer = new DataTransfer();
+      for (const name of ["front.png", "side.png", "notes.pdf", "back.png", "broken.png"]) {
+        dataTransfer.items.add(new File(["1"], name, { type: name.endsWith(".png") ? "image/png" : "application/pdf" }));
+      }
+      document.querySelector('${refs} ${zone}').dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer }));
+    })()`);
+    await waitFor(`document.querySelectorAll('${refs} .skill-task-thumbnail img').length === 3 &&
+      document.querySelector('${refs} li:last-child').textContent.includes("文件预览失败")`, "mixed thumbnails with failure");
+    const previews = (await state()).calls.filter(c => c.operation === "previewDraft").map(c => c.input);
+    assert.equal(previews.some(p => p.id.endsWith("pdf")), false);
+    assert.deepEqual(previews.filter(p => p.variant === "expanded").map(p => p.id), ["selected-photo"]);
+    const positions = await js(`Array.from(document.querySelectorAll('${refs} li'), e => [e.offsetLeft, e.offsetTop])`);
+    assert.ok(positions[0][0] < positions[1][0] && positions[0][1] === positions[1][1]);
+    assert.ok(positions[2][1] > positions[1][1] && positions[3][1] > positions[2][1]);
+    await click(refs + " li:last-child .skill-task-image-caption button");
+    assert.equal(await js(`document.querySelector('${dialog}')`), null);
+    assert.ok((await state()).calls.some(c => c.operation === "discardFiles" && c.input.includes("drop-broken.png")));
+    await click(refs + " li:nth-child(2) [aria-haspopup=dialog]");
+    await waitFor("document.querySelector('.image-pager')?.textContent.includes('2 / 3')", "only images in this field");
+    await key("Right");
+    await waitFor("document.querySelector('.image-preview-stage img')?.alt === 'back.png'", "navigate past document");
+    await click(".image-pager button:first-child");
+    await waitFor("document.querySelector('.image-preview-stage img')?.alt === 'side.png'", "navigate back");
+    await key("Escape");
+    await waitFor(`!document.querySelector('${dialog}')`, "gallery dismissed");
+    win.setContentSize(480, 900); await settle(); await noOverflow();
+    win.setContentSize(1200, 900); await settle();
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-state')?.dataset.state === 'completed'", "mixed files sent");
+    assert.deepEqual((await state()).calls.find(call => call.operation === "sessions.send").input.attachment_ids,
+      ["selected-photo", "drop-front.png", "drop-side.png", "drop-notes.pdf", "drop-back.png"]);
+    assert.equal(await js("document.querySelector('.skill-task-attachments')"), null);
   });
   await step("A failed Full access attachment send restores the reused blank session or reports both errors", async () => {
     await openFileTask([invoiceField], true);

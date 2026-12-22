@@ -8,7 +8,7 @@ import { join, resolve } from "node:path";
 import { IPC_CHANNELS } from "../../src/ipc-channels";
 import { DesktopConversationAttachmentService } from "../../src/main/conversations/conversation-attachments";
 import { validateDraftImagePreviewVariant } from "../../src/main/ipc-validation";
-import { attachmentThumbnail } from "../../src/main/conversations/attachment-thumbnail";
+import { draftImageSource } from "../../src/main/conversations/attachment-thumbnail";
 import { ElectronInboundImageProcessor, prepareClipboardScreenshot } from "../../src/main/conversations/inbound-image";
 import { prepareConversationAttachments } from "../../src/main/conversations/conversation-submission";
 import { readClipboardFilePaths } from "../../src/main/conversations/clipboard-files";
@@ -129,7 +129,7 @@ async function run() {
       if (variant === "thumbnail" && previewMode === "invalid") writeFileSync(imagePath, "not an image");
       if (variant === "thumbnail" && previewMode === "discarded") service.discard([id]);
       const [item] = service.resolve([id]);
-      return { data_url: await attachmentThumbnail(item!.path, variant === "thumbnail" ? 320 : 1600) };
+      return draftImageSource(item!.path, variant);
     });
     ipcMain.handle(IPC_CHANNELS.discardConversationFiles, (_event, ids) => service.discard(ids));
     window = new BrowserWindow({ show: false, width: 850, height: 400, webPreferences: { preload, contextIsolation: true, sandbox: true } });

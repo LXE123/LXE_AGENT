@@ -12,6 +12,7 @@ import type {
 } from "@lxe/desktop-protocol";
 import { IPC_CHANNELS } from "./ipc-channels";
 import { prepareConversationPaste } from "./conversation-paste";
+import { renderDraftPreview, type DraftImageSource } from "./draft-image-preview";
 
 type IpcListener = (event: unknown, ...arguments_: unknown[]) => void;
 
@@ -100,7 +101,8 @@ export function createDesktopBridge(
         );
       },
       previewDraftConversationFile: (attachmentId, variant) =>
-        ipc.invoke(IPC_CHANNELS.previewDraftConversationFile, attachmentId, ...(variant === undefined ? [] : [variant])),
+        ipc.invoke<DraftImageSource>(IPC_CHANNELS.previewDraftConversationFile, attachmentId,
+          ...(variant === undefined ? [] : [variant])).then(renderDraftPreview),
       discardConversationFiles: (attachmentIds) =>
         ipc.invoke(IPC_CHANNELS.discardConversationFiles, attachmentIds),
       stagePastedConversationText: (text, name) => ipc.invoke(IPC_CHANNELS.stagePastedConversationText, text, name),
