@@ -45,6 +45,7 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
     expect(client.instructions).toContain("read_network_requests");
     expect(client.instructions).toContain("read_console_messages");
     expect(client.instructions).toContain("viewportResetNotice");
+    expect(client.instructions).toContain("userInputNotice");
     const servers = [...managed, ...loadMcpConfig("config/mcp_servers.default.json", {}).servers];
     const directory = renderMcpServerDirectory({ servers }, "desktop", {
       serverInstructions: name => name === "browser" ? client.instructions : undefined,
@@ -211,6 +212,7 @@ test("real sidebar WebContentsViews support fourteen browser operations, hidden 
       }
       expect(out).toContain("BROWSER_CAPTURE_OK");
       expect(out).toContain("BROWSER_COMPUTER_OK");
+      expect(out).toContain("BROWSER_USER_INPUT_OK");
       expect(out).toContain("BROWSER_READING_OK");
       expect(out).toContain("BROWSER_WAIT_OK");
       expect(out).toContain("BROWSER_RESIZE_OK");

@@ -123,11 +123,11 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
       if (i) await page({ action: "key" });
       const result = await observed(wc, signal, "keydown", () => {
         current();
-        wc.sendInputEvent(down);
+        tab.userInput.send(wc, down);
         try {
-          if (char) wc.sendInputEvent({ ...down, type: "char", keyCode: char });
+          if (char) tab.userInput.send(wc, { ...down, type: "char", keyCode: char });
         } finally {
-          if (!wc.isDestroyed()) wc.sendInputEvent({ ...down, type: "keyUp" });
+          if (!wc.isDestroyed()) tab.userInput.send(wc, { ...down, type: "keyUp" });
         }
       });
       // macOS normally implements Cmd+A via the focused application menu.
@@ -166,7 +166,7 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
   };
   const move = ([x, y]: Point, pressed = false) => {
     current();
-    wc.sendInputEvent({ type: "mouseMove", x, y, ...(pressed && { button: "left", modifiers: ["leftbuttondown"] }) });
+    tab.userInput.send(wc, { type: "mouseMove", x, y, ...(pressed && { button: "left", modifiers: ["leftbuttondown"] }) });
   };
   // Only retry locating a covered ref. Recompute its position each time,
   // including after hover, and never replay a press or follow a replacement.
@@ -199,7 +199,7 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
     const horizontal = dir === "left" || dir === "right";
     await observed(wc, signal, "wheel", () => {
       current();
-      wc.sendInputEvent({ type: "mouseWheel", x, y, canScroll: true, hasPreciseScrollingDeltas: true,
+      tab.userInput.send(wc, { type: "mouseWheel", x, y, canScroll: true, hasPreciseScrollingDeltas: true,
         deltaX: horizontal ? delta : 0, deltaY: horizontal ? 0 : delta });
     });
     await paint(wc, signal, background);
@@ -217,7 +217,7 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
       await observed(wc, signal, "mousedown", () => {
         current();
         if (button === "right") tab.suppressMenuUntil = Date.now() + 500;
-        wc.sendInputEvent({ type: "mouseDown", x, y, button, clickCount, modifiers: mods });
+        tab.userInput.send(wc, { type: "mouseDown", x, y, button, clickCount, modifiers: mods });
         pressed = true;
       });
       if (action === "left_click_drag") {
@@ -235,7 +235,7 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
         last = end;
       }
     } finally {
-      if (pressed && !wc.isDestroyed()) wc.sendInputEvent({ type: "mouseUp", x: last[0], y: last[1], button, clickCount, modifiers: mods });
+      if (pressed && !wc.isDestroyed()) tab.userInput.send(wc, { type: "mouseUp", x: last[0], y: last[1], button, clickCount, modifiers: mods });
     }
   }
   return { ok: true };

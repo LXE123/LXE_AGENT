@@ -84,8 +84,8 @@ export class ManualToolsService {
       case "terminal.resize": return this.terminals.resize(sessionId, id, call.input.cols, call.input.rows);
       case "terminal.close": await this.creating.get(`terminal.create:${id}`)?.catch(() => {}); return this.terminals.close(sessionId, id);
       case "browser.mount": return this.browsers.mountExisting(sessionId, id);
-      case "browser.navigate": return this.browsers.navigate(sessionId, id, call.input.url);
-      case "browser.command": return this.browsers.command(sessionId, id, call.input.command);
+      case "browser.navigate": return this.browsers.navigate(sessionId, id, call.input.url, "toolbar");
+      case "browser.command": return this.browsers.command(sessionId, id, call.input.command, "toolbar");
       case "browser.viewport": return this.browsers.chooseSize(sessionId, id, call.input.size);
       case "browser.storage": return this.browsers.storage.mode;
       case "browser.changeStorage": {

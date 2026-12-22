@@ -138,12 +138,16 @@ export async function checkNetwork(browsers: ManualBrowsers, call: Call, other: 
     await script("console.log('before-close')");
     assert.equal((await logs("before-close")).total, 1);
     const beforeClose = await one("/after");
+    wc.sendInputEvent({ type: "keyDown", keyCode: "Shift" });
+    wc.sendInputEvent({ type: "keyUp", keyCode: "Shift" });
     channel.abort();
     assert(!wc.debugger.isAttached());
     await wc.executeJavaScript("console.log('offline'); fetch('/offline').then(r => r.text())");
     const reconnect = new AbortController();
     browsers.recordDiagnostics(reconnect.signal);
-    assert.equal((await read({ urlPattern: "/offline" })).total, 0);
+    const afterReconnect = await read({ urlPattern: "/offline" });
+    assert.equal(afterReconnect.total, 0);
+    assert.equal(afterReconnect.userInputNotice, undefined);
     await assert.rejects(read({ requestId: beforeClose.requestId }), /Unknown or expired/);
     await script("await fetch('/online').then(r => r.text())");
     assert.equal((await one("/online")).status, 200);

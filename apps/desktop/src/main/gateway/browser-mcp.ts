@@ -118,7 +118,11 @@ export async function executeBrowser(service: ManualToolsService, request: Deskt
       if (readRevision !== undefined && (readRevision !== tab.revision || ticket?.isLoadingMainFrame())) {
         throw new Error("Page changed during read. Read it again.");
       }
-      const result = json({ ...viewportFields(tab, request.caller.turn_id, shot?.info), ...value });
+      // Consume shared-use notes on observations and actions, not tab management,
+      // navigation, viewport changes or waits.
+      const userInputNotice = name === "navigate" || name === "resize_window" || args.action === "wait"
+        ? undefined : tab.userInput.takeNotice();
+      const result = json({ ...viewportFields(tab, request.caller.turn_id, shot?.info), ...value, userInputNotice });
       if (shot) result.content.unshift(shot.image);
       return result;
     }
@@ -247,6 +251,7 @@ const browserInstructions = `Use LXE's built-in sidebar browser for interactive 
 - When the user needs to take over, use tabs_select with handoff: true. Check paneState. If it is not displayed, tell the user how to find the tab in this conversation. A cancelled navigation may still complete. Inspect the tab before retrying.
 - Use resize_window for responsive layouts or colorScheme. Respect user-selected sizes in tabs_context. Agent sizes last across navigation until reset, turn end or pane width changes. Use preset=desktop to return to responsive sizing. Take a fresh screenshot after resizing and use its frame coordinates.
 - When summarizing page tool results in codemode, keep viewportContext (emulated size and owner) and any one-time viewportResetNotice. After a reset, discard old coordinates.
+- Keep userInputNotice when summarizing results. The user may have changed the page or keyboard focus. Check the current target before acting again.
 - Use get_page_text for article text, read_page for structure and states, find to locate elements, or computer with action=screenshot to see the layout. Combine these as needed.
 - Use read_page with filter=interactive for controls in the viewport, or pass ref_id to inspect a subtree. If truncated, narrow the scope or increase max_chars.
 - Use computer with action=wait and until_text, until_text_gone or until_url. All conditions must hold together. Check isError, then parse result.content[0].text as JSON. Continue automatically only on status=met. For never_seen, not_met or not_checked, inspect the tab before acting or retrying.

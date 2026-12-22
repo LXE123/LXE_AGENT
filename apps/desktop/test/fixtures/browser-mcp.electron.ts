@@ -9,6 +9,7 @@ import { checkLifecycle } from "./browser-lifecycle";
 import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
+import { checkUserInput } from "./browser-user-input";
 import { checkReading } from "./browser-reading";
 import { checkWait } from "./browser-wait";
 import { checkResize } from "./browser-resize";
@@ -155,6 +156,7 @@ void app.whenReady().then(async () => {
   await checkBrowserMask(background.contents!, args => remote("computer", args));
   await checkComputer(win, background, find, (args, signal) => remote("computer", args, signal),
     args => local("computer", { tabId, ...args }), await find("City", local));
+  await checkUserInput(service, local, remote, tabId, url);
   assert.match((await local("read_page", { tabId })).content, /\] p Pari\b/);
   await checkResize(win, service, local, session("resize"), tabId, url);
   // Unlike a window created with show:false, a tray window has already been on screen.

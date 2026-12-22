@@ -7,6 +7,7 @@ import { BrowserActivity, canSuspendBrowser } from "./browser-activity";
 import { captureBrowserPage } from "./browser-capture";
 import { fitsFrame, type Frame } from "./browser-coordinates";
 import { runBrowserInput } from "./browser-input";
+import { BrowserUserInput } from "./browser-user-input";
 import { evaluatePage } from "./browser-javascript";
 import { BrowserCdp } from "./browser-cdp";
 import type { BrowserInput } from "../gateway/browser-tools";
@@ -15,6 +16,7 @@ import { WindowTabBudget, type TrackedPage } from "./tab-budget";
 
 export interface Browser {
   emulation: BrowserEmulation;
+  userInput: BrowserUserInput;
   activity: BrowserActivity;
   navigation?: Navigation;
   cdp?: BrowserCdp;
@@ -75,6 +77,7 @@ export class ManualBrowsers {
       delete this.recording;
       for (const tab of this.items.values()) {
         tab.activity.clear();
+        tab.userInput = new BrowserUserInput();
         tab.cdp?.close();
         delete tab.cdp;
         tab.emulation.reset();
@@ -215,7 +218,7 @@ export class ManualBrowsers {
 
   private newTab(owner: WebContents, profile: Session, sessionId: string, id: string, url: string): Browser {
     const tab: Browser = { owner, profile, emulation: new BrowserEmulation(), get contents() { return this.view?.webContents; },
-      activity: new BrowserActivity(), restoring: false, favicon: null, revision: 0, ready: false,
+      activity: new BrowserActivity(), userInput: new BrowserUserInput(), restoring: false, favicon: null, revision: 0, ready: false,
       budgetPage: this.budgetFor(owner).track(`chat:${sessionId}`, {
         isLive: () => !!tab.contents && !tab.contents.isDestroyed(),
         isBusy: () => !!tab.operating || tab.activity.active || tab.emulation.syncing ||
@@ -289,6 +292,9 @@ export class ManualBrowsers {
       } catch (error) { warn(error); }
       return { action: "deny" };
     });
+    wc.on("input-event", (_event, input) => {
+      if (tab.contents === wc && tab.display !== "capture") tab.userInput.observe(input.type);
+    });
     wc.on("before-mouse-event", (event, input) => {
       if (tab.contents !== wc) return;
       // The JPEG is still being prepared. The native child must not consume a
@@ -304,7 +310,7 @@ export class ManualBrowsers {
       if (input.type !== "keyDown" || input.key.toLowerCase() !== "r" || !refreshModifier || input.alt || input.shift) return;
       if (tab.contents !== wc || !tab.budgetPage.visible) return;
       event.preventDefault();
-      if (!input.isAutoRepeat) this.command(sessionId, id, "reload");
+      if (!input.isAutoRepeat) this.command(sessionId, id, "reload", "toolbar");
     });
     wc.on("context-menu", (_event, params) => {
       if (tab.suppressMenuUntil && Date.now() < tab.suppressMenuUntil) {
@@ -343,6 +349,7 @@ export class ManualBrowsers {
     };
     wc.on("did-navigate", (_event, url) => {
       if (tab.contents !== wc) return;
+      tab.userInput.leftPage();
       tab.ready = false; commit(url);
     });
     wc.on("dom-ready", () => { if (tab.contents === wc) tab.ready = true; });
@@ -401,10 +408,11 @@ export class ManualBrowsers {
     this.emit({ kind: "browser.state", snapshot: { ...tab.snapshot } });
   }
 
-  navigate(sessionId: string, id: string, raw: string): void {
+  navigate(sessionId: string, id: string, raw: string, source?: "toolbar"): void {
     const tab = this.owned(sessionId, id);
     if (!tab) throw new Error("Browser tab not found");
     const url = this.validate(raw);
+    if (source === "toolbar") tab.userInput.usedToolbar();
     tab.snapshot.url = url; tab.snapshot.error = "";
     const wc = tab.contents;
     if (wc) {
@@ -421,11 +429,12 @@ export class ManualBrowsers {
     } else delete tab.history;
   }
 
-  command(sessionId: string, id: string, command: "back" | "forward" | "reload"): void {
+  command(sessionId: string, id: string, command: "back" | "forward" | "reload", source?: "toolbar"): void {
     const tab = this.owned(sessionId, id);
     if (!tab) throw new Error("Browser tab not found");
     const wc = tab.contents;
     if (!wc || wc.isDestroyed()) return;
+    if (source === "toolbar") tab.userInput.usedToolbar();
     tab.snapshot.error = "";
     this.prepare(tab);
     if (command === "reload") { tab.navigation = { target: wc.getURL() }; wc.reload(); return; }
@@ -624,6 +633,7 @@ export class ManualBrowsers {
 
   private release(tab: Browser): void {
     tab.activity.clear();
+    tab.userInput.leftPage();
     delete tab.navigation;
     tab.cdp?.close();
     delete tab.cdp;
