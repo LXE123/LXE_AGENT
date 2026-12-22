@@ -4,12 +4,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useUiText } from "../../shared/i18n";
 import { ICON } from "../../shared/icon-size";
 import type { WorkbenchView } from "../../shared/navigation";
-import { PickArtwork, PickTrail } from "./pick-artwork";
+import { BrandMark } from "../../shared/ui/brand-mark";
 import { Button, IconButton } from "../../shared/ui/button";
 import { SegmentedControl } from "../../shared/ui/choice";
-import { LoadingState } from "../../shared/ui/feedback";
+import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Select } from "../../shared/ui/field";
 import { Notice } from "../../shared/ui/notice";
+import { PickArtwork, PickTrail } from "./pick-artwork";
+import { propForPick } from "./pick-prop";
 import { errorText } from "./skill-task-run";
 import "./home.css";
 
@@ -44,7 +46,10 @@ export function WorkbenchHome({ cloud, shortcuts, ready, error, onOpen, onOpenTe
   </div>;
 }
 
-const marks = ["l", "x", "e"] as const;
+function letterAt(index: number, count: number) {
+  if (count === 1) return "x";
+  return index === 0 ? "l" : index === count - 1 ? "e" : "x";
+}
 
 function Recommendations({ open }: { open: HomeProps["onOpenTeamSkills"] }) {
   const { home: copy, openTeamSkills } = useUiText().workbenchIndex;
@@ -84,12 +89,17 @@ function Recommendations({ open }: { open: HomeProps["onOpenTeamSkills"] }) {
       !result ? <LoadingState layout="inline">{copy.loading}</LoadingState> :
       result.status === "login" ? <Notice action={<Button size="sm" onClick={showAll}>{copy.loginAction}</Button>}>{copy.login}</Notice> :
       result.status === "denied" ? <Notice tone="warning" action={<Button size="sm" onClick={() => open()}>{openTeamSkills}</Button>}>{copy.denied}</Notice> :
-      !picks.length ? <Notice action={<Button size="sm" onClick={() => open()}>{openTeamSkills}</Button>}>{copy.none}</Notice> :
-      <div className="home-picks" aria-live="polite">
+      !picks.length ? <div className="home-no-picks">
+        <BrandMark shape="pudding" />
+        <EmptyState layout="inline" role="status" action={
+          <Button variant="ghost" size="sm" trailingIcon={ChevronRight} onClick={() => open()}>{openTeamSkills}</Button>
+        }>{copy.none}</EmptyState>
+      </div> :
+      <div className="home-picks" data-count={picks.length} aria-live="polite">
         {picks.map((pick, i) => <div className="home-stop" key={pick.id}>
           <Button variant="plain" className="home-pick-action" onClick={() => open(`skill:${pick.id}`)}>
             <span className="home-pick">
-              <PickArtwork letter={picks.length === 1 ? "x" : marks[i]!} />
+              <PickArtwork letter={letterAt(i, picks.length)} prop={propForPick(pick)} />
               <strong>{pick.title}<ArrowUpRight size={ICON.md} aria-hidden /></strong>
               <span className="home-pick-reason">{pick.reason}</span>
               <span className="home-pick-topic">{pick.department} <ChevronRight size={ICON.xs} aria-hidden /> {pick.scene}</span>

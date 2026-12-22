@@ -89,7 +89,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor("document.querySelectorAll('.workbench-tool-card').length === 4", "four local tasks");
     const picks = [
       ["亚马逊部", "竞品调研", "Pango 商品详情与畅销榜", "快速查看类目畅销品，挑出值得深入分析的竞品。"],
-      ["Shopee部", "商品分析", "Shopee 商品详情", "查看商品价格、销量和买家评价，了解同类商品的表现。"],
+      ["Shopee部", "订单履约", "Shopee 店铺订单", "核对待处理订单和包裹，提前发现发货积压。"],
       ["亚马逊部", "关键词研究", "亚马逊 ABA 搜索词分析", "跟踪关键词热度排名，判断近期需求是持续增长还是短期波动。"],
     ].map(([department, scene, title, reason], i) => ({
       id: "46970b8d-5689-4781-897c-faf06baccf3" + i, department, scene, title, reason,
@@ -100,7 +100,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       window.lxe.desktop.teamRecommendations = async () => window.homeData; void 0`);
     await click(".workbench-index-header nav button:first-child");
     const count = n => "document.querySelectorAll('.home-pick').length === " + n;
+    const artwork = () => js(`[...document.querySelectorAll('.home-pick .pick-art')].map(el =>
+      [el.dataset.letter, el.dataset.prop, !!el.querySelector('.pick-prop > *')])`);
     await waitFor(count(3), "combined picks");
+    assert.deepEqual(await artwork(), [["l", "lens", true], ["x", "parcel", true], ["e", "chart", true]]);
     await win.setContentSize(1240, 820); await settle();
     await themes("workbench-home");
     assert.equal(await js(`[...document.querySelectorAll(".home-pick-action")].every(item =>
@@ -111,15 +114,66 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       const [mark, title, reason, topic] = [...pick.children].map(node => node.getBoundingClientRect());
       return mark.right <= title.left && mark.right <= reason.left && mark.right <= topic.left;
     })`), true, "narrow picks keep their text clear of the brand marks");
-    await win.setContentSize(1200, 900); await settle();
+    await win.setContentSize(1240, 820); await settle();
+    await click(".home-departments input[value='0']");
+    await waitFor(count(2), "two recommendations");
+    assert.deepEqual(await artwork(), [["l", "lens", true], ["e", "chart", true]]);
+    assert.equal(await js("document.querySelectorAll('.pick-trail').length"), 1);
+    assert.equal(await js(`(() => {
+      const [a, b] = [...document.querySelectorAll('.home-pick')].map(node => node.getBoundingClientRect());
+      return a.right < b.left && a.top === b.top;
+    })()`), true, "two picks share one row in a wide window");
+    await capture("workbench-home-pair");
+    await js("document.documentElement.dataset.theme='light'");
     await click(".home-departments input[value='2']");
     await waitFor(count(0), "empty department");
+    assert.equal(await js("!!document.querySelector('.home-no-picks [role=status]') && !document.querySelector('.pick-trail')"), true);
     assert.ok(await js("document.querySelector('.home-shortcuts')?.textContent.includes('FBA')"));
+    await capture("workbench-home-empty");
     await click(".home-departments input[value='1']");
     await waitFor(count(1), "single department");
     assert.equal(await js("document.querySelector('.home-pick strong').textContent"), picks[1].title);
     await capture("workbench-home-single");
-    await js("window.savedData = window.homeData; window.homeData = {status:'login'}; behavior.ui.cloud({permission_version: 1200})");
+    await win.setContentSize(480, 820); await settle();
+    for (const [index, length] of [[0, 2], [2, 0], [1, 1]]) {
+      await click(`.home-departments input[value='${index}']`);
+      await waitFor(count(length), "narrow department " + index);
+      await noOverflow();
+    }
+    await win.setContentSize(1240, 820); await settle();
+    const office = [
+      ["财务部", "费用核算", "费用报销审核", "核对票据金额和报销明细，列出需要复核的差异。"],
+      ["人力资源部", "员工入职", "入职材料清单", "按岗位整理入职材料，标出还需要补交的文件。"],
+      ["设计部", "视觉创意", "活动海报设计", "根据活动主题和商品配色，生成几版海报草稿。"],
+      ["人力资源部", "内部沟通", "面试邀请邮件", "根据候选人信息和面试安排起草邀请邮件。"],
+      ["设计部", "部门工具", "灵感助手", "整理本周收藏的参考资料，按主题归档。"],
+    ].map(([department, scene, title, reason], i) => ({
+      id: "46970b8d-5689-4781-897c-faf06baccf4" + i, department, scene, title, reason,
+    }));
+    const otherTeams = { status: "ready", picks: office.slice(0, 3), departments: ["财务部", "人力资源部", "设计部"].map(name =>
+      ({ name, picks: office.filter(item => item.department === name) })) };
+    await js(`window.savedData = window.homeData; window.homeData = ${JSON.stringify(otherTeams)}; void 0`);
+    await click(".home-recommendations .ui-icon-button");
+    await waitFor(count(3), "office recommendations");
+    assert.deepEqual(await artwork(), [["l", "calculator", true], ["x", "document", true], ["e", "palette", true]]);
+    await capture("workbench-home-office");
+    await click(".home-departments input[value='0']");
+    await waitFor(count(1), "finance focus");
+    assert.deepEqual(await artwork(), [["x", "calculator", true]], "the same skill keeps its prop when it changes position");
+    assert.equal(await js(`(() => {
+      const [mark, title] = [...document.querySelector('.home-pick').children].map(node => node.getBoundingClientRect());
+      return mark.right < title.left && !document.querySelector('.pick-trail');
+    })()`), true);
+    await capture("workbench-home-finance");
+    await click(".home-departments input[value='1']");
+    await waitFor(count(2), "HR recommendations");
+    assert.deepEqual(await artwork(), [["l", "document", true], ["e", "plane", true]]);
+    await capture("workbench-home-hr");
+    await click(".home-departments input[value='2']");
+    await waitFor("Boolean(document.querySelector('.pick-art[data-prop=spark]'))", "generic design tool");
+    assert.deepEqual(await artwork(), [["l", "palette", true], ["e", "spark", true]]);
+    await capture("workbench-home-design");
+    await js("window.homeData = {status:'login'}; behavior.ui.cloud({permission_version: 1200})");
     await waitFor("document.querySelector('.home-recommendations')?.innerText.includes('去登录')", "grant change drops stale results");
     assert.equal(await js(count(0)), true);
     await js("window.homeData = window.savedData; void 0");
