@@ -2,6 +2,13 @@ const assert = require("node:assert/strict");
 
 module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) => {
   await load("?app=1&workspaces=1&contracts=1&section=sessions&language=zh&theme=dark&teamCatalog=1");
+  async function screenshot(name) {
+    const dir = process.env.LXE_TEAM_CATALOG_SCREENSHOTS;
+    if (!dir) return;
+    await settle();
+    require("node:fs").mkdirSync(dir, { recursive: true });
+    require("node:fs").writeFileSync(require("node:path").join(dir, name + ".png"), (await win.webContents.capturePage()).toPNG());
+  }
   const input = ".team-search input";
   const ready = () => waitFor("document.querySelector('.team-native:not([hidden]) .team-about:enabled')", "catalog loaded");
   await js(`(() => {
@@ -45,6 +52,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await click(".tab-team-skills");
     await ready();
     await waitFor("getComputedStyle(document.querySelector('.team-results')).gridTemplateColumns.split(' ').length === 2", "two columns");
+    await screenshot("grid");
     assert.equal(await js("document.querySelector('.team-destinations button[title]').textContent"), "物流部5");
     assert.equal(await js("document.querySelector('.team-footer .team-badges button').textContent"), "备货计划部");
     await click(".team-footer .team-badges button");
@@ -74,6 +82,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
   await step("compact navigation can switch to local results without a department filter", async () => {
     win.setSize(680, 760);
     await waitFor("document.querySelector('.team-compact-trigger').offsetWidth > 0", "compact picker");
+    assert.equal(await js("document.querySelector('.team-sidebar').offsetWidth"), 0);
+    assert.equal(await js("document.querySelectorAll('.team-mobile-nav a').length"), 3);
+    await screenshot("compact");
     await click(".team-compact-trigger");
     await click(".team-department-menu .team-destinations button:nth-child(2)");
     await ready();
@@ -84,6 +95,23 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("document.querySelector('.team-scroll').scrollWidth === document.querySelector('.team-scroll').clientWidth"), true);
     win.setSize(1300, 800);
     await settle();
+  });
+  await step("original library navigation keeps its own scroll and opens the web tools separately", async () => {
+    const links = await js(`[...document.querySelectorAll('.team-sidebar a, .team-upload')].map(a =>
+      [a.href, a.target, a.rel])`);
+    const root = "https://qcnd7w5806gy.feishuapp.com/app/app_17gftabyhpd";
+    assert.deepEqual(links, [
+      root + "/contributions/mine", root + "/upload-guide",
+      "https://qcnd7w5806gy.feishu.cn/wiki/RenVwermEijBFrkQJljcoLyIn0g", root + "/contributions/new",
+    ].map(url => [url, "_blank", "noopener noreferrer"]));
+    const headerTop = () => js("document.querySelector('.team-topbar').getBoundingClientRect().top");
+    const top = await headerTop();
+    assert.equal(await js("document.querySelector('.team-brand').offsetHeight === document.querySelector('.team-header').offsetHeight"), true);
+    await js("document.querySelector('.team-scroll').scrollTop = 320");
+    await settle();
+    assert.equal(await headerTop(), top);
+    await click(".team-brand .ui-button");
+    await waitFor("document.querySelector('.team-scroll').scrollTop === 0", "brand scrolls back to top");
   });
   await step("team catalog keeps filters, view and scroll between visits", async () => {
     await click(".team-views button:last-child");
@@ -123,11 +151,34 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await js("document.querySelector('.team-about').click()");
     await settle();
     await waitFor("document.querySelector('.team-package .team-tree button')", "file tree ready");
+    assert.equal(await js("document.querySelector('.team-sidebar .team-destinations')"), null);
+    assert.equal(await js("document.querySelector('.team-header .team-back').textContent"), "返回技能库");
+    assert.equal(await js("document.querySelector('.team-package-summary').textContent"), "2 个文件 · 1 KB");
+    assert.equal(await js("document.querySelector('.team-release-info span').textContent"), "下载 5 次");
+    await screenshot("detail");
     assert.equal(await js("document.querySelector('.team-properties button[data-variant=danger-soft]').textContent"), "从本机卸载");
     await click(".team-package > .team-tree > li > button");
     await waitFor("document.querySelector('dialog[open] .team-readme')", "readme in file preview");
-    await js("document.querySelector('dialog[open]').requestClose()");
+    await click("dialog[open] .ui-dialog-actions button");
+    await waitFor("!document.querySelector('dialog[open]')", "file preview dismissed");
+    win.setSize(610, 760);
+    await waitFor("document.querySelector('.team-package-toggle').offsetHeight > 0", "narrow detail");
+    assert.equal(await js("document.querySelector('.team-package .team-tree').offsetHeight"), 0);
+    await click(".team-package-toggle .ui-button");
+    await waitFor("document.querySelector('.team-package .team-tree').offsetHeight > 0", "package is expanded");
+    await js("document.querySelector('.team-scroll:not([hidden])').scrollTop = 10000");
     await settle();
+    assert.equal(await js(`(() => {
+      const actions = [...document.querySelectorAll('.team-detail-actions button')];
+      return actions.length === 4 && actions.every(action => {
+        const rect = action.getBoundingClientRect();
+        const atCenter = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return rect.bottom <= innerHeight && rect.top > innerHeight - 160 && action.contains(atCenter);
+      });
+    })()`), true);
+    await screenshot("compact-detail");
+    win.setSize(1300, 800);
+    await waitFor("document.querySelector('.team-package-toggle').offsetHeight === 0", "wide detail");
     await click(".team-back");
     await ready();
     assert.equal(await js("document.querySelector('.team-scroll').scrollTop"), y);

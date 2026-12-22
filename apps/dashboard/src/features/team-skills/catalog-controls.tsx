@@ -1,16 +1,32 @@
-import { useId, useRef, useState } from "react";
-import { BookOpen, Check, ChevronDown, LayoutGrid, List, X } from "lucide-react";
-import type { TeamCatalogPage, TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
+import { useId, useRef, useState, type ReactNode } from "react";
+import {
+  BookOpen, BookOpenCheck, Boxes, Calculator, ChartColumn, Check, ChevronDown, ClipboardList, ExternalLink, FileSpreadsheet, FolderHeart, Handshake,
+  Layers, LayoutGrid, LibraryBig, List, ListChecks, Package, Palette, Ship, ShoppingCart, Store, Table, Truck, Upload, Warehouse, X,
+  type LucideIcon,
+} from "lucide-react";
+import { TEAM_SKILLS_URL, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
+import { navigationIcons } from "../../shared/navigation-icons";
 import { ICON } from "../../shared/icon-size";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Input, SearchInput, Select } from "../../shared/ui/field";
 import { Popover } from "../../shared/ui/popover";
 
+const icons = new Map<string, LucideIcon>(Object.entries({
+  spreadsheet: FileSpreadsheet, chart: ChartColumn, calculator: Calculator, table: Table, "list-checks": ListChecks,
+  clipboard: ClipboardList, store: Store, "shopping-cart": ShoppingCart, warehouse: Warehouse, truck: Truck, ship: Ship,
+  package: Package, boxes: Boxes, handshake: Handshake, palette: Palette, layers: Layers,
+}));
+export function SkillMark({ item }: { item: TeamCatalogItem }) {
+  const Icon = icons.get(item.icon) ?? Layers;
+  return <span className="team-mark" data-color={item.iconColor}><Icon size={ICON.xl} strokeWidth={1.75} aria-hidden /></span>;
+}
+
 type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
 type Navigation = {
   query: TeamCatalogQuery;
   departments: TeamCatalogPage["departments"];
+  total?: number;
   onSelect(section: TeamCatalogQuery["section"], department: string | null): void;
 };
 
@@ -26,13 +42,15 @@ export function sectionName(query: TeamCatalogQuery, departments: Navigation["de
   return query.section === "all" ? copy.allSkills : copy[query.section];
 }
 
-function Destinations({ query, departments, onSelect }: Navigation) {
+function Destinations({ query, departments, total, onSelect }: Navigation) {
   const copy = useUiText().teamSkills.catalog;
   return <nav className="team-destinations" aria-label={copy.title}>
     <div>
       {(["all", "installed", "updates"] as const).map(section =>
         <Button key={section} className="team-destination" size="lg" variant="ghost" aria-pressed={!query.department && query.section === section}
-          onClick={() => onSelect(section, null)}><span>{section === "all" ? copy.allSkills : copy[section]}</span></Button>)}
+          onClick={() => onSelect(section, null)}><span>{section === "all" ? copy.allSkills : copy[section]}</span>
+          {section === "all" && total !== undefined && <small>{total}</small>}
+        </Button>)}
     </div>
     {!!departments.length && <div>
       {departments.map(({ openId, name, count }) =>
@@ -44,27 +62,88 @@ function Destinations({ query, departments, onSelect }: Navigation) {
   </nav>;
 }
 
-export function CatalogSidebar(props: Navigation) {
+const knowledgeBase = "https://qcnd7w5806gy.feishu.cn/wiki/RenVwermEijBFrkQJljcoLyIn0g";
+
+function LibraryLink({ icon: Icon, href, label }: { icon: LucideIcon; href: string; label: string }) {
+  return <a className="team-link" href={href} target="_blank" rel="noopener noreferrer">
+    <Icon size={ICON.md} aria-hidden />{label}<ExternalLink size={ICON.sm} aria-hidden />
+  </a>;
+}
+
+function Contributions() {
   const copy = useUiText().teamSkills.catalog;
+  return <LibraryLink icon={FolderHeart} href={TEAM_SKILLS_URL + "/contributions/mine"} label={copy.mine} />;
+}
+
+function HelpLinks() {
+  const copy = useUiText().teamSkills.catalog;
+  return <>
+    <LibraryLink icon={BookOpenCheck} href={TEAM_SKILLS_URL + "/upload-guide"} label={copy.guide} />
+    <LibraryLink icon={LibraryBig} href={knowledgeBase} label={copy.wiki} />
+  </>;
+}
+
+type ShellProps = Navigation & { detail: boolean; onHome(): void };
+
+export function CatalogSidebar({ detail, onHome, ...navigation }: ShellProps) {
+  const text = useUiText().teamSkills;
+  const copy = text.catalog;
   const [expanded, setExpanded] = useState(true);
   const id = useId();
   return <aside className="team-sidebar">
-    <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-expanded={expanded}
-      aria-controls={id} onClick={() => setExpanded(!expanded)}>
-      <strong>{copy.title}</strong><ChevronDown size={ICON.sm} aria-hidden />
-    </Button>
-    <div id={id} hidden={!expanded}><Destinations {...props} /></div>
+    <div className="team-brand">
+      <Button variant="plain" aria-label={text.backToCatalog} onClick={onHome}>
+        {navigationIcons["team-skills"]}<span><strong>{text.name}</strong><small>{copy.brand}</small></span>
+      </Button>
+    </div>
+    <div className="team-sidebar-scroll">
+      {detail ? <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} onClick={onHome}>
+        <strong>{copy.library}</strong>
+      </Button> : <>
+        <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-expanded={expanded}
+          aria-controls={id} onClick={() => setExpanded(!expanded)}>
+          <strong>{copy.library}</strong>
+          {!expanded && (navigation.query.department || navigation.query.section !== "all") &&
+            <small>{sectionName(navigation.query, navigation.departments, copy)}</small>}
+          <ChevronDown size={ICON.sm} aria-hidden />
+        </Button>
+        <div id={id} hidden={!expanded}><Destinations {...navigation} /></div>
+      </>}
+      <Contributions />
+      <div className="team-help"><HelpLinks /></div>
+    </div>
   </aside>;
 }
 
-export function CompactNavigation(props: Navigation) {
+export function CatalogHeader({ detail, onHome, children, ...navigation }: ShellProps & { children: ReactNode }) {
+  const copy = useUiText().teamSkills.catalog;
+  return <header className="team-header">
+    <div className="team-topbar">
+      <div className="team-compact-brand">
+        <Button variant="plain" aria-label={copy.library} onClick={onHome}>{navigationIcons["team-skills"]}</Button>
+      </div>
+      {children}
+      <a className="ui-button team-upload" data-variant={detail ? "secondary" : "primary"} data-size="md"
+        aria-label={copy.upload} href={TEAM_SKILLS_URL + "/contributions/new"} target="_blank" rel="noopener noreferrer">
+        <Upload size={ICON.md} aria-hidden /><span>{copy.upload}</span>
+      </a>
+    </div>
+    <div className="team-mobile-nav">
+      {detail ? <Button variant="ghost" size="sm" onClick={onHome}>{copy.library}</Button> : <CompactNavigation {...navigation} />}
+      <Contributions /><HelpLinks />
+    </div>
+  </header>;
+}
+
+function CompactNavigation(props: Navigation) {
   const copy = useUiText().teamSkills.catalog;
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return <div className="team-compact">
     <Button className="team-compact-trigger" ref={anchor} variant="ghost" aria-expanded={open} aria-haspopup="dialog" icon={BookOpen}
       trailingIcon={ChevronDown} onClick={() => setOpen(!open)}>
-      <span>{sectionName(props.query, props.departments, copy)}</span>
+      <span>{copy.library}</span>
+      {(props.query.department || props.query.section !== "all") && <small>{sectionName(props.query, props.departments, copy)}</small>}
     </Button>
     {open && <Popover open anchor={anchor.current} onOpenChange={setOpen} role="dialog" aria-label={copy.title} className="team-department-menu">
       <Destinations {...props} onSelect={(section, department) => { setOpen(false); props.onSelect(section, department); }} />
@@ -121,7 +200,12 @@ export function CatalogFilters({ search, setSearch, query, filter, grid, setGrid
     <div className="team-toolbar">
       <div className="team-search">
         <SearchInput maxLength={200} aria-label={copy.search} placeholder={copy.search} clearLabel={copy.clearSearch}
-          value={search} onValueChange={setSearch} />
+          value={search} onValueChange={setSearch} onKeyDown={event => {
+            if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              setSearch("");
+            }
+          }} />
       </div>
       <Select className="team-sort" aria-label={copy.sort} value={query.sort} onChange={event => filter({ sort: event.currentTarget.value as TeamCatalogQuery["sort"] })}>
         {sorts.map(sort => <option key={sort} value={sort}>{copy[sort]}</option>)}
