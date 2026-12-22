@@ -260,6 +260,17 @@ export class DesktopCloudService {
     };
   }
 
+  async execEnvironment(): Promise<Record<string, string>> {
+    const generation = this.sessionGeneration;
+    // Join a login or permission refresh already in progress. Never start a cloud call per command.
+    if (this.round) await this.round;
+    const owner = this.permissionSnapshot?.observed_device;
+    if (!owner || this.stopped || this.pendingDevice || generation !== this.sessionGeneration
+      || !this.belongsToChannel(owner) || !this.cacheMatchesSession()
+      || this.options.config.cloudConfiguration().switch_in_progress) return {};
+    return this.native.execEnvironment(owner);
+  }
+
   async mediaCredentials(kind: MediaKind, provider: string, model: string, signal: AbortSignal, resume?: string | null) {
     signal.throwIfAborted();
     const config = this.options.config;

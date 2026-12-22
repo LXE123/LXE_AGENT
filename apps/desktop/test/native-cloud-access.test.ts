@@ -240,6 +240,107 @@ test("account context and native access pin the origin, scrub diagnostics and lo
   expect(revoked).toEqual([token,token,token]);
 });
 
+test("exec credentials follow the current principal, stay in memory and clear on refresh or disconnect", async () => {
+  const f = fixture();
+  let now = Date.now(), signed = 0;
+  let advertised = ["LINKFOX_AGENT_API_KEY", "PATH"];
+  let owner = f.device;
+  let value = "fixture-exec-value";
+  const cloud = f.make({ now: () => now, accessClient: { request: async (_, path) => {
+    if (path === "/api/v1/device-access") return {
+      response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+      managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_exec_env_v1: advertised,
+    };
+    if (path !== "/api/v1/device-access/exec-environment") throw new Error("Unexpected credential path");
+    signed++;
+    if (value === "offline") throw new Error("fixture-exec-diagnostic-containing-key");
+    return { device: owner, environment: { LINKFOX_AGENT_API_KEY: value, PATH: "bad", NODE_OPTIONS: "bad" } };
+  } } });
+  try {
+    await cloud.start();
+    expect(await cloud.execEnvironment()).toEqual({ LINKFOX_AGENT_API_KEY: value });
+    expect(await cloud.execEnvironment()).toEqual({ LINKFOX_AGENT_API_KEY: value });
+    expect(signed).toBe(1);
+    now += 121_000;
+    expect(await cloud.execEnvironment()).toEqual({});
+    value = "fixture-exec-rotated";
+    await cloud.check();
+    expect(await cloud.execEnvironment()).toEqual({ LINKFOX_AGENT_API_KEY: value });
+    advertised = [];
+    await cloud.check();
+    expect(await cloud.execEnvironment()).toEqual({});
+    expect(signed).toBe(2);
+    advertised = ["LINKFOX_AGENT_API_KEY"];
+    owner = { ...f.device, id: "other" };
+    await cloud.check();
+    expect(await cloud.execEnvironment()).toEqual({});
+    owner = f.device;
+    for (value of ["bad\nkey", "x".repeat(4097), "offline"]) {
+      await cloud.check();
+      expect(await cloud.execEnvironment()).toEqual({});
+      expect(cloud.state().native_access?.status).toBe("connected");
+    }
+    value = "fixture-exec-restored";
+    await cloud.check();
+    expect(await cloud.execEnvironment()).toEqual({ LINKFOX_AGENT_API_KEY: value });
+    f.setDenied(true);
+    await cloud.check();
+    expect(await cloud.execEnvironment()).toEqual({});
+    expect(JSON.stringify([cloud.state(), f.config.state(), logs, f.config.environment()])).not.toContain("fixture-exec-");
+    for (const file of readdirSync(join(f.root, "config"), { withFileTypes: true })) {
+      if (file.isFile()) expect(readFileSync(join(f.root, "config", file.name)).toString()).not.toContain("fixture-exec-");
+    }
+  } finally { await cloud.stop(); }
+  expect(await cloud.execEnvironment()).toEqual({});
+});
+
+test("account logout and a late exec credential response cannot restore the previous user's key", async () => {
+  const f = fixture();
+  const device = { kind: "account_user", id: "employee", display_name: "Employee", wireguard_ip: "" };
+  const origin = "https://account.test";
+  const token = "t".repeat(43);
+  let expired = false, delay = false;
+  const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const cloud = f.make({
+    account: { serverOrigin: origin, sessionMode: () => "account", activeToken: () => token,
+      isExpired: () => expired, markSessionExpired() {} },
+    accountFetch: async (url, init) => {
+      expect(new Headers(init.headers).get("Authorization")).toBe("Bearer " + token);
+      const path = new URL(url).pathname;
+      if (path === "/api/v1/device-context") return Response.json({
+        response_schema: "lxe.device-context.v1", device, permission: {
+          assignment_version: 1, profile: { id: "direct", revision: 1, labels: { "zh-CN": "员工", "en-US": "Employee" } },
+          grants: { skill_types: ["default"], desktop_features: [], server_capabilities: ["linkfox"], erp_actions: [] },
+        },
+      });
+      if (path === "/api/v1/device-access") return Response.json({
+        response_schema: "lxe.device-access.v1", device, management_role: "member", management_version: 1,
+        managed_llm_v2: { revision: 1, default_target: null, models: [] }, managed_exec_env_v1: ["LINKFOX_AGENT_API_KEY"],
+      });
+      expect(path).toBe("/api/v1/device-access/exec-environment");
+      if (delay) { started.resolve(); await release.promise; }
+      return Response.json({ device, environment: { LINKFOX_AGENT_API_KEY: "fixture-account-exec" } });
+    },
+  });
+  try {
+    await cloud.start();
+    expect(await cloud.execEnvironment()).toEqual({ LINKFOX_AGENT_API_KEY: "fixture-account-exec" });
+    expired = true;
+    expect(await cloud.execEnvironment()).toEqual({});
+    expired = false;
+    delay = true;
+    const check = cloud.check();
+    await started.promise;
+    const pending = cloud.execEnvironment();
+    expired = true;
+    await cloud.handleAccountChanged();
+    release.resolve();
+    await check;
+    expect(await pending).toEqual({});
+    expect(await cloud.execEnvironment()).toEqual({});
+  } finally { release.resolve(); await cloud.stop(); }
+});
+
 test("media gets just-in-time, model-bound credentials without persisting the company secret", async () => {
   const f = fixture();
   const image = { kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028" };

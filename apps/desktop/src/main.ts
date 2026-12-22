@@ -389,6 +389,7 @@ async function bootstrap(): Promise<void> {
     authBrowserEnvironment: () => authBrowserHost.environment(),
     cloudProxyEnvironment: () => cloudProxy.environment(account.sessionMode(), account.serverOrigin),
     mediaCredentials: (...args) => cloud.mediaCredentials(...args),
+    execEnvironment: () => cloud.execEnvironment(),
     usageOwner: () => cloud.usageOwner(),
     allowedSkillTypes: () => cloud.allowedSkillTypes(),
     knownSkillTypes: () => cloud.knownSkillTypes(),

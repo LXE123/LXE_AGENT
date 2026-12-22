@@ -1,5 +1,6 @@
 import type { Logger, ManagedLlmState } from "@lxe/core";
 import { managedTargetKey, parseManagedManifest } from "@lxe/core";
+import { MANAGED_EXEC_KEYS, managedExecEnvironment } from "@lxe/desktop-protocol";
 import type { DesktopNativeCloudAccess, DesktopObservedDevice, ManagedLlmCredential } from "@lxe/desktop-protocol";
 import type { DesktopConfigStore } from "../config-store";
 import { workbenchUrl } from "./cloud-destinations";
@@ -20,6 +21,7 @@ export class NativeCloudAccess {
   private device: DesktopObservedDevice | null = null;
   private epoch = 0;
   private targets: MediaTarget[] = [];
+  private execValues: Record<string, string> = {};
   constructor(private readonly options: {
     config: DesktopConfigStore; client: NativeCloudClient; logger: Logger; llmConfigRoot: string;
     now: () => number; changed: (value: ManagedLlmCredential | null) => Promise<void> | void;
@@ -31,6 +33,7 @@ export class NativeCloudAccess {
   cancel(): void {
     this.epoch++; this.controller?.abort(); this.controller = undefined;
     this.targets = [];
+    this.execValues = {};
     this.value = { ...this.value, media: [], status: "pending", is_admin: false };
   }
   private async save(state: ManagedLlmState, device: DesktopObservedDevice): Promise<void> {
@@ -53,6 +56,30 @@ export class NativeCloudAccess {
     const d = record(value);
     if (!d || !sameObservedDevice({ ...d, server_url: expected.server_url } as DesktopObservedDevice, expected)) {
       throw new NativeIdentityChanged("Device identity changed during cloud access");
+    }
+  }
+
+  execEnvironment(owner: DesktopObservedDevice): Record<string, string> {
+    if (this.value.status !== "connected" || !this.device || !sameObservedDevice(owner, this.device)) return {};
+    const age = this.options.now() / 1000 - this.value.verified_at;
+    return age >= 0 && age < 120 ? { ...this.execValues } : {};
+  }
+
+  private async refreshExecEnvironment(device: DesktopObservedDevice, advertised: unknown, signal: AbortSignal) {
+    if (!Array.isArray(advertised) || !MANAGED_EXEC_KEYS.some(name => advertised.includes(name))) return;
+    try {
+      const response = await this.options.client.request(device.server_url, "/api/v1/device-access/exec-environment", signal);
+      if (signal.aborted) return;
+      this.assertDevice(response?.device, device);
+      const values = managedExecEnvironment(response?.environment);
+      this.execValues = Object.fromEntries(Object.entries(values).filter(([name]) => advertised.includes(name)));
+      if (!Object.keys(this.execValues).length) this.options.logger.warn("invalid_exec_environment_response", {});
+    } catch (error) {
+      // Optional business credentials must never disable unrelated commands or models.
+      if (!signal.aborted) this.options.logger.warn("exec_environment_unavailable", {
+        http_status: error instanceof CloudHttpError ? error.httpStatus : undefined,
+        identity_changed: error instanceof NativeIdentityChanged,
+      });
     }
   }
 
@@ -93,6 +120,7 @@ export class NativeCloudAccess {
       this.targets = targets;
       this.value = { ...this.value, media, status: "connected", is_admin: status.management_role === "administrator",
         verified_at: Math.floor(this.options.now() / 1000), last_error: "", model_status: "unavailable" };
+      const execReady = this.refreshExecEnvironment(device, status.managed_exec_env_v1, controller.signal);
       let modelError: unknown;
       for (const model of manifest.models) {
         if (!model.available || !model.credential_revision || !managedLlmTargetSupported(this.options.llmConfigRoot, model, { ...manifest, credentials: [] })
@@ -114,6 +142,8 @@ export class NativeCloudAccess {
       if (deferManifest && !next.credentials.length) {
         await this.save(next, device); assertCurrent();
       }
+      await execReady;
+      assertCurrent();
       if (modelError) {
         this.value.last_error = modelError instanceof Error ? modelError.message : contextDiagnostic(String(modelError));
       }

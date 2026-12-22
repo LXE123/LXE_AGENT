@@ -86,6 +86,20 @@ export const IMAGE_CREDENTIAL_METHOD = "credentials.image.get";
 export const VIDEO_CREDENTIAL_PIPE = "LXE_VIDEOGEN_PIPE";
 export const VIDEO_CREDENTIAL_TOKEN = "LXE_VIDEOGEN_TOKEN";
 export const BAILIAN_CREDENTIAL_METHOD = "credentials.bailian.get";
+export const EXEC_ENV_PIPE = "LXE_EXEC_ENV_PIPE";
+export const EXEC_ENV_TOKEN = "LXE_EXEC_ENV_TOKEN";
+export const EXEC_ENV_METHOD = "credentials.exec.environment";
+// Never treat a server response as an unrestricted process environment.
+export const MANAGED_EXEC_KEYS = ["LINKFOX_AGENT_API_KEY"] as const;
+export function managedExecEnvironment(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const result: Record<string, string> = {};
+  for (const name of MANAGED_EXEC_KEYS) {
+    const secret = (value as Record<string, unknown>)[name];
+    if (Object.hasOwn(value, name) && typeof secret === "string" && /^[!-~]{1,4096}$/u.test(secret)) result[name] = secret;
+  }
+  return result;
+}
 export type DesktopProviderCapability = "chat" | "image" | "video";
 export interface DesktopLocalModelProvider {
   capabilities: DesktopProviderCapability[];

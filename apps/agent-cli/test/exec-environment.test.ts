@@ -1,10 +1,65 @@
 import { expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ExecShellAdapter } from "@lxe/runtime";
+import { ExecShellAdapter, ExecutionPaths, registerCodingTools, ToolRegistry } from "@lxe/runtime";
+import { EXEC_ENV_METHOD, EXEC_ENV_PIPE, EXEC_ENV_TOKEN } from "@lxe/desktop-protocol";
+import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
+import { policyFor, testWorkspace } from "../../../packages/agent/runtime/test/workspace";
+import { desktopExecCredentials } from "../src/exec-credentials";
+import { AgentRunHandle } from "../src/run-handle";
 import { execRuntimeEnvironment, resolveExecRuntimePaths } from "../src/exec-paths";
+
+test("desktop exec resolves a fresh environment over the private pipe and masks captured output", async () => {
+  expect(desktopExecCredentials({})).toBeUndefined();
+  const root = mkdtempSync(join(tmpdir(), "lxe-exec-secrets-"));
+  let granted = true;
+  const secret = "fixture-exec-test-only";
+  const token = "exec-test-token";
+  const pipe = await startDesktopPipe({ token, call: async method => {
+    if (method !== EXEC_ENV_METHOD) throw new Error("Unexpected method");
+    return granted ? { LINKFOX_AGENT_API_KEY: secret, PATH: "bad", NODE_OPTIONS: "bad", LXE_EXEC_ENV_TOKEN: token } : {};
+  } });
+  const environment: Record<string, string | undefined> = { ...process.env, [EXEC_ENV_PIPE]: pipe.path, [EXEC_ENV_TOKEN]: token };
+  delete environment.LINKFOX_AGENT_API_KEY;
+  const resolve = desktopExecCredentials(environment)!;
+  const tools = new ToolRegistry();
+  const processes = registerCodingTools(tools, {
+    executionPaths: new ExecutionPaths(root), maxOutputBytes: 1000,
+    execShell: new ExecShellAdapter({ environment }),
+    execCredentials: resolve, execEnv: () => ({ LXE_TEST_STATIC: "kept" }),
+  });
+  const run = async () => String((await tools.execute("exec", {
+    command: "python -c \"import os, sys; k = os.environ.get('LINKFOX_AGENT_API_KEY', 'missing'); print('a'*2000); print('static',os.environ['LXE_TEST_STATIC']); print('pipe', 'LXE_EXEC_ENV_TOKEN' in os.environ); print('out', k); print('err', k, file=sys.stderr)\"",
+  }, {
+    handle: new AgentRunHandle(), workspace: testWorkspace, executionPolicy: policyFor(testWorkspace.directory),
+    session_id: "s1", turn_id: "turn", tool_call_id: "exec", response_route_id: "route",
+  })).content[0]?.text);
+  try {
+    expect(environment[EXEC_ENV_PIPE]).toBeUndefined();
+    expect(environment[EXEC_ENV_TOKEN]).toBeUndefined();
+    expect(await resolve(new AbortController().signal)).toEqual({ LINKFOX_AGENT_API_KEY: secret });
+    const result = await run();
+    expect(result).toContain("status: completed");
+    expect(result).toContain("static kept");
+    expect(result).toContain("pipe False");
+    expect(result).toContain("out [REDACTED]");
+    expect(result).toContain("err [REDACTED]");
+    const spill = result.match(/^output_path: (.+)$/mu)?.[1];
+    expect(spill).toBeDefined();
+    const written = readFileSync(spill!, "utf8");
+    expect(written).toContain("[REDACTED]");
+    expect(JSON.stringify([result, written, processes.snapshots()])).not.toContain(secret);
+    granted = false;
+    expect(await run()).toContain("out missing");
+  } finally {
+    await processes.stop();
+    await pipe.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+  expect(await resolve(new AbortController().signal)).toEqual({});
+});
 
 test("generic exec environment works without an installed Python or business CLI", () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-exec-environment-"));
