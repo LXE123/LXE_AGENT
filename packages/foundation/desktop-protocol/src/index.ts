@@ -762,7 +762,7 @@ export interface LxeDesktopBridge {
     teamCatalogFile(epoch: number, id: string, version: string, path: string): Promise<TeamSkillFile>;
     teamCatalogAction(epoch: number, request: TeamCatalogAction): Promise<boolean>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
-    teamRecommendations(): Promise<TeamRecommendations>;
+    teamRecommendations(batch?: number, departmentIndex?: number): Promise<TeamRecommendations>;
     teamSkillsView(action: "show" | "hide" | "retry", destination?: TeamDestination): Promise<string | null>;
     /** Acknowledge task navigation or draft creation, reporting the actual failure if any. */
     teamSkillUseResult(requestId: string, error?: string): Promise<void>;

@@ -10,6 +10,7 @@ type ButtonSize = "sm" | "md" | "lg";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant | "plain";
+  shape?: "pill";
   size?: ButtonSize;
   icon?: LucideIcon;
   trailingIcon?: LucideIcon;
@@ -30,13 +31,13 @@ interface IconButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 
 }
 
 export function Button({
-  variant = "secondary", size = "md", icon: LeadingIcon, trailingIcon: TrailingIcon,
+  variant = "secondary", size = "md", shape, icon: LeadingIcon, trailingIcon: TrailingIcon,
   loading, disabled, type = "button", className, children, ...props
 }: ButtonProps) {
   const iconSize = size === "lg" ? "md" : "sm";
   return (
     <button {...props} type={type} className={className ? `ui-button ${className}` : "ui-button"}
-      data-variant={variant} data-size={size} aria-busy={loading || props["aria-busy"]} disabled={disabled || loading}>
+      data-variant={variant} data-shape={shape} data-size={size} aria-busy={loading || props["aria-busy"]} disabled={disabled || loading}>
       {loading ? <Spinner size={iconSize} /> : LeadingIcon && <LeadingIcon aria-hidden="true" size={ICON[iconSize]} />}
       {children}
       {TrailingIcon && <TrailingIcon aria-hidden="true" size={ICON[iconSize]} />}

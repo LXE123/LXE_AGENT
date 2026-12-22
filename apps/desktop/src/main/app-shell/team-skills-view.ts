@@ -192,10 +192,10 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     });
   }
 
-  dashboard.ipc.handle(IPC_CHANNELS.teamRecommendations, event => {
+  dashboard.ipc.handle(IPC_CHANNELS.teamRecommendations, (event, batch?: number, departmentIndex?: number) => {
     trusted(event);
     if (catalog && catalog.session().mode !== "device") return { status: "unavailable" };
-    return readTeamRecommendations(profile, () => !!host?.cloudState && canRecommendLinkFox(host.cloudState()));
+    return readTeamRecommendations(profile, () => !!host?.cloudState && canRecommendLinkFox(host.cloudState()), batch, departmentIndex);
   });
   dashboard.ipc.handle(IPC_CHANNELS.teamSkillsView, async (event, action: unknown, destination?: unknown) => {
     trusted(event);

@@ -6,6 +6,7 @@ import { ICON } from "../../shared/icon-size";
 import { workbenchTaskView, type WorkbenchView } from "../../shared/navigation";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Checkbox, SegmentedControl } from "../../shared/ui/choice";
+import { Card, CardLink } from "../../shared/ui/surface";
 import { Dialog } from "../../shared/ui/dialog";
 import { Field, Input, Textarea } from "../../shared/ui/field";
 import { EmptyState, InlineError, LoadingState } from "../../shared/ui/feedback";
@@ -50,7 +51,7 @@ export function HomeFavorites({ storageKey, groups, skills, shortcuts, ready, er
     try { return { pins: readFavorites(window.localStorage, storageKey), error: "" }; }
     catch (cause) { return { pins: null, error: errorText(cause) }; }
   });
-  const [editing, edit] = useState(false);
+  const [editor, edit] = useState<"add" | "edit">();
   const catalog = useMemo(() => makeCatalog(groups, skills), [groups, skills]);
   const pins = useMemo(() => saved.pins ?? shortcuts.map(taskFavorite), [saved.pins, shortcuts]);
   const entries = pins.flatMap(f => resolve(f, catalog) ?? []);
@@ -61,36 +62,36 @@ export function HomeFavorites({ storageKey, groups, skills, shortcuts, ready, er
   return <section aria-labelledby="quick-tasks-title">
     <div className="home-section-header">
       <h2 id="quick-tasks-title">{copy.tasks}</h2>
-      <Button size="sm" variant="ghost" icon={Pencil} onClick={() => edit(true)} disabled={!ready}>{copy.edit}</Button>
+      <Button size="sm" variant="ghost" className="home-add" icon={Plus} onClick={() => edit("add")} disabled={!ready}>{copy.add}</Button>
+      <Button size="sm" variant="ghost" className="home-manage" onClick={() => edit("edit")} disabled={!ready || !pins.length}>{copy.edit}</Button>
       <Button size="sm" variant="ghost" onClick={() => onOpen("tasks")}>{copy.allTasks}</Button>
     </div>
     {saved.error && <InlineError>{copy.loadFailed} {saved.error}</InlineError>}
     {error ? <InlineError>{errorText(error)}</InlineError> : !ready ? <LoadingState layout="inline" /> :
+      !entries.length ? <EmptyState layout="inline">{copy.empty}</EmptyState> :
       <div className="home-shortcuts">
         {entries.map(({ favorite, title, Icon }) =>
-          <Button key={favoriteId(favorite)} variant="plain" size="sm" className="home-favorite" onClick={() => launch(favorite)}>
-            <span className="home-dock-item" title={title}>
-              <span className="home-dock-icon"><Icon size={ICON.lg} aria-hidden /></span>
-              <span className="home-truncate">{title}</span>
-            </span>
-          </Button>)}
-        <Button variant="plain" size="sm" className="home-favorite" onClick={() => edit(true)}>
-          <span className="home-dock-item">
-            <span className="home-dock-icon"><Plus size={ICON.lg} aria-hidden /></span>{copy.add}
-          </span>
-        </Button>
+          <Card key={favoriteId(favorite)} padding="none" variant="surface">
+            <CardLink className="home-favorite" onClick={() => launch(favorite)}>
+              <span className="home-dock-item" title={title}>
+                <span className="home-dock-icon"><Icon size={ICON.md} aria-hidden /></span>
+                <span className="home-truncate">{title}</span>
+              </span>
+            </CardLink>
+          </Card>)}
       </div>}
-    {editing && <FavoriteEditor catalog={catalog} initial={pins} automatic={saved.pins === null} close={() => edit(false)}
+    {editor && <FavoriteEditor adding={editor === "add"} catalog={catalog} initial={pins} automatic={saved.pins === null} close={() => edit(undefined)}
       save={value => {
         if (value === null) window.localStorage.removeItem(storageKey);
         else window.localStorage.setItem(storageKey, JSON.stringify(value));
         setSaved({ pins: value, error: "" });
-        edit(false);
+        edit(undefined);
       }} />}
   </section>;
 }
 
-function FavoriteEditor({ catalog, initial, automatic, save, close }: {
+function FavoriteEditor({ adding, catalog, initial, automatic, save, close }: {
+  adding: boolean;
   catalog: Catalog; initial: Favorite[]; automatic: boolean; save(value: Favorite[] | null): void; close(): void;
 }) {
   const copy = useUiText().workbenchIndex.home;
@@ -125,15 +126,15 @@ function FavoriteEditor({ catalog, initial, automatic, save, close }: {
     search("");
     select(next);
   }
-  return <Dialog title={copy.manage} onClose={close} size="md"
-    footerStart={<Button variant="ghost" size="sm" onClick={() => commit(null)}>{copy.reset}</Button>}
+  return <Dialog title={adding ? copy.addTitle : copy.manage} onClose={close} size="md"
+    footerStart={!adding && <Button variant="ghost" size="sm" onClick={() => commit(null)}>{copy.reset}</Button>}
     footer={<><Button onClick={close}>{copy.cancel}</Button>
       <Button variant="primary" disabled={incomplete}
         onClick={() => commit(automatic && !editingTemplate && order === initial ? null : withTemplate())}>{copy.save}</Button></>}>
     <div className="home-edit">
       {problem && <InlineError>{problem}</InlineError>}
-      {automatic && order === initial && <span>{copy.auto}</span>}
-      <div className="home-edit-list">
+      {!adding && automatic && order === initial && <span>{copy.auto}</span>}
+      {!adding && <div className="home-edit-list">
         {!order.length && <EmptyState layout="inline">{copy.empty}</EmptyState>}
         {order.map((item, i) => {
           const id = favoriteId(item), title = resolve(item, catalog)?.title ?? copy.unavailable;
@@ -148,20 +149,21 @@ function FavoriteEditor({ catalog, initial, automatic, save, close }: {
               onClick={() => { remove(id); if (item.kind === "template" && template.id === item.id) change({ id: "", title: "", text: "" }); }} />
           </div>;
         })}
-      </div>
-      <SegmentedControl label={copy.add} size="sm" value={tab} disabled={incomplete} onChange={switchTab}
+      </div>}
+      <SegmentedControl label={copy.addTitle} size="sm" value={tab} disabled={incomplete} onChange={switchTab}
         options={([{ value: "task", label: copy.task }, { value: "skill", label: copy.skill }, { value: "template", label: copy.template }] as const)} />
       {tab === "template" ? <>
         <Field label={copy.name}><Input value={template.title} maxLength={50} onChange={e => change({ ...template, title: e.target.value })} /></Field>
         <Field label={copy.steps} hint={copy.customHint}><Textarea rows={4} maxLength={4000} value={template.text}
           onChange={e => change({ ...template, text: e.target.value })} /></Field>
       </> : <>
-        <Input type="search" size="sm" value={query} placeholder={copy.search} aria-label={copy.search} onChange={e => search(e.target.value)} />
+        <Input data-autofocus={adding || undefined} type="search" size="sm" value={query} placeholder={copy.search} aria-label={copy.search} onChange={e => search(e.target.value)} />
         <div className="home-edit-list">
           {!matches.length && <EmptyState layout="inline">{copy.noResults}</EmptyState>}
           {matches.map(({ favorite, title }) => {
             const id = favoriteId(favorite);
             return <Checkbox key={id} checked={order.some(f => favoriteId(f) === id)}
+              disabled={adding && initial.some(f => favoriteId(f) === id)}
               onChange={e => e.target.checked ? setOrder([...order, favorite]) : remove(id)}>{title}</Checkbox>;
           })}
         </div>

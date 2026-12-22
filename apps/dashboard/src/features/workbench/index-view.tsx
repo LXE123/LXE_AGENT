@@ -125,7 +125,7 @@ export function WorkbenchIndex({
       <header className="workbench-index-header">
         <h1>{copy.eyebrow}</h1>
         <div className="workbench-index-bar">
-          <ViewNav label={copy.eyebrow} value={view} onSelect={onOpen}
+          <ViewNav variant="inline" label={copy.eyebrow} value={view} onSelect={onOpen}
             items={WORKBENCH_INDEX_VIEWS.map(id => ({ id, label: copy.views[id] }))} />
           {view !== "home" && <SegmentedControl iconOnly label={copy.layouts.label} value={layout} options={layouts}
             onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />}

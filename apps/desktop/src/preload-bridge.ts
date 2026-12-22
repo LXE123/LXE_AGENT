@@ -125,7 +125,7 @@ export function createDesktopBridge(
       teamCatalogFile: (epoch, id, version, path) => ipc.invoke(IPC_CHANNELS.teamCatalogFile, epoch, id, version, path),
       teamCatalogAction: (epoch, request) => ipc.invoke(IPC_CHANNELS.teamCatalogAction, epoch, request),
       teamSkillsBrowser: (mountSrc, command) => ipc.invoke(IPC_CHANNELS.teamSkillsBrowser, mountSrc, command),
-      teamRecommendations: () => ipc.invoke(IPC_CHANNELS.teamRecommendations),
+      teamRecommendations: (batch, departmentIndex) => ipc.invoke(IPC_CHANNELS.teamRecommendations, batch, departmentIndex),
       teamSkillsView: (action, destination) => ipc.invoke(IPC_CHANNELS.teamSkillsView, action, destination),
       teamSkillUseResult: (requestId, error) => ipc.invoke(IPC_CHANNELS.teamSkillUseResult, requestId, error),
       getAmazonV2Settings: () => ipc.invoke(IPC_CHANNELS.getAmazonV2Settings),

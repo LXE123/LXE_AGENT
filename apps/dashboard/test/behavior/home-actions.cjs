@@ -16,13 +16,22 @@ module.exports = async ({ load, js, state, click, waitFor, capture, settle }) =>
     return session.session_id;
   })()`);
   await waitFor("!!document.querySelector('.home-resume')", "resume recent work");
+  await click(".home-recent .home-section-header button");
+  await waitFor("!!document.querySelector('.app-sidebar .search-box input')", "all history opens the searchable session list");
+  await click(".session-search-close");
   await click(".home-resume");
   await waitFor("document.querySelector('.reference-editor')?.dataset.session === " + JSON.stringify(id), "original session");
 
   await home();
-  await click(".home-shortcuts .home-favorite:last-child");
+  await click(".home-add");
+  await waitFor("!!document.querySelector('dialog input[type=search]')", "add picker");
+  assert.equal(await js("document.querySelector('dialog input[type=checkbox]').disabled"), true, "existing favorites stay pinned in Add");
   await click("dialog input[value=skill]");
   await click("dialog input[type=checkbox]");
+  await capture("workbench-home-add");
+  await click(primary);
+  await waitFor("document.querySelectorAll('.home-favorite').length === 2", "add a new favorite");
+  await click(".home-manage");
   await click("dialog .home-edit-row:nth-child(2) button:first-of-type");
   await click("dialog input[value=template]");
   await js(`for (const [tag, value] of [["input:not([type=radio])", "周报草稿"], ["textarea", "请根据本周的发货记录整理周报。"]]) {
@@ -36,19 +45,19 @@ module.exports = async ({ load, js, state, click, waitFor, capture, settle }) =>
   assert.equal(await js("document.querySelectorAll('dialog .home-edit-row').length"), 3, "switching tabs keeps the template");
   await click(primary);
   await home();
-  await waitFor("document.querySelector('.home-favorite:nth-child(3)')?.innerText.includes('周报草稿')", "persisted template");
-  await click(".home-favorite:first-child");
+  await waitFor("document.querySelector('.home-shortcuts > :nth-child(3) .home-favorite')?.innerText.includes('周报草稿')", "persisted template");
+  await click(".home-shortcuts > :first-child .home-favorite");
   await waitFor("document.querySelector('.reference-editor')?.textContent.includes('amazon-fba-capacity-report')", "reordered skill draft");
   await noSend();
   await home();
-  await click(".home-favorite:nth-child(3)");
+  await click(".home-shortcuts > :nth-child(3) .home-favorite");
   await waitFor("document.querySelector('.reference-editor')?.textContent.includes('本周的发货记录')", "template draft");
   await noSend();
 
   await home();
-  await click(".home-shortcuts .home-favorite:last-child");
+  await click(".home-manage");
   await click("dialog footer button");
-  await waitFor("document.querySelectorAll('.home-favorite').length === 2", "automatic task defaults");
+  await waitFor("document.querySelectorAll('.home-favorite').length === 1", "automatic task defaults");
   await click(".workbench-index-header nav button:nth-child(2)");
   await js("behavior.setHealth({gateway:'starting'})"); await settle();
   await js(`behavior.skillTask.extraSkills([{name:'stock-plan', description:'备货清单', source:'user', references:[],

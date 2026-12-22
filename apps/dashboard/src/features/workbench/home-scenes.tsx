@@ -1,4 +1,4 @@
-import { ArrowUpRight, Calculator, ChartNoAxesCombined, FilePenLine, Package, Palette, Search, Send, Sparkles } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import { useState } from "react";
 import type { HomePick, SkillPayload } from "@lxe/desktop-protocol";
 import { useUiText } from "../../shared/i18n";
@@ -6,10 +6,6 @@ import { Button } from "../../shared/ui/button";
 import { Checkbox } from "../../shared/ui/choice";
 import { Dialog } from "../../shared/ui/dialog";
 import { sceneGroups } from "./home-model";
-import { propForPick } from "./pick-prop";
-
-const icons = { lens: Search, chart: ChartNoAxesCombined, document: FilePenLine, plane: Send,
-  calculator: Calculator, parcel: Package, palette: Palette, spark: Sparkles };
 
 export function HomeScenes({ picks, skills, insert, details }: {
   picks: HomePick[]; skills: SkillPayload[]; insert(text: string): void; details(id: string): void;
@@ -23,7 +19,7 @@ export function HomeScenes({ picks, skills, insert, details }: {
   const selected = active?.items.filter(item => installed(item) && selection.includes(item.id)) ?? [];
   if (!picks.length) return null;
   return <div className="home-scenes" role="group" aria-label={copy.scenes}>
-    {groups.map(({ label, items }) => <Button key={label} variant="ghost" size="sm" icon={icons[propForPick(items[0]!)]}
+    {groups.map(({ label, items }) => <Button key={label} variant="secondary" shape="pill"
       aria-haspopup="dialog" onClick={() => {
         choose(label);
         select(items.filter(installed).map(item => item.id));

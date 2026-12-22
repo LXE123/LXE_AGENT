@@ -71,12 +71,13 @@ export function Tabs<T extends string>({ label, value, onValueChange, items, cla
 
 interface ViewNavProps<T extends string> extends NavigationProps<T> {
   items: readonly NavItem<T>[];
+  variant?: "default" | "inline";
   onSelect(value: T): void;
 }
 
 /** Page navigation keeps every destination in the normal Tab order. */
-export function ViewNav<T extends string>({ label, value, onSelect, items, className }: ViewNavProps<T>) {
-  return <nav aria-label={label} className={className ? `ui-view-nav ${className}` : "ui-view-nav"}>
+export function ViewNav<T extends string>({ label, value, onSelect, items, className, variant }: ViewNavProps<T>) {
+  return <nav aria-label={label} data-variant={variant} className={className ? `ui-view-nav ${className}` : "ui-view-nav"}>
     {items.map(item => <button key={item.id} type="button" className="ui-tab-item"
       aria-current={value === item.id ? "page" : undefined} onClick={() => onSelect(item.id)}>
       {item.label}

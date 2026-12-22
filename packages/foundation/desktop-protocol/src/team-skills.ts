@@ -50,9 +50,10 @@ export function isTeamSkillsPage(raw: string): boolean {
 
 /** Only compact, department-matched summaries cross into the workbench. */
 export type HomePick = { id: string; name: string; title: string; scene: string; reason: string; department: string };
+type HomePreview = { picks: HomePick[]; nextBatch?: number };
 export type TeamRecommendations =
   | { status: "login" | "denied" | "unavailable" }
-  | { status: "ready"; picks: HomePick[]; departments: Array<{ name: string; picks: HomePick[] }> };
+  | (HomePreview & { status: "ready"; departments: Array<HomePreview & { name: string }> });
 export type TeamDestination = "recommendations" | `skill:${string}`;
 export function teamDestinationUrl(value: unknown): string | undefined {
   if (value === "recommendations") return TEAM_SKILLS_URL + "/recommendations";

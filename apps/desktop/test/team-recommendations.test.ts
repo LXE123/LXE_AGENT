@@ -51,6 +51,33 @@ test("paid picks require an explicit verified LinkFox grant before slicing", () 
   expect(preview(skills, ["a"], true).picks[0]?.title).toBe("linkfox-aba");
 });
 
+test("home batches rotate after permission filtering and keep other departments on their first batch", () => {
+  const data = { mine: ["a", "b"], departments, skills: [
+    { ...skill(1, ["a"]), name: "linkfox-private" }, ...[2, 3, 4, 5].map(i => skill(i, ["a"])),
+    skill(6, ["b"]), skill(7, ["c"]),
+  ] };
+  const read = (page: number, department = -1) => {
+    const result = homeRecommendations(data, false, page, department);
+    if (result.status !== "ready") throw new Error("Not ready");
+    expect(JSON.stringify(result)).not.toContain("linkfox-private");
+    return result;
+  };
+  const first = read(0);
+  expect(first.nextBatch).toBe(1);
+  const next = read(first.nextBatch!);
+  expect(next.nextBatch).toBe(0);
+  expect([...first.picks, ...next.picks].map(p => p.name).sort()).toEqual(["task2", "task3", "task4", "task5", "task6"]);
+  const scoped = read(1, 0);
+  expect(scoped.departments[0]!.picks.map(p => p.name)).toEqual(["task5"]);
+  expect(scoped.departments[0]!.nextBatch).toBe(0);
+  expect(scoped.departments[1]!.nextBatch).toBeUndefined();
+  expect(scoped.picks).toEqual(first.picks);
+  expect(read(1000)).toEqual(first);
+  expect(read(1, 50)).toEqual(first);
+  expect(() => read(-1)).toThrow("Invalid team recommendations");
+  expect(() => read(0, 0.5)).toThrow("Invalid team recommendations");
+});
+
 test("fixed Miaoda endpoint and isolated session; login, denied and network failures remain distinct", async () => {
   const read = (response: Response) => readTeamRecommendations({ fetch: async (url, init) => {
     expect(url).toBe(TEAM_SKILLS_URL + "/api/recommendations");

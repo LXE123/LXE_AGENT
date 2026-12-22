@@ -1,11 +1,11 @@
 import type { DesktopCloudState, SkillPayload, TeamDestination, TeamRecommendations } from "@lxe/desktop-protocol";
-import { ArrowUpRight, ChevronRight, RefreshCw } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useUiText } from "../../shared/i18n";
-import { ICON } from "../../shared/icon-size";
+import { Card, CardLink } from "../../shared/ui/surface";
 import type { WorkbenchView } from "../../shared/navigation";
 import { BrandFamily, BrandMark } from "../../shared/ui/brand-mark";
-import { Button, IconButton } from "../../shared/ui/button";
+import { Button } from "../../shared/ui/button";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { EmptyState, LoadingState } from "../../shared/ui/feedback";
 import { Select } from "../../shared/ui/field";
@@ -15,7 +15,7 @@ import { HomeFavorites } from "./home-favorites";
 import { HomeRecent } from "./home-recent";
 import { HomeScenes } from "./home-scenes";
 import type { DirectoryTask, DirectoryTaskGroup } from "./task-directory";
-import { PickArtwork, PickTrail } from "./pick-artwork";
+import { PickArtwork } from "./pick-artwork";
 import { propForPick } from "./pick-prop";
 import { errorText } from "./skill-task-run";
 import "./home.css";
@@ -59,40 +59,58 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
   const [result, setResult] = useState<TeamRecommendations>();
   const [error, setError] = useState("");
   const [selected, setSelected] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const [request, setRequest] = useState<{ batch: number; index: number; name?: string }>({ batch: 0, index: -1 });
+  const [pending, setPending] = useState(false);
   useEffect(() => {
     if (!read) return;
     let active = true;
-    void read().then(data => { if (active) setResult(data); })
-      .catch(cause => { if (active) setError(errorText(cause)); });
+    void read(request.batch, request.index).then(data => {
+      if (!active) return;
+      setResult(data);
+      // Membership can change between two requests. Fall back to the combined view.
+      if (data.status !== "ready" || data.departments[request.index]?.name !== request.name) setSelected("");
+    }).catch(cause => {
+      if (!active) return;
+      setResult(undefined);
+      setSelected("");
+      setError(errorText(cause));
+    }).finally(() => { if (active) setPending(false); });
     return () => { active = false; };
-  }, [read, attempt]);
+  }, [read, request]);
 
-  const refresh = () => { setResult(undefined); setError(""); setSelected(""); setAttempt(n => n + 1); };
   const teams = result?.status === "ready" ? result.departments : [];
   const options = [{ value: "", label: copy.allDepartments }, ...teams.map(({ name }, i) => ({ value: String(i), label: name }))];
-  const picks = result?.status !== "ready" ? [] : selected === "" ? result.picks : teams[Number(selected)]!.picks;
+  const index = selected === "" ? -1 : Number(selected);
+  const preview = result?.status === "ready" ? teams[index] ?? result : undefined;
+  const picks = preview?.picks ?? [];
+  const refresh = () => {
+    setPending(true);
+    setError("");
+    setRequest({ batch: preview?.nextBatch ?? 0, index, name: teams[index]?.name });
+  };
   const showAll = () => open("recommendations");
   return <div className="workbench-home">
-    {picks.length > 0 && <div className="home-start">
+    <div className="home-start">
       <div className="home-greeting"><BrandFamily title="LXE" /><h2>{copy.greeting}</h2></div>
       <HomeScenes key={selected} picks={picks} skills={skills} insert={insert} details={id => open(`skill:${id}`)} />
-    </div>}
+    </div>
     <HomeFavorites storageKey={"lxe.workbench.favorites.v1." + identity} skills={skills} groups={props.groups}
       shortcuts={props.shortcuts} onOpen={props.onOpen} insert={insert} ready={props.ready} error={props.error} />
     <HomeRecent workspace={workspace} groups={props.groups} />
     {read && result?.status !== "unavailable" && <section aria-labelledby="home-picks-title" className="home-recommendations">
       <div className="home-section-header">
         <h2 id="home-picks-title">{copy.picks}</h2>
-        {result && <IconButton size="xs" icon={RefreshCw} label={copy.refresh} onClick={refresh} />}
-        {(result?.status === "ready" || error) && <Button variant="ghost" size="sm" trailingIcon={ChevronRight} onClick={showAll}>{copy.allPicks}</Button>}
+        {result && <Button className="home-refresh" size="sm" variant="ghost" disabled={pending} onClick={refresh}>
+          {preview?.nextBatch !== undefined ? copy.next : copy.refresh}
+        </Button>}
+        {(result?.status === "ready" || error) && <Button variant="ghost" size="sm" onClick={showAll}>{copy.allPicks}</Button>}
       </div>
       {teams.length > 1 && <div className="home-departments">
         {options.length > 5 || options.some(item => item.label.length > 20)
-          ? <Select size="sm" aria-label={copy.department} value={selected} onChange={event => setSelected(event.target.value)}>
+          ? <Select size="sm" disabled={pending} aria-label={copy.department} value={selected} onChange={event => setSelected(event.target.value)}>
               {options.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
             </Select>
-          : <SegmentedControl size="sm" label={copy.department} options={options} value={selected} onChange={setSelected} />}
+          : <SegmentedControl size="sm" variant="flat" disabled={pending} label={copy.department} options={options} value={selected} onChange={setSelected} />}
       </div>}
       {error ? <Notice tone="danger" title={copy.failed} action={<Button size="sm" onClick={refresh}>{copy.retry}</Button>}>{error}</Notice> :
         !result ? <LoadingState layout="inline">{copy.loading}</LoadingState> :
@@ -105,17 +123,16 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
           }>{copy.none}</EmptyState>
         </div> :
         <div className="home-picks" data-count={picks.length} aria-live="polite">
-          {picks.map((pick, i) => <div className="home-stop" key={pick.id}>
-            <Button variant="plain" className="home-pick-action" onClick={() => open(`skill:${pick.id}`)}>
+          {picks.map((pick, i) => <Card variant="surface" key={pick.id} padding="sm">
+            <CardLink className="home-pick-action" onClick={() => open(`skill:${pick.id}`)}
+              title={[pick.title, pick.department, pick.scene].filter(Boolean).join(" · ")}>
               <span className="home-pick">
                 <PickArtwork letter={letterAt(i, picks.length)} prop={propForPick(pick)} />
-                <strong>{pick.title}<ArrowUpRight size={ICON.md} aria-hidden /></strong>
+                <strong>{pick.title}</strong>
                 <span className="home-pick-reason">{pick.reason}</span>
-                <span className="home-pick-topic">{pick.department} <ChevronRight size={ICON.xs} aria-hidden /> {pick.scene}</span>
               </span>
-            </Button>
-            {i < picks.length - 1 && <PickTrail loop={i === 0} />}
-          </div>)}
+            </CardLink>
+          </Card>)}
         </div>}
     </section>}
   </div>;

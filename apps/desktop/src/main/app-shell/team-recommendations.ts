@@ -33,7 +33,8 @@ export function canRecommendLinkFox(cloud: DesktopCloudState) {
 
 /** Preview of the library's department ranking. Only the server's own memberships
  * participate, and only the final three summaries per view leave the main process. */
-export function homeRecommendations(raw: unknown, allowLinkFox: boolean): TeamRecommendations {
+export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch = 0, departmentIndex = -1): TeamRecommendations {
+  check(Number.isSafeInteger(batch) && batch >= 0 && Number.isSafeInteger(departmentIndex) && departmentIndex >= -1);
   const index = raw as Index;
   check(index && Array.isArray(index.mine) && Array.isArray(index.departments) && Array.isArray(index.skills));
   const teams = new Map(index.departments.map(team => {
@@ -47,7 +48,7 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean): TeamRe
     return allowLinkFox || !skill.name.startsWith("linkfox-");
   });
 
-  function preview(ids: string[]): HomePick[] {
+  function preview(ids: string[], page: number) {
     const origins = new Map<string, { member: string; distance: number }>();
     for (const member of [...ids].sort()) {
       let team = teams.get(member);
@@ -87,18 +88,26 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean): TeamRe
       return pick;
     });
     counts.clear();
-    return picks.sort(order).map(hit => ({ hit, turn: take(hit) }))
+    // Page only the already-authorized and balanced results. The renderer
+    // cannot supply a department ID or extend the membership list.
+    const pages = Math.ceil(picks.length / 3);
+    const current = page < pages ? page : 0;
+    const items: HomePick[] = picks.sort(order).map(hit => ({ hit, turn: take(hit) }))
       .sort((a, b) => a.hit.tier - b.hit.tier || a.turn - b.turn || order(a.hit, b.hit))
-      .slice(0, 3).map(({ hit: { skill, rule, member } }) => ({
+      .slice(current * 3, current * 3 + 3).map(({ hit: { skill, rule, member } }) => ({
         id: skill.id, name: skill.name, title: skill.displayName || skill.name, scene: rule.scene,
         reason: rule.reason, department: teams.get(member)!.name,
       }));
+    return pages > 1 ? { picks: items, nextBatch: (current + 1) % pages } : { picks: items };
   }
-  const departments = mine.map(id => ({ name: teams.get(id)!.name, picks: preview([id]) }));
-  return { status: "ready", departments, picks: departments.length > 1 ? preview(mine) : departments[0]?.picks ?? [] };
+  const departments = mine.map((id, i) => ({
+    name: teams.get(id)!.name, ...preview([id], departmentIndex === i ? batch : 0),
+  }));
+  return { status: "ready", departments, ...preview(mine, departmentIndex === -1 ? batch : 0) };
 }
 
-export async function readTeamRecommendations(profile: Pick<Electron.Session, "fetch">, allowLinkFox: () => boolean): Promise<TeamRecommendations> {
+export async function readTeamRecommendations(profile: Pick<Electron.Session, "fetch">, allowLinkFox: () => boolean,
+  batch?: number, departmentIndex?: number): Promise<TeamRecommendations> {
   // Use the isolated Miaoda session, never the dashboard's cookies or an Agent identity.
   const response = await profile.fetch(TEAM_SKILLS_URL + "/api/recommendations", {
     credentials: "include", cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(12_000),
@@ -110,5 +119,5 @@ export async function readTeamRecommendations(profile: Pick<Electron.Session, "f
   if (!response.ok) throw new Error("Team recommendations HTTP " + response.status);
   if (!response.headers.get("content-type")?.includes("application/json")) throw new Error("Expected JSON from team recommendations");
   const data = await response.json().catch(() => { throw new Error("Invalid team recommendations JSON"); });
-  return homeRecommendations(data, allowLinkFox());
+  return homeRecommendations(data, allowLinkFox(), batch, departmentIndex);
 }

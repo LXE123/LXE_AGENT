@@ -251,7 +251,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.querySelectorAll('.connection-row').length"), 0);
   });
   const settings = async () => { await open(); await click('.sidebar-settings-button'); await waitFor("Boolean(document.querySelector('.desktop-settings-modal'))", 'settings dialog'); };
-  await step('workbench, capabilities and ERP share the underline tab states', async () => {
+  await step('underline tabs preserve keyboard states and use the brand underline only in Workbench', async () => {
     const checkTabs = async page => {
       if (page === 'erp') { await settings(); await textClick('ERP accounts', '.desktop-settings-nav'); }
       else await open(page);
@@ -265,15 +265,21 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
           const strip = document.querySelector('${strip}');
           const active = getComputedStyle(strip.querySelector('${selected}'));
           const other = getComputedStyle(strip.querySelector('button:not(${selected})'));
+          const probe = document.createElement('span');
+          probe.style.color = 'var(--brand-orange)';
+          strip.append(probe);
+          const brand = getComputedStyle(probe).color;
+          probe.remove();
           return {
             topBorder: getComputedStyle(strip).borderTopWidth, fill: active.backgroundColor, shadow: active.boxShadow,
             underline: active.borderBottomWidth, usesInk: active.borderBottomColor === getComputedStyle(strip).color,
+            usesBrand: active.borderBottomColor === brand,
             inactiveUnderline: other.borderBottomColor,
           };
         })()`);
         assert.deepEqual(styles, {
           topBorder: '0px', fill: 'rgba(0, 0, 0, 0)', shadow: 'none',
-          underline: '2px', usesInk: true, inactiveUnderline: 'rgba(0, 0, 0, 0)',
+          underline: '2px', usesInk: page !== 'workbench', usesBrand: page === 'workbench', inactiveUnderline: 'rgba(0, 0, 0, 0)',
         }, page + ' ' + theme);
       }
       await win.setContentSize(480, 900); await settle();

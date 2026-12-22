@@ -195,7 +195,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
     }
   });
   const destinations = {
-    workbench: ".workbench-directory",
+    workbench: ".workbench-home",
     automations: ".automations-page",
     capabilities: ".skills-catalog button.catalog-item",
     activity: ".activity-theme .workspace-view",

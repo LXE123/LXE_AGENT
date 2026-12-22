@@ -48,3 +48,10 @@
   :is(.ui-tabs, .ui-view-nav) { gap: var(--space-12); }
   .ui-tab-item { font-size: var(--font-size-ui); }
 }
+
+/* Inline navigation shares the bottom divider with a page heading. */
+.ui-view-nav[data-variant="inline"] { border-bottom: 0; gap: var(--space-24); }
+.ui-view-nav[data-variant="inline"] .ui-tab-item {
+  min-height: var(--control-md); padding: var(--space-6) 0; font-size: var(--font-size-ui);
+}
+.ui-view-nav[data-variant="inline"] .ui-tab-item[aria-current="page"] { border-bottom-color: var(--brand-orange); }

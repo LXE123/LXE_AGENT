@@ -101,10 +101,3 @@ export function PickArtwork({ letter, prop }: { letter: keyof typeof poses; prop
     </svg>
   </span>;
 }
-
-export function PickTrail({ loop }: { loop: boolean }) {
-  return <svg aria-hidden="true" className="pick-trail" viewBox="0 0 180 70" preserveAspectRatio="none" fill="none">
-    <path stroke="currentColor" strokeWidth="1.6" strokeDasharray="4 6" strokeLinecap="round" vectorEffect="non-scaling-stroke"
-      d={loop ? "M2 46C61 58 72 12 95 14C126 16 85 55 79 29C74 3 149 9 178 35" : "M2 30C48-1 77 66 120 51Q152 42 178 13"} />
-  </svg>;
-}
