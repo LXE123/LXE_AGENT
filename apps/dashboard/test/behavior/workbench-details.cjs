@@ -25,7 +25,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await noOverflow();
     if (!process.env.LXE_WORKBENCH_SCREENSHOTS) return;
     // Narrow layouts may scroll the main panel rather than the content panel.
-    await js(`document.activeElement?.blur(); (() => { let element = document.querySelector('.workbench-detail'); while (element) { element.scrollTop = ${end ? "element.scrollHeight" : "0"}; element = element.parentElement; } })(); document.fonts.ready`);
+    await js(`document.activeElement?.blur(); (() => { let element = document.querySelector('.workbench-detail, .workbench-home'); while (element) { element.scrollTop = ${end ? "element.scrollHeight" : "0"}; element = element.parentElement; } })(); document.fonts.ready`);
     await settle();
     await waitFor("document.getAnimations().every(a => a.effect?.getComputedTiming().endTime === Infinity || a.playState !== 'running')", "animation settled");
     mkdirSync(process.env.LXE_WORKBENCH_SCREENSHOTS, { recursive: true });
@@ -74,7 +74,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
   });
   await step("Home filters by membership, keeps local tasks usable and opens only the selected team skill", async () => {
     await load("?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=zh");
-    await waitFor("!!document.querySelector('.home-shortcuts .workbench-tool-card')", "local tasks ready");
+    await waitFor("!!document.querySelector('.home-shortcuts .home-favorite')", "local tasks ready");
+    await js(`behavior.state().sessions.slice(0, 4).forEach((s, i) => Object.assign(s, {
+      message_count: 4, last_active_at: Math.floor(Date.now()/1000) - [500, 7800, 86400, 120000][i],
+      title: ["分析美国站 Watch Bands 近 12 周的搜索趋势", "核对发货单 SP261211002 的采购明细", "更新韩国站本周备货清单", "整理上周店铺销量"][i]
+    })); behavior.refreshWorkspaces()`);
+    await waitFor("document.querySelectorAll('.home-resume').length === 3", "recent conversations");
     await click(".workbench-index-header nav button:nth-child(2)");
     const shortcuts = [
       ["purchase", "正常采购", "生成采购汇总、备货单和合同。", "boxes"],
@@ -92,7 +97,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       ["Shopee部", "订单履约", "Shopee 店铺订单", "核对待处理订单和包裹，提前发现发货积压。"],
       ["亚马逊部", "关键词研究", "亚马逊 ABA 搜索词分析", "跟踪关键词热度排名，判断近期需求是持续增长还是短期波动。"],
     ].map(([department, scene, title, reason], i) => ({
-      id: "46970b8d-5689-4781-897c-faf06baccf3" + i, department, scene, title, reason,
+      id: "46970b8d-5689-4781-897c-faf06baccf3" + i, name: ["linkfox-pango-amazon", "linkfox-shopee-store-orders", "linkfox-aba-intelligent-query"][i], department, scene, title, reason,
     }));
     const fixture = { status: "ready", picks, departments: ["亚马逊部", "Shopee部", "速卖通部", "Coupang部"].map(name =>
       ({ name, picks: picks.filter(item => item.department === name) })) };
@@ -104,7 +109,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       [el.dataset.letter, el.dataset.prop, !!el.querySelector('.pick-prop > *')])`);
     await waitFor(count(3), "combined picks");
     assert.deepEqual(await artwork(), [["l", "lens", true], ["x", "parcel", true], ["e", "chart", true]]);
-    await win.setContentSize(1240, 820); await settle();
+    await win.setContentSize(1240, 1010); await settle();
     await themes("workbench-home");
     assert.equal(await js(`[...document.querySelectorAll(".home-pick-action")].every(item =>
       getComputedStyle(item).borderTopColor === "rgba(0, 0, 0, 0)" && !item.closest(".ui-card"))`), true, "unframed recommendations");
@@ -114,7 +119,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       const [mark, title, reason, topic] = [...pick.children].map(node => node.getBoundingClientRect());
       return mark.right <= title.left && mark.right <= reason.left && mark.right <= topic.left;
     })`), true, "narrow picks keep their text clear of the brand marks");
-    await win.setContentSize(1240, 820); await settle();
+    await win.setContentSize(1240, 1010); await settle();
     await click(".home-departments input[value='0']");
     await waitFor(count(2), "two recommendations");
     assert.deepEqual(await artwork(), [["l", "lens", true], ["e", "chart", true]]);
@@ -140,7 +145,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       await waitFor(count(length), "narrow department " + index);
       await noOverflow();
     }
-    await win.setContentSize(1240, 820); await settle();
+    await win.setContentSize(1240, 1010); await settle();
     const office = [
       ["财务部", "费用核算", "费用报销审核", "核对票据金额和报销明细，列出需要复核的差异。"],
       ["人力资源部", "员工入职", "入职材料清单", "按岗位整理入职材料，标出还需要补交的文件。"],
@@ -148,7 +153,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
       ["人力资源部", "内部沟通", "面试邀请邮件", "根据候选人信息和面试安排起草邀请邮件。"],
       ["设计部", "部门工具", "灵感助手", "整理本周收藏的参考资料，按主题归档。"],
     ].map(([department, scene, title, reason], i) => ({
-      id: "46970b8d-5689-4781-897c-faf06baccf4" + i, department, scene, title, reason,
+      id: "46970b8d-5689-4781-897c-faf06baccf4" + i, name: "office-skill-" + i, department, scene, title, reason,
     }));
     const otherTeams = { status: "ready", picks: office.slice(0, 3), departments: ["财务部", "人力资源部", "设计部"].map(name =>
       ({ name, picks: office.filter(item => item.department === name) })) };
@@ -169,6 +174,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await waitFor(count(2), "HR recommendations");
     assert.deepEqual(await artwork(), [["l", "document", true], ["e", "plane", true]]);
     await capture("workbench-home-hr");
+    assert.deepEqual(await js("[...document.querySelectorAll('.home-scenes button')].map(b => b.textContent)"), ["员工入职", "内部沟通"]);
+    await click(".home-scenes button:first-child");
+    assert.equal(await js("document.querySelector('dialog .home-scene-entry')?.innerText.includes('查看并安装')"), true);
+    await click("dialog footer button:first-child");
     await click(".home-departments input[value='2']");
     await waitFor("Boolean(document.querySelector('.pick-art[data-prop=spark]'))", "generic design tool");
     assert.deepEqual(await artwork(), [["l", "palette", true], ["e", "spark", true]]);
@@ -176,12 +185,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await js("window.homeData = {status:'login'}; behavior.ui.cloud({permission_version: 1200})");
     await waitFor("document.querySelector('.home-recommendations')?.innerText.includes('去登录')", "grant change drops stale results");
     assert.equal(await js(count(0)), true);
+    assert.equal(await js("!!document.querySelector('.home-scenes')"), false);
     await js("window.homeData = window.savedData; void 0");
     await click(".home-recommendations .ui-icon-button");
     await waitFor(count(3), "refresh after login");
     await click(".home-picks .home-pick-action");
     await waitFor("history.state.section === 'team-skills'", "team details route");
     assert.equal(await js("history.state.view"), "skill:" + picks[0].id);
+    await win.setContentSize(1200, 900);
+  });
+  await step("Home resumes sessions and opens favorites and scenes as editable drafts without sending", async () => {
+    await require("./home-actions.cjs")({ load, js, state, click, waitFor, capture, settle });
   });
   await step("Skill tasks group by skill type, filter by a remembered type and search titles and summaries", async () => {
     const task = (id, title, summary) => ({ id, title, summary, icon: "file", fields: [] });
@@ -195,11 +209,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     const search = ".workbench-task-filters input[type=search]";
     const loadTasks = async () => {
       await load("?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=workbench&platform=darwin&language=zh");
-      await waitFor("Boolean(document.querySelector('.home-shortcuts .workbench-tool-card'))", "home task ready");
-      await click(".home-shortcuts .workbench-tool-card");
+      await waitFor("Boolean(document.querySelector('.home-shortcuts .home-favorite'))", "home task ready");
+      await click(".home-shortcuts .home-favorite");
       await waitFor("Boolean(document.querySelector('.skill-task-form'))", "shortcut opens a task form");
       await click(".workbench-back");
-      await waitFor("Boolean(document.querySelector('.home-shortcuts .workbench-tool-card'))", "shortcut returns home");
+      await waitFor("Boolean(document.querySelector('.home-shortcuts .home-favorite'))", "shortcut returns home");
       await click(".workbench-index-header nav button:nth-child(2)");
       await waitFor("document.querySelectorAll('.workbench-tool-card').length === 1", "directory ready");
       // Even a single type shows the filter, so the type is visible at a glance.

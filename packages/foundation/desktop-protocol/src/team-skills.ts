@@ -49,7 +49,7 @@ export function isTeamSkillsPage(raw: string): boolean {
 }
 
 /** Only compact, department-matched summaries cross into the workbench. */
-export type HomePick = { id: string; title: string; scene: string; reason: string; department: string };
+export type HomePick = { id: string; name: string; title: string; scene: string; reason: string; department: string };
 export type TeamRecommendations =
   | { status: "login" | "denied" | "unavailable" }
   | { status: "ready"; picks: HomePick[]; departments: Array<{ name: string; picks: HomePick[] }> };

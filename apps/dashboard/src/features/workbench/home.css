@@ -66,9 +66,6 @@
 :root:not([data-motion="off"]) .home-pick-action:is(:hover, :focus-visible) .brand-mark { translate: 0 -4px; rotate: -7deg; }
 :root:not([data-motion="off"]) .home-pick-action:is(:hover, :focus-visible) .pick-prop { translate: 4px -6px; rotate: 9deg; }
 :root:not([data-motion="off"]) .home-pick-action:is(:hover, :focus-visible) [data-prop="plane"] .pick-prop { translate: 12px -8px; rotate: -5deg; }
-.workbench-home .home-shortcuts .workbench-tool-card {
-  min-height: 0; padding-block: var(--space-16);
-}
 @container home-section (width > 700px) {
   .home-stop:only-child .home-pick {
     grid-template-columns: var(--art-width) minmax(0, 1fr); grid-template-rows: 1fr auto 1fr;

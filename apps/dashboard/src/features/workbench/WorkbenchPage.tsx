@@ -1,24 +1,23 @@
 import type { DesktopCloudState } from "@lxe/desktop-protocol";
-import { useRef, useState, type ComponentProps } from "react";
+import { useRef, useState } from "react";
 import { useUiText } from "../../shared/i18n";
 import { parseWorkbenchTaskView, workbenchParent, type Navigate, type WorkbenchView } from "../../shared/navigation";
 import { AmazonV2SettingsWorkbench } from "./amazon-v2-settings-view";
 import { SkillTaskWorkbench } from "./skill-task-view";
 import { WorkbenchIndex } from "./index-view";
+import type { HomeWorkspace } from "./home";
 import { InputAssetsWorkbench, type useInputAssetSlots } from "./input-assets-view";
 
 type Props = {
   view: WorkbenchView | undefined;
   navigate: Navigate;
   ready: boolean;
+  workspace: HomeWorkspace;
   cloud: DesktopCloudState;
   assetSlots: ReturnType<typeof useInputAssetSlots>;
-  defaultDirectory: string;
-  onOpenSession: ComponentProps<typeof SkillTaskWorkbench>["onOpenSession"];
 };
 
-export function WorkbenchPage({ view, navigate, ready, assetSlots, cloud,
-  defaultDirectory, onOpenSession }: Props) {
+export function WorkbenchPage({ view, navigate, ready, assetSlots, cloud, workspace }: Props) {
   const t = useUiText();
   // Remember the directory within this window, without retaining hidden tasks or subscriptions.
   const [query, setQuery] = useState("");
@@ -32,7 +31,7 @@ export function WorkbenchPage({ view, navigate, ready, assetSlots, cloud,
     case "tools": {
       const { slots } = assetSlots;
       const assetStatus = slots ? t.inputAssets.slotSummary(slots.filter(slot => slot.current !== null).length, slots.length) : "";
-      return <WorkbenchIndex key={view} cloud={cloud} view={view} ready={ready} assetStatus={assetStatus}
+      return <WorkbenchIndex key={view} cloud={cloud} workspace={workspace} view={view} ready={ready} assetStatus={assetStatus}
         query={query} setQuery={setQuery} scrollPositions={scrollPositions}
         onOpen={next => navigate("workbench", next)} onOpenTeamSkills={destination => navigate("team-skills", destination)} />;
     }
@@ -48,9 +47,9 @@ export function WorkbenchPage({ view, navigate, ready, assetSlots, cloud,
     skillName={task.skill}
     taskId={task.task}
     ready={ready}
-    defaultDirectory={defaultDirectory}
+    defaultDirectory={workspace.sidebar.defaultDirectory}
     onBack={onBack}
-    onOpenSession={onOpenSession}
+    onOpenSession={workspace.actions.openSessionRun}
     onInstallSkill={() => navigate("team-skills")}
   /> : null;
 }

@@ -157,7 +157,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
 
     await open("workbench", "&workbench-fixture=1");
     await js("window.lxe.desktop.getAmazonV2Settings = async () => ({peak_boost_enabled: true, peak_boost_days: 14}); void 0");
-    await ready(".home-shortcuts .workbench-tool-card");
+    await ready(".home-shortcuts .home-favorite");
     await capture("workbench/home");
     await click(".workbench-index-header nav button:nth-child(2)");
     await ready(".workbench-tool-card");

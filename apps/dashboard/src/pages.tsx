@@ -64,8 +64,7 @@ export const dashboardPages: Record<DashboardSection, PageDefinition> = {
     keepAlive: true,
     render: ({ route, navigate, runtimeReady, assetSlots, workspace, desktopCloud }) => <WorkbenchPage cloud={desktopCloud}
       view={route.section === "workbench" ? route.view : undefined} navigate={navigate}
-      ready={runtimeReady} assetSlots={assetSlots} defaultDirectory={workspace.sidebar.defaultDirectory}
-      onOpenSession={workspace.actions.openSessionRun} />,
+      ready={runtimeReady} assetSlots={assetSlots} workspace={workspace} />,
   },
   automations: {
     label: t => t.nav.automations,

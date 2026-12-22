@@ -90,7 +90,7 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean): TeamRe
     return picks.sort(order).map(hit => ({ hit, turn: take(hit) }))
       .sort((a, b) => a.hit.tier - b.hit.tier || a.turn - b.turn || order(a.hit, b.hit))
       .slice(0, 3).map(({ hit: { skill, rule, member } }) => ({
-        id: skill.id, title: skill.displayName || skill.name, scene: rule.scene,
+        id: skill.id, name: skill.name, title: skill.displayName || skill.name, scene: rule.scene,
         reason: rule.reason, department: teams.get(member)!.name,
       }));
   }

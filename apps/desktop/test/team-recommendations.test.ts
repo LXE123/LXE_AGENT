@@ -24,6 +24,7 @@ test("workbench inherits opt-in parent picks and balances direct departments at 
   off.rules[0]!.enabled = false;
   const result = preview([skill(1, ["a"]), skill(2, ["a"]), skill(3, ["b"]), skill(4, ["sales"]), excluded, off, skill(7, ["c"])]);
   expect(result.picks.map(p => p.title)).toEqual(["task1", "task3", "task2"]);
+  expect(result.picks.map(p => p.name)).toEqual(["task1", "task3", "task2"]);
   expect(result.departments.map(d => d.picks.map(p => p.title))).toEqual([["task1", "task2", "task4"], ["task3"]]);
   expect(JSON.stringify(result)).not.toContain("private sample");
   expect(preview([skill(1, ["a"])], ["invalid"])).toEqual({ status: "ready", departments: [], picks: [] });

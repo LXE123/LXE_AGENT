@@ -1,6 +1,6 @@
 import type { DesktopCloudState, TeamDestination } from "@lxe/desktop-protocol";
 import { loadRuns } from "./skill-task-run";
-import { WorkbenchHome } from "./home";
+import { WorkbenchHome, type HomeWorkspace } from "./home";
 import { SkillTypeCatalogContext } from "../../shared/skill-type-catalog";
 import { ViewNav } from "../../shared/ui/tabs";
 import { SegmentedControl } from "../../shared/ui/choice";
@@ -44,6 +44,7 @@ interface WorkbenchTool {
 export function WorkbenchIndex({
   view,
   cloud,
+  workspace,
   query,
   setQuery,
   scrollPositions,
@@ -54,6 +55,7 @@ export function WorkbenchIndex({
 }: {
   view: WorkbenchIndexView;
   cloud: DesktopCloudState;
+  workspace: HomeWorkspace;
   query: string;
   setQuery: (query: string) => void;
   scrollPositions: RefObject<Record<WorkbenchIndexView, number>>;
@@ -129,8 +131,8 @@ export function WorkbenchIndex({
             onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />}
         </div>
       </header>
-      {view === "home" ? <WorkbenchHome cloud={cloud}
-        shortcuts={shortcuts.length ? <ToolGrid layout="grid" tools={shortcuts.map(taskCard)} onOpen={onOpen} /> : null} ready={ready && !skills.isPending}
+      {view === "home" ? <WorkbenchHome cloud={cloud} workspace={workspace} skills={ready ? skills.data?.items : undefined}
+        shortcuts={shortcuts} groups={groups} ready={ready && !skills.isPending}
         error={skills.error} onOpen={onOpen} onOpenTeamSkills={onOpenTeamSkills} /> : <div className="workbench-directory">
         {view === "tasks" && skills.error ? <Notice tone="danger" className="workbench-task-notice">{skills.error instanceof Error ? skills.error.message : String(skills.error)}</Notice> : null}
         {view === "tasks" && broken.length ? <Notice tone="warning" className="workbench-task-notice">
