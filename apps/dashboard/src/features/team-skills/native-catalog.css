@@ -81,22 +81,32 @@
   color: var(--text-soft); font-weight: var(--font-weight-semibold); font-size: var(--font-size-body-sm); overflow-wrap: anywhere; }
 .team-group:first-of-type h2 { margin-top: var(--space-16); }
 .team-group h2 small { font-size: var(--font-size-small); color: var(--text-muted); font-weight: var(--font-weight-regular); }
-.team-results { display: grid; grid-template-columns: minmax(0, 1fr); margin: 0; padding: 0; list-style: none; }
-.team-legend { display: flex; align-items: center; gap: var(--space-12); margin-top: var(--space-16);
-  padding-inline: var(--space-8); font-size: var(--font-size-small); color: var(--text-soft); }
-.team-legend .team-body { padding-left: 48px; }
-.team-results .team-mark { border-radius: var(--radius-md); background: var(--fill); }
-@container catalog (width < 600px) { .team-legend { display: none; } }
+.team-results { display: grid; grid-template-columns: minmax(0, 1fr); margin: var(--space-16) 0 0;
+  gap: var(--space-16); padding: 0; list-style: none; }
+@container catalog (min-width: 776px) {
+  .team-results { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (height < 610px) { .team-directory .team-filters { position: static; } }
-.team-results li { position: relative; display: flex; align-items: center; gap: var(--space-12);
-  padding: var(--space-16) var(--space-8); border-bottom: 1px solid var(--border); }
-.team-results li:hover, .team-results li:has(.team-about:focus-visible) { background: var(--fill); }
-.team-about { font: inherit; font-weight: var(--font-weight-semibold); font-size: var(--font-size-body-sm);
-  overflow-wrap: anywhere; align-self: flex-start; text-align: left; margin: 0; padding: 0; background: none; border: none; cursor: pointer; color: inherit; }
-.team-about::after { content: ""; position: absolute; inset: 0; }
-.team-about:hover { text-decoration: underline; text-underline-offset: 0.22em; }
-.team-about:focus-visible, .team-link:focus-visible { outline: 1px solid transparent; outline-offset: -1px;
-  box-shadow: var(--focus-shadow-inset); border-radius: var(--radius-sm); }
+/* Keep the right column outside the floating runtime control. */
+.team-scroll > .team-directory:has(.team-results) { padding-right: 76px; }
+.team-results li {
+  position: relative; min-width: 0; display: flex; flex-direction: column; gap: var(--space-10);
+  padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--text) 2.5%, var(--surface));
+}
+.team-results li:hover, .team-results li:has(.team-about:focus-visible) {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--border));
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+}
+.team-tile-heading, .team-tile-footer { display: flex; align-items: center; min-width: 0; gap: var(--space-10); }
+.team-tile-heading > svg { color: var(--text-muted); flex: none; }
+.team-results li:hover .team-tile-heading > svg { color: var(--accent); }
+.team-tile-heading .team-mark { background: color-mix(in srgb, currentColor 10%, transparent); border-radius: var(--radius-md); }
+.team-about { font: inherit; font-weight: var(--font-weight-semibold); font-size: var(--font-size-body); flex: 1; min-width: 0;
+  text-align: left; margin: 0; padding: 0; background: none; border: none; cursor: pointer; color: inherit; }
+.team-about::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-lg); }
+.team-about:focus-visible { outline: none; }
+.team-about:focus-visible::after, .team-link:focus-visible { outline: 1px solid transparent; box-shadow: var(--focus-shadow-inset); }
 .team-mark { display: grid; place-items: center; flex: 0 0 36px; height: 36px; color: var(--text-soft); }
 .team-mark[data-color="blue"] { color: var(--accent); }
 .team-mark[data-color="green"] { color: var(--success); }
@@ -106,31 +116,23 @@
 .team-mark[data-color="purple"] { color: var(--file-icon-violet); }
 .team-mark[data-color="gold"] { color: var(--file-icon-gold); }
 .team-mark[data-color="orange"] { color: var(--file-icon-orange); }
-.team-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .team-installed { color: var(--success); }
-.team-summary, .team-category, .team-price, .team-about { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 100%; }
-.team-summary { margin: var(--space-4) 0 0; color: var(--text-soft); font-size: var(--font-size-ui); }
-.team-category, .team-price { color: var(--text-soft); font-size: var(--font-size-small); }
-.team-category { width: 14%; }
-.team-price { width: 17%; text-align: right; font-variant-numeric: tabular-nums; }
-.team-controls { position: relative; width: 94px; }
-/* Reserve the floating runtime control's hit target at the right edge. */
-.team-results li, .team-legend { padding-right: max(var(--space-8), calc(80px - var(--space-32))); }
-@container catalog (width < 820px) { .team-category { display: none; } .team-price { width: 24%; } }
-@container catalog (width < 600px) { .team-price { display: none; } .team-controls { width: auto; } }
-.team-preview.ui-dialog[data-size] {
-  margin: 0 0 0 auto; width: min(490px, 100%); height: calc(100dvh - var(--desktop-caption-height, 0px)); max-height: none;
-  border-radius: 0; background: var(--surface);
-}
-.team-preview .ui-dialog-body { flex: 1; }
-.team-preview .ui-dialog-footer { border-top: 1px solid var(--border); padding-top: var(--space-16); }
-.team-preview .team-mark { width: 36px; }
-.team-preview-copy > p { margin: 0 0 var(--space-16); }
-.team-preview-copy, .team-source { font-size: var(--font-size-body-sm); overflow-wrap: anywhere; line-height: var(--line-height-read); color: var(--text-soft); }
-.team-preview-copy details, .team-source { padding-block: var(--space-16); border-top: 1px solid var(--border); }
-.team-preview-copy summary { cursor: pointer; color: var(--text); }
+.team-summary, .team-about > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow-wrap: anywhere; overflow: hidden; }
+.team-summary { margin: 0; line-height: var(--line-height-read); color: var(--text-soft); font-size: var(--font-size-ui); }
+.team-tile-footer { margin-top: auto; min-height: 30px; }
+.team-category, .team-price { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--font-size-small); }
+.team-category { max-width: 45%; color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-radius: var(--radius-sm); padding: var(--space-4) var(--space-8); }
+.team-price { color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.team-controls { position: relative; flex: none; }
+.team-source { font-size: var(--font-size-body-sm); overflow-wrap: anywhere; line-height: var(--line-height-read); color: var(--text-soft);
+  margin-top: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--border); }
+.team-department-details { min-width: 0; }
+.team-department-details summary { cursor: pointer; }
+.team-department-details .team-badges { margin-top: var(--space-8); }
 .team-source strong { color: var(--text); font-weight: var(--font-weight-medium); }
-.team-source small, .team-preview-copy small { color: var(--text-muted); }
+.team-source small { color: var(--text-muted); }
 .team-controls, .team-actions { flex-wrap: wrap; }
 .team-controls { margin-left: auto; justify-content: flex-end; }
 .team-badges { flex-wrap: wrap; min-width: 0; gap: var(--space-4); }
@@ -142,7 +144,6 @@
 }
 @container team (width < 768px) {
   .team-sidebar { display: none; }
-  .team-results li, .team-legend { padding-right: 64px; }
   .team-compact-brand, .team-package-toggle { display: block; }
   .team-package-toggle > * { width: 100%; }
   .team-package[data-expanded="false"] > :not(.team-package-toggle) { display: none; }
@@ -164,7 +165,7 @@
 @container catalog (width < 512px) {
   .team-toolbar { flex-wrap: wrap; gap: var(--space-8); }
   .team-search { flex: 1 0 100%; }
-  .team-results li { gap: var(--space-6); padding-left: 0; padding-right: 64px; }
+  .team-results li { padding: var(--space-12); }
   .team-group h2 { margin-inline: 0; }
 }
 @container team (width < 640px) {

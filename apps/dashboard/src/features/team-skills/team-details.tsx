@@ -157,6 +157,10 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
   const share = [title + " v" + item.version, summary.slice(0, 120).join("") + (summary.length > 120 ? "…" : ""),
     copy.view + "\n" + TEAM_SKILLS_URL + "/contributions/" + item.id].join("\n\n");
   const data = info.data;
+  const departments = item.departments.length ? item.departments.map(d =>
+    <Button key={d.openId} className="team-dept-badge" size="sm" onClick={() => onDepartment(d.openId)}>
+      <span>{departmentName(d.name)}</span>
+    </Button>) : copy.unspecified;
   return <div className="team-scroll" onKeyDown={event => {
     if (event.key === "Escape" && !event.defaultPrevented && !path && !busy) onClose();
   }}>
@@ -181,8 +185,12 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
           <dl>
             <dt>{copy.labels}</dt><dd className="team-badges">{item.tags.length ? item.tags.map(tag =>
               <Button key={tag} className="team-dept-badge" size="sm" onClick={() => onTag(tag)}><span>{tag}</span></Button>) : copy.notTagged}</dd>
-            <dt>{copy.applicable}</dt><dd className="team-badges">{item.departments.length ? item.departments.map(d =>
-              <Button key={d.openId} className="team-dept-badge" size="sm" onClick={() => onDepartment(d.openId)}><span>{departmentName(d.name)}</span></Button>) : copy.unspecified}</dd>
+            <dt>{copy.applicable}</dt><dd className="team-badges">
+              {item.departments.length > 3 ? <details className="team-department-details">
+                <summary>{departmentName(item.departments[0]!.name)} · {item.departments.length}</summary>
+                <div className="team-badges">{departments}</div>
+              </details> : departments}
+            </dd>
             <dt>{copy.date}</dt><dd>{new Date(item.updatedAt).toLocaleString(document.documentElement.lang || undefined, {
               dateStyle: "medium", timeStyle: "short",
             })}</dd>
@@ -227,7 +235,7 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
   </div>;
 }
 
-export function SourceNotes({ item }: { item: TeamCatalogItem }) {
+function SourceNotes({ item }: { item: TeamCatalogItem }) {
   const copy = useUiText().teamSkills.catalog;
   const notes = [...new Set(item.zones?.flatMap(z => z.path.map(n => n.note).filter(Boolean)))];
   return <>

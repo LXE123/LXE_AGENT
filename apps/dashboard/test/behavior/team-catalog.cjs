@@ -61,17 +61,21 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await ready();
     await click(".team-destination[title=亚马逊]");
     await ready();
+    assert.equal(await js("getComputedStyle(document.querySelector('.team-results')).gridTemplateColumns.split(' ').length"), 2);
     await screenshot("directory");
     assert.ok(await js(`[...document.querySelectorAll('.team-results .team-controls button')].every(button =>
       button.getBoundingClientRect().right < document.querySelector('.runtime-status-trigger').getBoundingClientRect().left)`));
 
     assert.equal(await js("document.querySelector('.team-results li').offsetHeight === document.querySelector('.team-results li:nth-child(2)').offsetHeight"), true);
     await click(".team-results li:nth-child(2) .team-about");
-    await waitFor("document.querySelector('.team-preview[open]')", "preview visible");
-    assert.equal(await js("document.querySelector('.team-preview details').open"), false);
-    assert.equal(await js("document.querySelector('.team-preview').textContent.includes('以实际扣费为准')"), true);
-    await screenshot("preview");
-    await click(".team-preview .ui-dialog-actions button");
+    await waitFor("document.querySelector('.team-detail .team-department-details')", "direct detail");
+    assert.equal(await js("document.querySelector('.team-department-details').open"), false);
+    assert.equal(await js("document.querySelector('.team-detail').textContent.includes('以实际扣费为准')"), true);
+    assert.equal(await js("!!document.querySelector('dialog[open]')"), false);
+    await click(".team-back");
+    await ready();
+    assert.equal(await js("document.querySelector('.team-destination[title=亚马逊]').getAttribute('aria-pressed')"), "true");
+    await js("catalog.details.length = 0");
     async function select(scope, value) {
       await js(`(() => { const el = document.querySelector(".team-" + ${JSON.stringify(scope)} + "-select select");
         el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
@@ -109,6 +113,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await waitFor("document.querySelector('.team-compact-trigger').offsetWidth > 0", "compact picker");
     assert.equal(await js("document.querySelector('.team-sidebar').offsetWidth"), 0);
     assert.equal(await js("document.querySelectorAll('.team-mobile-nav a').length"), 3);
+    assert.equal(await js("getComputedStyle(document.querySelector('.team-results')).gridTemplateColumns.split(' ').length"), 1);
     await screenshot("compact");
     await click(".team-compact-trigger");
     await click(".team-department-menu .team-destinations button:nth-child(2)");
@@ -174,7 +179,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     const y = await js("document.querySelector('.team-scroll').scrollTop");
     await js("document.querySelector('.team-about').click()");
     await settle();
-    await click(".team-open-details");
     await waitFor("document.querySelector('.team-package .team-tree button')", "file tree ready");
     assert.equal(await js("document.querySelector('.team-sidebar .team-destinations')"), null);
     assert.equal(await js("document.querySelector('.team-header .team-back').textContent"), "返回技能库");
@@ -211,7 +215,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
   });
   await step("invalid ZIP destination is explained on the detail page", async () => {
     await click(".team-about");
-    await click(".team-open-details");
     await waitFor("document.querySelector('.team-download:enabled')", "archive available");
     await click(".team-download");
     assert.equal(await js("catalog.actions.at(-1).action"), "archive");

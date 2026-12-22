@@ -238,11 +238,5 @@ export function CatalogFilters({ search, setSearch, query, filter, zones, depart
         setSearch(""); filter({ zone: branch?.id, department: null, tags: [], q: "" });
       }}>{copy.clear}</Button>}
     </div>
-    <div className="team-legend" aria-hidden="true">
-      <span className="team-body">{copy.purpose}</span>
-      <span className="team-category">{query.zone ? copy.business : copy.categoryLabel}</span>
-      <span className="team-price">{query.zone ? copy.price : copy.priceOrUpdated}</span>
-      <span className="team-controls" />
-    </div>
   </div>;
 }

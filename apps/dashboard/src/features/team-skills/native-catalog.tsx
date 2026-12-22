@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowLeft, RefreshCw } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, RefreshCw } from "lucide-react";
 import {
   TEAM_CATALOG_REUSE_MS, type TeamCatalogAction, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery,
 } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
 import { Button, IconButton } from "../../shared/ui/button";
-import { ConfirmDialog, Dialog } from "../../shared/ui/dialog";
+import { ConfirmDialog } from "../../shared/ui/dialog";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
 import { CatalogFilters, CatalogSidebar, CatalogHeader, SkillMark, departmentName, branchOf, sectionName } from "./catalog-controls";
-import { SourceNotes, TeamDetails, ReleaseNotes, useTeamDetail, catalogMessage } from "./team-details";
+import { TeamDetails, ReleaseNotes, useTeamDetail, catalogMessage } from "./team-details";
 import "./native-catalog.css";
 
 const initial: TeamCatalogQuery = { q: "", tags: [], section: "all", department: null, page: 1, sort: "smart" };
@@ -45,8 +45,6 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
   const update = page?.items.find(item => item.id === updateId);
   const [pending, setPending] = useState<TeamCatalogAction>();
   const scroll = useRef<HTMLDivElement>(null);
-  const [previewId, setPreviewId] = useState<string>();
-  const preview = page?.items.find(item => item.id === previewId);
   const zones = page?.zones ?? [];
   const branch = branchOf(zones, query.zone);
   const detail = page?.items.find(item => item.id === selected);
@@ -63,13 +61,12 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
 
   useEffect(() => {
     if (!page || loading) return;
-    if (previewId && !preview) setPreviewId(undefined);
     if (selected && !detail) setSelected(undefined);
     if (updateId && (!update || !isUpdate(page.installed[updateId], update.version))) {
       setUpdateId(undefined);
       setActionError(copy.stale);
     }
-  }, [page, loading, selected, detail, previewId, preview, updateId, update, copy]);
+  }, [page, loading, selected, detail, updateId, update, copy]);
   function filter(patch: Partial<TeamCatalogQuery>) {
     previousFocus.current = null;
     setLoading(true);
@@ -95,7 +92,7 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
     void desktop.teamCatalogList(epoch, query).then(next => {
       if (active) { lastLoaded.current = Date.now(); setPage(next); }
     }).catch(cause => {
-      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setPreviewId(undefined); setSelected(undefined); setUpdateId(undefined); }
+      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setSelected(undefined); setUpdateId(undefined); }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [epoch, query, desktop, copy]);
@@ -181,7 +178,7 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
         <div className="team-directory">
           <CatalogFilters search={search} setSearch={setSearch} query={query} filter={filter}
             zones={zones} departments={page?.departments ?? []} tags={page?.tags ?? []} active={visible && !detail} />
-          {!detail && !preview && actionNotice}
+          {!detail && actionNotice}
           {error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{error}</Notice>
             : !page || (loading && !query.refresh) ? <LoadingState /> : !page.items.length ? <div className="team-none">
               {query.section !== "all" ? <>
@@ -207,22 +204,25 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
                     const updated = Date.parse(item.updatedAt);
                     const name = item.displayName || item.name;
                     return <li key={item.id}>
-                      <SkillMark item={item} />
-                      <div className="team-body">
+                      <div className="team-tile-heading">
+                        <SkillMark item={item} />
                         <button type="button" className="team-about" disabled={loading || !!pending} onClick={event => {
                           previousFocus.current = event.currentTarget;
                           previousScroll.current = scroll.current?.scrollTop ?? 0;
-                          setPreviewId(item.id);
+                          setSelected(item.id);
                           setActionError("");
-                        }}>{name}</button>
-                        <p className="team-summary">{item.description}</p>
+                        }}><span>{name}</span></button>
+                        <ArrowUpRight size={16} aria-hidden />
                       </div>
-                      <span className="team-category" title={label}>{label}</span>
-                      <span className="team-price" title={source?.usage || new Date(updated).toLocaleString()}>
-                        {price ? (price.length <= 16 ? price : copy.pricing) : query.zone ? copy.unspecified :
-                          copy.updatedAgo(Math.max(0, Math.floor((Date.now() - updated) / 86400000)), new Date(updated).toLocaleDateString(document.documentElement.lang || undefined))}
-                      </span>
-                      <div className="team-controls">{actions(item)}</div>
+                      <p className="team-summary">{item.description}</p>
+                      <div className="team-tile-footer">
+                        <span className="team-category" title={label}>{label}</span>
+                        <span className="team-price" title={source?.usage || new Date(updated).toLocaleString()}>
+                          {price ? (price.length <= 16 ? price : copy.pricing) : query.zone ? copy.unspecified :
+                            copy.updatedAgo(Math.max(0, Math.floor((Date.now() - updated) / 86400000)), new Date(updated).toLocaleDateString(document.documentElement.lang || undefined))}
+                        </span>
+                        <div className="team-controls">{actions(item)}</div>
+                      </div>
                     </li>;
                   })}
                 </ul>
@@ -235,23 +235,6 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
             </>}
         </div>
       </div>
-      {visible && preview && <Dialog className="team-preview" title={preview.displayName || preview.name}
-        eyebrow={<SkillMark item={preview} />} description={preview.name + " · v" + preview.version} dismissOnBackdrop
-        onClose={() => { previousFocus.current = null; setPreviewId(undefined); }}
-        footerStart={<Button className="team-open-details" variant="ghost" onClick={() => {
-          setPreviewId(undefined); setSelected(preview.id);
-        }}>{copy.fullDetail}</Button>} footer={actions(preview)}>
-        {actionNotice}
-        <div className="team-preview-copy">
-          <p>{preview.description}</p>
-          <SourceNotes item={preview} />
-          <details open={preview.departments.length <= 3}>
-            <summary>{copy.applicable} ({preview.departments.length})</summary>
-            {preview.departments.map(d => departmentName(d.name)).join(" · ") || copy.unspecified}
-          </details>
-          <small>{copy.downloadUsers(preview.downloadUsers)} · {new Date(preview.updatedAt).toLocaleDateString(document.documentElement.lang || undefined)}</small>
-        </div>
-      </Dialog>}
       {detail && page && <TeamDetails key={detail.id + detail.version} epoch={epoch} item={detail} info={info}
         visible={visible} installed={page.installed[detail.id]} busy={!!pending} actions={actions(detail, true)} notice={actionNotice}
         onUninstall={() => void run(detail, "uninstall")}
