@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { WebContents } from "electron";
 import type { BrowserInput } from "../gateway/browser-tools";
+import { typingFieldCode, type TypingField } from "./browser-fields";
 import { getPageText, readStructure } from "./browser-reading";
 
 export class CoveredTarget extends Error {}
@@ -15,12 +16,15 @@ export async function interruptible<T>(pending: Promise<T>, signal: AbortSignal)
   finally { signal.removeEventListener("abort", abort); }
 }
 
+type Refs = { revision: number; ids: WeakMap<Element, string>; nodes: Map<string, WeakRef<Element>> };
+type PageWorld = typeof globalThis & { browserRefs?: Refs };
+type BeforeTyping = { ref: string; length: number };
+
 // Serialized into an isolated main-frame world. Only validated data crosses the boundary.
 // The page cannot read or replace these maps, and a new document has a new global.
-function pageOperation(describe: typeof readStructure | null, name: string, args: BrowserInput,
+function pageOperation(describe: typeof readStructure | null, typingField: TypingField | null, name: string, args: BrowserInput,
   revision: number, prefix: string, point?: [number, number]) {
-  type Refs = { revision: number; ids: WeakMap<Element, string>; nodes: Map<string, WeakRef<Element>> };
-  const world = globalThis as typeof globalThis & { browserRefs?: Refs };
+  const world = globalThis as PageWorld;
   if (world.browserRefs?.revision !== revision) {
     world.browserRefs = { revision, ids: new WeakMap(), nodes: new Map() };
   }
@@ -82,6 +86,12 @@ function pageOperation(describe: typeof readStructure | null, name: string, args
           focused.matches("textarea:not([readonly]),input:not([readonly]):is([type=text],[type=email],[type=url],[type=tel],[type=search],[type=number],:not([type]))")))) {
           throw new Error("Focus an editable text field before typing");
         }
+        if (typingField) {
+          try {
+            const field = typingField(focused);
+            if (field) return { beforeTyping: { ref: identify(field), length: field.value.length } };
+          } catch { /* An optional observation must not block the input. */ }
+        }
         return { ok: true };
       }
       if (!point && element) {
@@ -134,11 +144,35 @@ function pageOperation(describe: typeof readStructure | null, name: string, args
   }
 }
 
+// Compare inside the isolated world. Neither the previous text nor the full
+// current value needs to cross the process boundary.
+function checkTypedField(typingField: TypingField, before: BeforeTyping, revision: number, text: string) {
+  const refs = (globalThis as PageWorld).browserRefs;
+  if (refs?.revision !== revision) return;
+  const field = typingField(refs.nodes.get(before.ref)?.deref());
+  if (!field) return;
+  const normalize = (value: string) => value.replace(/[\s\u0085\u200b]+/g, " ").trim();
+  const actual = normalize(field.value);
+  if (actual === normalize(text)) return;
+  if (!actual) return { message: "The field is empty after typing. The page may have rejected the text or moved it elsewhere." };
+  const excerpt = Array.from(actual).slice(0, 120).join("");
+  const shown = JSON.stringify(excerpt) + (excerpt.length < actual.length ? " (truncated)" : "");
+  const added = before.length > 0 && field.value.length === before.length + text.length;
+  return { message: added
+    ? `The field now contains ${shown}. Text appears to have been added to existing content. Use form_input to replace the entire value.`
+    : `The field now contains ${shown}, which differs from the text sent.` };
+}
+
+export function typingNoticeCode(before: BeforeTyping, revision: number, text: string) {
+  return `(${checkTypedField.toString()})(${typingFieldCode}, ...${JSON.stringify([before, revision, text])})`;
+}
+
 export async function operatePage(wc: WebContents, name: string, args: BrowserInput, revision: number, point?: [number, number]) {
   const data = JSON.stringify([name, args, revision, randomUUID().slice(0, 12), point]);
   const describe = name === "read_page" || name === "find" ? readStructure.toString() : "null";
+  const typing = args.action === "type" ? typingFieldCode : "null";
   const code = name === "get_page_text" ? `(${getPageText.toString()})(${JSON.stringify(args.max_chars)})`
-    : `(${pageOperation.toString()})(${describe}, ...${data})`;
+    : `(${pageOperation.toString()})(${describe}, ${typing}, ...${data})`;
   const result = await wc.executeJavaScriptInIsolatedWorld(1004, [{ code }]);
   if (result?.covered) throw new CoveredTarget(result.error);
   if (result?.error) throw new Error(result.error);

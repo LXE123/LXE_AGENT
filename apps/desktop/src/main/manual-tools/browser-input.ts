@@ -4,7 +4,7 @@ import type { BrowserInput } from "../gateway/browser-tools";
 import { currentFrame, framePoint, type Point } from "./browser-coordinates";
 import { borrowView, hidden, watchVisibility } from "./browser-capture";
 import { modifiers, parseKeys } from "./browser-keys";
-import { CoveredTarget, interruptible, operatePage } from "./browser-page";
+import { CoveredTarget, interruptible, operatePage, typingNoticeCode } from "./browser-page";
 import type { Browser } from "./browsers";
 
 function evaluate(wc: WebContents, code: string, signal: AbortSignal) {
@@ -112,10 +112,21 @@ async function dispatch(tab: Browser, args: BrowserInput, signal: AbortSignal, c
   }
   if (action === "type" || action === "key") {
     const sequence = action === "key" ? parseKeys(args.text!, args.repeat ?? 1) : [];
-    await page(args.ref ? { action, ref: args.ref } : { action });
+    const { beforeTyping } = await page(args.ref ? { action, ref: args.ref } : { action });
     current();
     if (action === "type") {
       await interruptible(wc.insertText(args.text!), signal);
+      // A page can navigate, move focus or hang after accepting the input.
+      // Only the observation is optional. Never repeat the insertion.
+      if (beforeTyping) {
+        try {
+          current();
+          const timeout = AbortSignal.any([signal, AbortSignal.timeout(700)]);
+          const typingNotice = await evaluate(wc, typingNoticeCode(beforeTyping, revision, args.text!), timeout);
+          current();
+          if (typingNotice) return { ok: true, typingNotice };
+        } catch { signal.throwIfAborted(); }
+      }
       return { ok: true };
     }
     for (const [i, { down, char, selectAll }] of sequence.entries()) {

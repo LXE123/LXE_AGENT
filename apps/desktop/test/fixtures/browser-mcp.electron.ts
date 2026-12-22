@@ -9,6 +9,7 @@ import { checkLifecycle } from "./browser-lifecycle";
 import { checkBrowserOverlays } from "./browser-overlays";
 import { checkHiddenCapture } from "./browser-capture";
 import { checkComputer } from "./browser-computer";
+import { checkTyping } from "./browser-typing";
 import { checkUserInput } from "./browser-user-input";
 import { checkReading } from "./browser-reading";
 import { checkWait } from "./browser-wait";
@@ -154,6 +155,7 @@ void app.whenReady().then(async () => {
   assert.equal((await local("tabs_select", { tabId, handoff: true })).paneState, "displayed");
   await checkLifecycle(win, root, url, server);
   await checkBrowserMask(background.contents!, args => remote("computer", args));
+  await checkTyping(background.contents!, remote, find);
   await checkComputer(win, background, find, (args, signal) => remote("computer", args, signal),
     args => local("computer", { tabId, ...args }), await find("City", local));
   await checkUserInput(service, local, remote, tabId, url);

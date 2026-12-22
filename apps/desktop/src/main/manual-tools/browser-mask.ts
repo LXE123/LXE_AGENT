@@ -1,46 +1,9 @@
 import { nativeImage, type NativeImage, type WebContents } from "electron";
+import { fieldDetector } from "./browser-fields";
 import { interruptible } from "./browser-page";
 
 type Box = [left: number, top: number, right: number, bottom: number];
 type Regions = Box[] | null;
-
-// Shared by screenshot, script-result and console inspections in the isolated world.
-// Remember password fields even if a "show password" button changes their type.
-function fieldDetector() {
-  const state = globalThis as typeof globalThis & { protectedFields?: WeakSet<Element> };
-  const protectedFields = state.protectedFields ??= new WeakSet<Element>();
-  // Unlabelled card fields may look like order numbers. Use the checksum
-  // only as a fallback, never to unmask a field identified by its label.
-  function looksLikeCard(value: string) {
-    if (value.length > 64) return false;
-    const digits = value.normalize("NFKC").replace(/[\s\p{Cf}-]/gu, "");
-    if (!/^\d{13,19}$/.test(digits)) return false;
-    let total = 0;
-    for (let i = digits.length - 1; i >= 0; i--) {
-      const digit = Number(digits[i]);
-      const n = (digits.length - i) % 2 ? digit : digit * 2;
-      total += n > 9 ? n - 9 : n;
-    }
-    return total % 10 === 0;
-  }
-  type Field = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
-  return (el: Field) => {
-    if (el.type === "password") protectedFields.add(el);
-    if (!el.value || /^(hidden|checkbox|radio|submit|button|reset|image)$/.test(el.type)) return false;
-    if (protectedFields.has(el)) return true;
-    const style = getComputedStyle(el);
-    const security = style.getPropertyValue("-webkit-text-security");
-    const label = [el.autocomplete, el.name, el.id, el.getAttribute("aria-label"), el.getAttribute("placeholder"),
-      el.labels?.[0]?.textContent].join(" ");
-    if ((security && security !== "none") || /text-security/i.test(style.fontFamily)) {
-      protectedFields.add(el);
-      return true;
-    }
-    const codeCell = el.getAttribute("maxlength") === "1" && /^\d$/.test(el.value);
-    return codeCell || /password|passcode|one.?time.?code|verification.?code|security.?code|\botp|\bpin\b|cvv|cvc|cc-(number|csc|exp)|card.?number|\bssn\b|密码|验证码|卡号|安全码/i.test(label)
-      || looksLikeCard(el.value) || /^\d{3}-\d{2}-\d{4}$/.test(el.value.trim());
-  };
-}
 
 function collectRegions(sensitive: ReturnType<typeof fieldDetector>): Regions {
   const regions: Box[] = [];
