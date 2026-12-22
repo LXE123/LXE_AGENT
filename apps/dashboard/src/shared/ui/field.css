@@ -31,6 +31,7 @@
   resize: vertical;
 }
 
+.ui-textarea[data-grow] { field-sizing: content; min-height: 6lh; max-height: 16lh; }
 .ui-textarea:where([data-size="sm"]) { padding-block: var(--space-4); }
 
 .ui-control::placeholder { color: var(--text-muted); opacity: 1; }

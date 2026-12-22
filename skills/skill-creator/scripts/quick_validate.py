@@ -71,9 +71,9 @@ def task_integer(loader, node):
 TaskLoader.add_constructor("tag:yaml.org,2002:int", task_integer)
 
 TASK_KEYS = {"id", "title", "summary", "icon", "full_access", "fields"}
-COMMON_KEYS = {"id", "label", "type", "required", "default", "help"}
+COMMON_KEYS = {"id", "label", "type", "required", "default", "help", "advanced"}
 FIELD_KEYS = {
-    "text": {"pattern", "placeholder", "max_length", "multiple"},
+    "text": {"pattern", "placeholder", "max_length", "multiple", "multiline", "split", "min_items", "max_items"},
     "number": {"min", "max", "integer"},
     "choice": {"options"},
     "multi-choice": {"options"},
@@ -176,6 +176,17 @@ def check_text(raw, path):
     if limit is not None and (limit < 1 or not float(limit).is_integer()):
         raise ValueError(f"{path}.max_length: must be a positive integer")
     multiple = flag(raw.get("multiple"), f"{path}.multiple")
+    if flag(raw.get("multiline"), f"{path}.multiline") and multiple:
+        raise ValueError(f"{path}.multiline: cannot combine with multiple")
+    if "split" in raw and (not multiple or raw["split"] != "tokens"):
+        raise ValueError(f"{path}.split: expected tokens with multiple: true")
+    for key in ("min_items", "max_items"):
+        if key in raw:
+            n = finite(raw[key], f"{path}.{key}")
+            if not multiple or n is None or not float(n).is_integer() or not 1 <= n <= 2**53 - 1:
+                raise ValueError(f"{path}.{key}: expected a positive integer with multiple: true")
+    if raw.get("min_items", 1) > raw.get("max_items", math.inf):
+        raise ValueError(f"{path}.min_items: must not exceed max_items")
     if raw.get("placeholder") is not None:
         text_value(raw["placeholder"], f"{path}.placeholder", 200)
     default = raw.get("default")
@@ -184,6 +195,14 @@ def check_text(raw, path):
     if not isinstance(default, str):
         raise ValueError(f"{path}.default: must be text")
     lines = default.split("\n") if multiple else [default]
+    if "split" in raw:
+        lines = re.split(f"[{re.escape(JS_WHITESPACE)},，;；]+", default)
+    if multiple:
+        count = len({item.strip(JS_WHITESPACE) for item in lines} - {""})
+        if count and count < raw.get("min_items", 1):
+            raise ValueError(f"{path}.default: violates min_items: {int(raw['min_items'])}")
+        if count > raw.get("max_items", math.inf):
+            raise ValueError(f"{path}.default: violates max_items: {int(raw['max_items'])}")
     for line in lines:
         value = line.strip(JS_WHITESPACE)
         if value and limit is not None and len(value) > limit:
@@ -285,6 +304,7 @@ def check_field(raw, path):
     known_keys(raw, COMMON_KEYS | FIELD_KEYS[kind], path)
     text_value(raw.get("label"), f"{path}.label", 40)
     flag(raw.get("required"), f"{path}.required")
+    flag(raw.get("advanced"), f"{path}.advanced")
     if raw.get("help") is not None:
         text_value(raw["help"], f"{path}.help", 200)
     if kind == "text":

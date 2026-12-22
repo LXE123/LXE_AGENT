@@ -81,11 +81,12 @@ tasks:
 | 任务 | `fields` | 可选，每个任务最多 30 个字段。无参数任务可省略。 |
 | 所有字段 | `id`、`label`、`type` | 必填。ID 在任务内唯一，以小写字母开头，后续可用小写字母、数字、下划线。标签 ≤40 字。类型见下表。 |
 | 所有字段 | `required`、`help` | 可选。`required` 默认 `false`，`help` 是给填表人的提示（≤200 字）。布尔值写 `true` 或 `false`，不加引号。 |
+| 所有字段 | `advanced` | 可选。`true` 放在表单末尾的「更多选项」里。收起仍会校验和提交。全部字段都标记时平铺。 |
 | 除 `file` 以外的字段 | `default` | 可选，按字段类型填写合法的默认值。 |
 
 | 类型 | 专属键 | 默认值和约束 |
 | --- | --- | --- |
-| `text` | `multiple`、`pattern`、`placeholder`、`max_length` | `multiple: true` 表示每行一个值，默认是单值。`pattern` 和 `placeholder` 各 ≤200 字。`max_length` 是正整数。默认值用字符串，多行也写成一段文本。每个非空值都要满足正则和长度限制。 |
+| `text` | `multiple`、`pattern`、`placeholder`、`max_length`、`multiline`、`split`、`min_items`、`max_items` | `multiple: true` 表示每行一个值，默认是单值。`pattern` 和 `placeholder` 各 ≤200 字。`max_length` 是正整数。默认值用字符串，多行也写成一段文本。每个非空值都要满足正则和长度限制。 |
 | `number` | `min`、`max`、`integer` | 写有限数字，上下限可分别省略，两者都有时 min ≤ max。默认值必须在范围内（含边界）。`integer: true` 要求取整型值。 |
 | `date` | `min`、`max` | 选一天。上下限和 `default` 都可写固定或相对日期。可单独设置上限或下限，边界当天也可选。 |
 | `date-range` | `min`、`max`、`max_days` | 起止日期都受上下限约束。默认值须同时写 `start` 和 `end`，开始日期可以等于结束日期。`max_days` 是 1–3660 的整数，天数包含首尾，同一天算 1 天。 |
@@ -97,6 +98,22 @@ tasks:
 固定日期按 `YYYY-MM-DD` 写，建议加引号，如 `"2026-12-08"`。相对日期按打开或重置表单时用户设备的本地日期计算。`today` 是当天，`today-N` 和 `today+N` 分别往前、往后推 N 天，N 取 1–3660。例如 12 月 8 日打开表单，`today-29` 到 `today` 就是 11 月 9 日到 12 月 8 日，共 30 天。默认值或上次填写的日期超出当次范围时，表单会提示修改。
 
 正则用 JavaScript 和 Python 都支持的常见写法，避开命名分组等引擎专有语法。YAML 里用单引号保留反斜杠。要匹配整个输入就写上首尾锚点，如 `'^SP\d+$'`。
+
+## 输入方式
+
+沿用 `version: 1`。原有单选和批量文本无须改动。2–3 个短选项可平铺，10 项起可按标签或值搜索，其余用普通下拉框。提交值始终来自 `options`。旧客户端遇到不认识的键会拒绝加载这份表单，用到以下可选设置前确认目标客户端已更新。
+
+```yaml
+fields:
+  - {id: codes, label: 商品编号, type: text, multiple: true, required: true, split: tokens, min_items: 2, max_items: 20}
+  - {id: copy, label: 商品描述, type: text, multiline: true, max_length: 5000}
+  - {id: postcode, label: 配送邮编, type: text, advanced: true}
+```
+
+- `multiline: true` 用于一段文案，保留内部换行。不能与 `multiple: true` 同开。
+- `split: tokens` 只用于批量文本，按空白字符和中英文逗号、分号切分。短语、网址可能含这些字符，建议保留默认的逐行模式。
+- `min_items` 和 `max_items` 只用于批量文本，均为正整数，下限不能超过上限。默认值和填写内容都按去空、去重后的数量检查。留空的可选字段省略。`max_length` 仍逐项检查。
+- `advanced: true` 适用于不常改的参数。必填项没填、提交校验失败时会展开。折叠不影响字段顺序和参数类型。
 
 ## AI 收到的消息
 
@@ -129,7 +146,7 @@ params:
 1. source（发货单）："orders.xlsx"
 ````
 
-`params` 用字段 ID 作键。单行 text 是去掉首尾空白的字符串。多行 text 是字符串列表，每行去掉首尾空白，跳过空行，重复值只保留第一次。number 是数字。choice 给出所选 value，multi-choice 给出去重后的 value 列表，顺序与 `options` 一致。date 给出 `YYYY-MM-DD` 字符串，date-range 给出含 `start` 和 `end` 的映射，两端都是已换算的日期字符串。可选范围可以两端都留空，只填一端会提示补全。未填的可选文本、数字、日期、日期范围和未选的可选单选、多选都会省略。switch 总是发送布尔值，关闭时也发送 `false`。没有参数时消息里写 `params: {}`。
+`params` 用字段 ID 作键。单值 text 是去掉首尾空白的字符串。批量 text 是字符串列表，每项去掉首尾空白，跳过空行，重复值只保留第一次。number 是数字。choice 给出所选 value，multi-choice 给出去重后的 value 列表，顺序与 `options` 一致。date 给出 `YYYY-MM-DD` 字符串，date-range 给出含 `start` 和 `end` 的映射，两端都是已换算的日期字符串。可选范围可以两端都留空，只填一端会提示补全。未填的可选文本、数字、日期、日期范围和未选的可选单选、多选都会省略。switch 总是发送布尔值，关闭时也发送 `false`。没有参数时消息里写 `params: {}`。
 
 ## 写进目标技能的 SKILL.md
 

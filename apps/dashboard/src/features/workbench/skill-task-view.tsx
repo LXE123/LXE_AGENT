@@ -14,6 +14,7 @@ import { OpenFileButton } from "../file-preview/OpenFileButton";
 import { FullAccessConfirmation } from "../sessions/permissions";
 import { WorkbenchPageHeader } from "./page-header";
 import { useTaskRunProgress, type TaskRunError } from "./use-task-run-progress";
+import { TaskFields } from "./skill-task-fields";
 import { TaskField, problemText } from "./skill-task-field";
 import { TaskFileField, useTaskFileDrafts } from "./skill-task-files";
 import {
@@ -194,13 +195,15 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     <div className="skill-task-layout">
     <div className="skill-task-side">
     {task && form && shownForm ? <article className="workbench-settings-card skill-task-form">
-      {task.fields.map(field => field.type === "file"
+      <TaskFields task={task} form={shownForm} today={form.today} files={fileInputs.drafts} problems={problems}>
+        {field => field.type === "file"
         ? <TaskFileField key={field.id} field={field} draft={fileInputs.drafts.get(field.id)} disabled={busy || !desktop}
             problem={problems[field.id] && problemText(copy, problems[field.id]!)}
             onStage={async load => { if (await fileInputs.stage(field, load)) clearProblem(field.id); }}
             onRemove={item => fileInputs.remove(field.id, item)} />
         : <TaskField key={field.id} copy={copy} field={field} today={form.today} value={shownForm[field.id]!} problem={problems[field.id]}
-            disabled={busy} onChange={value => change(field.id, value)} />)}
+            disabled={busy} onChange={value => change(field.id, value)} />}
+      </TaskFields>
       {task.full_access === "offer" ? <div className="skill-task-access">
         <Switch className="skill-task-switch" checked={fullAccess.enabled} disabled={busy}
           onChange={event => updateFullAccess({ ...fullAccess, enabled: event.target.checked })}>

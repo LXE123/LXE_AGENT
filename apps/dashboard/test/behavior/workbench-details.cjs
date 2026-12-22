@@ -693,4 +693,45 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.deepEqual(alreadyFull.map(call => call.operation), ["sessions.create", "sessions.send"]);
     assert.equal(await alert(), sendError);
   });
+  await step("Task inputs search, segment, deduplicate and reveal invalid advanced settings", async () => {
+    const fields = [
+      { id: "country", label: "国家", type: "choice", required: true, default: "US",
+        options: ["US", "CA", "AU", "DE", "UK", "MX", "BR", "ES", "IT", "JP"].map(value => ({ value, label: value === "JP" ? "日本" : value })) },
+      { id: "order", label: "排序", type: "choice", required: false,
+        options: [{ value: "new", label: "最新" }, { value: "top", label: "热门" }] },
+      { id: "ids", label: "编号", type: "text", required: true, multiple: true, split: "tokens", min_items: 2, pattern: "^[AB]$" },
+      { id: "description", label: "文案", type: "text", required: false, multiple: false, multiline: true, max_length: 5, advanced: true },
+    ];
+    await open(1, "zh", "tasks", () => js(`["runs","form","full-access"].forEach(what => localStorage.removeItem((${storageKey})(what)));
+      behavior.skillTask.extraFields(${JSON.stringify(fields)})`));
+    const form = ".skill-task-form";
+    await waitFor("document.querySelector('.skill-task-form .ui-select-button')", "picker ready");
+    await click(form + " .ui-select-button");
+    await waitFor("document.activeElement.role === 'combobox'", "search focused");
+    await win.webContents.insertText("jp");
+    await waitFor("document.querySelectorAll('.skill-task-search [role=option]').length === 1", "filter by code");
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Enter" });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Enter" });
+    await waitFor("document.activeElement.textContent === '日本'", "commit label and return focus");
+    await click(form + " input[value=top]");
+    assert.equal(await js("document.querySelector('.skill-task-form input[value=top]').checked"), true);
+    await click(form + " .ui-segment:first-child input");
+    assert.equal(await js("document.querySelector('.skill-task-form input[type=radio]:checked').value"), "");
+    await js("document.querySelectorAll('.skill-task-form textarea')[1].focus()");
+    await win.webContents.insertText("B，A B");
+    await waitFor("document.querySelector('.skill-task-text-meta button')", "duplicate count");
+    await click(".skill-task-text-meta button");
+    assert.equal(await js("document.querySelectorAll('.skill-task-form textarea')[1].value"), "B\nA");
+    const advanced = ".skill-task-advanced";
+    assert.equal(await js("document.querySelector('.skill-task-advanced').open"), false);
+    await click(advanced + " summary");
+    await click(advanced + " textarea");
+    await win.webContents.insertText("ABC\nDE");
+    await click(advanced + " summary");
+    await click(".skill-task-start button");
+    await waitFor("document.querySelector('.skill-task-advanced[open] .ui-field-error')", "invalid hidden input revealed on submit");
+    assert.equal(await js("document.querySelector('.skill-task-advanced textarea').value"), "ABC\nDE");
+    assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0);
+    await noOverflow();
+  });
 };

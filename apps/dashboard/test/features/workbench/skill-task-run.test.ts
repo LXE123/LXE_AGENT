@@ -4,7 +4,7 @@ import type { SkillTask, SkillTaskDateField, SkillTaskDateRangeField, SkillTaskF
 import type { ConversationItem } from "../../../src/api/payloads";
 import {
   forgetRun, initialForm, latestRunStatus, taskRunControls, loadForm, loadRuns, recordRun, restoreForm, runOutcome, runScope, runState, runsWithFullAccess,
-  loadFullAccess, localToday, resolveDateLiteral, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskParams, taskPrompt, type SkillTaskRun,
+  loadFullAccess, localToday, resolveDateLiteral, saveForm, saveFullAccess, scopeSummary, selectTaskFiles, taskTextInput, taskParams, taskPrompt, type SkillTaskRun,
 } from "../../../src/features/workbench/skill-task-run";
 
 const task: SkillTask = {
@@ -300,4 +300,33 @@ describe("skill task run controls", () => {
     expect(taskRunControls("missing", false)).toEqual({ waiting: false, progress: false, stopPhase: null, refresh: false, forget: true });
     expect(taskRunControls(null, true).forget).toBe(true);
   });
+});
+
+test("only explicit tokens split punctuation, keeping invalid items visible and limits after deduplication", () => {
+  const text = { id: "ids", type: "text", label: "IDs", multiple: true, required: false } as const;
+  const single: SkillTask = { ...task, fields: [text] };
+  expect(taskParams(single, { ids: " a b，c;d\r\n a b，c;d " }).params.ids).toEqual(["a b，c;d"]);
+  const batch = { ...text, split: "tokens", pattern: "^[A-Z]$", min_items: 2, max_items: 3 } as const;
+  const input = { ...task, fields: [batch] };
+  expect(taskTextInput(batch, "B,A，A；B; C\tC\nC")).toEqual({ values: ["B", "A", "C"], duplicates: 4, invalid: [], problem: null });
+  expect(taskParams(input, { ids: "B,B" }).problems.ids).toEqual({ kind: "min_items", limit: 2 });
+  expect(taskParams(input, { ids: "A B C D" }).problems.ids).toEqual({ kind: "max_items", limit: 3 });
+  expect(taskParams(input, { ids: "A B ?" }).problems.ids).toEqual({ kind: "pattern", values: ["?"] });
+  expect(taskParams(input, { ids: "A B ?" }).params.ids).toBeUndefined();
+  expect(taskParams(input, { ids: "， ; " }).problems).toEqual({});
+  expect(taskParams(input, { ids: "C;A，C" }).params.ids).toEqual(["C", "A"]);
+});
+
+test("multiline and advanced are presentation choices, preserving drafts, parameter order and scalar quoting", () => {
+  const input: SkillTask = { ...task, fields: [
+    { id: "note", label: "Note", type: "text", required: false, multiple: false, multiline: true, advanced: true, max_length: 3 },
+    { id: "fast", label: "Fast", type: "switch", required: false, default: false },
+  ] };
+  const values = restoreForm(input, { note: " 📦\nB " });
+  expect(values.note).toBe(" 📦\nB ");
+  const { params, problems } = taskParams(input, values);
+  expect(problems).toEqual({});
+  expect(params).toEqual({ note: "📦\nB", fast: false });
+  expect(taskPrompt("test", input, params)).toContain('  note: "📦\\nB"\n  fast: false');
+  expect(taskParams(input, { note: "📦\nBC" }).problems.note).toEqual({ kind: "too_long", limit: 3 });
 });

@@ -1,6 +1,6 @@
 import type { DesktopDraftAttachmentPayload, SessionArtifactPayload, SessionDetailPayload } from "@lxe/desktop-protocol";
 import {
-  calendarDayDifference, isSkillTaskDate, relativeDateOffset, skillTaskLines, type SkillTask, type SkillTaskDateField,
+  calendarDayDifference, isSkillTaskDate, relativeDateOffset, skillTaskBatch, skillTaskCountProblem, type SkillTask, type SkillTaskDateField,
   type SkillTaskDateRange, type SkillTaskDateRangeField, type SkillTaskField, type SkillTaskFileField,
 } from "@lxe/desktop-protocol/skill-tasks";
 import { Temporal } from "@js-temporal/polyfill";
@@ -15,7 +15,7 @@ export type SkillTaskParams = Record<string, SkillTaskParam>;
 
 export type SkillTaskProblem =
   | { kind: "required" | "pick" | "number" | "integer" | "file" }
-  | { kind: "min" | "max" | "too_long" | "max_days"; limit: number }
+  | { kind: "min" | "max" | "too_long" | "max_days" | "min_items" | "max_items"; limit: number }
   | { kind: "date_min" | "date_max"; limit: string }
   | { kind: "partial_range" | "date_order" | "date_bounds" | "invalid_date" }
   | { kind: "pattern"; values: string[] };
@@ -122,17 +122,24 @@ export function restoreForm(task: SkillTask, saved: unknown, today = localToday(
   return form;
 }
 
-function textProblem(field: Extract<SkillTaskField, { type: "text" }>, values: string[]): SkillTaskProblem | null {
-  if (field.max_length !== undefined) {
-    const long = values.find(value => [...value].length > field.max_length!);
-    if (long !== undefined) return { kind: "too_long", limit: field.max_length };
-  }
-  if (field.pattern) {
-    const pattern = new RegExp(field.pattern);
-    const bad = values.filter(value => !pattern.test(value));
-    if (bad.length) return { kind: "pattern", values: bad };
-  }
-  return null;
+/** Preview and submit use the same trimmed values, item limits and validation order. */
+export function taskTextInput(field: Extract<SkillTaskField, { type: "text" }>, raw: string) {
+  const { values, duplicates } = field.multiple ? skillTaskBatch(raw, field.split)
+    : { values: raw.trim() ? [raw.trim()] : [], duplicates: 0 };
+  const pattern = field.pattern && new RegExp(field.pattern);
+  let tooLong = false;
+  const invalid = values.filter(value => {
+    if (field.max_length !== undefined && [...value].length > field.max_length) {
+      tooLong = true;
+      return true;
+    }
+    return pattern && !pattern.test(value);
+  });
+  let problem: SkillTaskProblem | null = skillTaskCountProblem(field, values.length);
+  if (tooLong) problem = { kind: "too_long", limit: field.max_length! };
+  else if (invalid.length) problem = { kind: "pattern", values: invalid };
+  else if (!values.length && field.required) problem = { kind: "required" };
+  return { values, duplicates, invalid, problem };
 }
 
 export const MAX_TASK_FILES = 20;
@@ -204,11 +211,9 @@ export function taskParams(task: SkillTask, form: SkillTaskForm,
       }
       case "text": {
         const raw = typeof value === "string" ? value : "";
-        const values = field.multiple ? skillTaskLines(raw) : raw.trim() ? [raw.trim()] : [];
-        if (!values.length) { if (field.required) problems[field.id] = { kind: "required" }; break; }
-        const problem = textProblem(field, values);
-        if (problem) { problems[field.id] = problem; break; }
-        params[field.id] = field.multiple ? values : values[0]!;
+        const { values, problem } = taskTextInput(field, raw);
+        if (problem) problems[field.id] = problem;
+        else if (values.length) params[field.id] = field.multiple ? values : values[0]!;
         break;
       }
       case "number": {

@@ -13,11 +13,16 @@ type FieldBase = {
   label: string;
   required: boolean;
   help?: string;
+  advanced?: boolean;
 };
 
 export type SkillTaskTextField = FieldBase & {
   type: "text";
   multiple: boolean;
+  multiline?: boolean;
+  split?: "tokens";
+  min_items?: number;
+  max_items?: number;
   pattern?: string;
   placeholder?: string;
   max_length?: number;
@@ -85,7 +90,7 @@ const TEXT_MAX = 200;
 
 const TASK_KEYS = new Set(["id", "title", "summary", "icon", "full_access", "fields"]);
 const FIELD_KEYS: Record<SkillTaskField["type"], Set<string>> = {
-  text: new Set(["pattern", "placeholder", "max_length", "multiple"]),
+  text: new Set(["pattern", "placeholder", "max_length", "multiple", "multiline", "split", "min_items", "max_items"]),
   number: new Set(["min", "max", "integer"]),
   choice: new Set(["options"]),
   "multi-choice": new Set(["options"]),
@@ -94,7 +99,7 @@ const FIELD_KEYS: Record<SkillTaskField["type"], Set<string>> = {
   date: new Set(["min", "max"]),
   "date-range": new Set(["min", "max", "max_days"]),
 };
-const COMMON_FIELD_KEYS = new Set(["id", "label", "type", "required", "default", "help"]);
+const COMMON_FIELD_KEYS = new Set(["id", "label", "type", "required", "default", "help", "advanced"]);
 
 const fail = (path: string, detail: string): never => { throw new SkillTasksError(path, detail); };
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -168,7 +173,21 @@ export function skillTaskTextProblem(field: SkillTaskTextField, value: string): 
 
 /** Splits a multi-line text value into trimmed, non-empty, unique lines in input order. */
 export function skillTaskLines(value: string): string[] {
-  return [...new Set(value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean))];
+  return skillTaskBatch(value).values;
+}
+
+/** Token splitting is opt-in: old fields can contain phrases and URLs with punctuation. */
+export function skillTaskBatch(value: string, split?: SkillTaskTextField["split"]) {
+  const items = value.split(split === "tokens" ? /[\s,，;；]+/ : /\r?\n/).map(item => item.trim()).filter(Boolean);
+  const values = [...new Set(items)];
+  return { values, duplicates: items.length - values.length };
+}
+
+export function skillTaskCountProblem(field: SkillTaskTextField, count: number) {
+  // Empty optional batches are omitted. Requiredness is checked separately at submit.
+  if (count && field.min_items !== undefined && count < field.min_items) return { kind: "min_items", limit: field.min_items } as const;
+  if (field.max_items !== undefined && count > field.max_items) return { kind: "max_items", limit: field.max_items } as const;
+  return null;
 }
 
 /** Fixed dates use the Gregorian calendar, with four-digit years 0001 through 9999. */
@@ -248,6 +267,7 @@ function field(value: unknown, path: string): SkillTaskField {
     id,
     label: text(raw.label, `${path}.label`, LABEL_MAX),
     required: flag(raw.required, `${path}.required`),
+    ...(raw.advanced !== undefined ? { advanced: flag(raw.advanced, `${path}.advanced`) } : {}),
     ...(raw.help !== undefined && raw.help !== null ? { help: text(raw.help, `${path}.help`, HELP_MAX) } : {}),
   };
   const defaultPath = `${path}.default`;
@@ -284,9 +304,28 @@ function field(value: unknown, path: string): SkillTaskField {
         ? { placeholder: text(raw.placeholder, `${path}.placeholder`, TEXT_MAX) } : {}),
       ...(maxLength !== undefined ? { max_length: maxLength } : {}),
     };
+    if (raw.multiline !== undefined) {
+      result.multiline = flag(raw.multiline, `${path}.multiline`);
+      if (result.multiline && result.multiple) fail(`${path}.multiline`, "cannot combine with multiple");
+    }
+    if (raw.split !== undefined) {
+      if (!result.multiple || raw.split !== "tokens") fail(`${path}.split`, "expected tokens with multiple: true");
+      result.split = "tokens";
+    }
+    for (const key of ["min_items", "max_items"] as const) {
+      if (raw[key] === undefined) continue;
+      const n = finite(raw[key], `${path}.${key}`);
+      if (!result.multiple || n === undefined || !Number.isSafeInteger(n) || n < 1) {
+        return fail(`${path}.${key}`, "expected a positive integer with multiple: true");
+      }
+      result[key] = n;
+    }
+    if (result.min_items && result.max_items && result.min_items > result.max_items) fail(`${path}.min_items`, "must not exceed max_items");
     if (hasDefault) {
       if (typeof raw.default !== "string") fail(defaultPath, "must be text");
-      const values = result.multiple ? skillTaskLines(raw.default as string) : [(raw.default as string).trim()];
+      const values = result.multiple ? skillTaskBatch(raw.default as string, result.split).values : [(raw.default as string).trim()];
+      const count = skillTaskCountProblem(result, values.length);
+      if (count) fail(defaultPath, `violates ${count.kind}: ${count.limit}`);
       for (const item of values) {
         const problem = item ? skillTaskTextProblem(result, item) : null;
         if (problem) fail(defaultPath, problem);
