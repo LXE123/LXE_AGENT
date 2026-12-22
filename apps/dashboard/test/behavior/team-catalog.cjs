@@ -62,6 +62,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await click(".team-destination[title=亚马逊]");
     await ready();
     assert.equal(await js("getComputedStyle(document.querySelector('.team-results')).gridTemplateColumns.split(' ').length"), 2);
+    const tile = await js(`(() => {
+      const style = getComputedStyle(document.querySelector(".team-results li"));
+      return [style.borderTopWidth, style.borderLeftWidth, style.borderRightWidth, style.borderBottomWidth, style.backgroundColor];
+    })()`);
+    assert.deepEqual(tile, ["0px", "0px", "0px", "1px", "rgba(0, 0, 0, 0)"]);
     await screenshot("directory");
     assert.ok(await js(`[...document.querySelectorAll('.team-results .team-controls button')].every(button =>
       button.getBoundingClientRect().right < document.querySelector('.runtime-status-trigger').getBoundingClientRect().left)`));
