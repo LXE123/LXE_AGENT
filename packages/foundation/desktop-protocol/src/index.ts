@@ -466,6 +466,8 @@ export interface DesktopCloudPermissionSnapshot {
 
 export interface DesktopNativeCloudAccess {
   media?: MediaSourceId[];
+  /** Waiting for the current identity or media manifest, independent of the chat cache. */
+  media_syncing?: boolean;
   /** Company was available before. Charging a personal key requires consent. */
   paused_media?: MediaSourceId[];
   status: "pending" | "checking" | "connected" | "offline" | "denied" | "error";

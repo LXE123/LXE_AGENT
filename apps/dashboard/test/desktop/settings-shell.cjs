@@ -399,7 +399,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", "reopened confirmation");
     await js('behavior.ui.cloud({native_access:{status:"connected",model_status:"ready",media:["image","video"]}})');
     await waitFor("!document.querySelector('.desktop-confirm-dialog')", "company recovery dismisses stale consent");
-    await js('behavior.ui.cloud({native_access:{status:"checking",model_status:"ready",media:[],paused_media:["video"]}})');
+    await js('behavior.ui.cloud({native_access:{status:"pending",model_status:"unavailable",media_syncing:false,media:[],paused_media:["video"]}})');
+    await waitFor("document.querySelector('.desktop-media-status button')", "cleared cache still offers personal consent");
+    await click(change);
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", "consent before refresh");
+    await js('behavior.ui.cloud({native_access:{status:"pending",model_status:"unavailable",media_syncing:true,media:[],paused_media:[]}})');
+    await waitFor("!document.querySelector('.desktop-confirm-dialog')", "new sync dismisses stale consent");
+    assert.equal(await js("Boolean(window.personalMedia)"), false);
     await waitFor("!document.querySelector('.desktop-media-status button') && document.querySelector('.desktop-media-list').textContent.includes('Waiting for models')", "sync is not an outage");
     await js('behavior.ui.cloud({native_access:{status:"connected",model_status:"ready",media:["image"],paused_media:["video","openai_image"]}})');
     await waitFor("document.querySelector('.desktop-media-status button')", "personal fallback after fresh outage");

@@ -789,6 +789,7 @@ describe("DesktopCloudService", () => {
       connection: "error",
       device_id: "",
       last_error: expect.stringContaining("切换中断"),
+      native_access: { media_syncing: false },
     });
     expect(fetched).toBeFalse();
     expect(config.cloudConfiguration()).toMatchObject({ managed: false, switch_in_progress: false });

@@ -107,9 +107,9 @@ export function useDesktopSettings() {
     };
   }, [desktop]);
 
-  // Consent is for one outage only. Do not leave an old prompt open across recovery.
+  // Consent is valid only while the same group is still paused.
   useEffect(() => {
-    if (confirmation?.kind === "personal-media" && cloud?.native_access?.media?.includes(confirmation.id)) {
+    if (confirmation?.kind === "personal-media" && !cloud?.native_access?.paused_media?.includes(confirmation.id)) {
       setConfirmation(null);
     }
   }, [cloud, confirmation]);

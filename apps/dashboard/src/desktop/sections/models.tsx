@@ -18,7 +18,7 @@ export function ModelsSection({ settings, language }: { settings: DesktopSetting
   const t = useUiText().desktop;
   const { cloud, setup, desktop } = settings;
   const access = cloud.native_access;
-  const syncing = access?.status === "checking" || access?.status === "pending";
+  const syncing = access?.media_syncing ?? access?.status === "checking";
   return (
     <section className="desktop-settings-section desktop-models-panel">
       <DesktopSectionHeading title={t.sectionTitles.models} headingRef={settings.sectionHeadingRef}
