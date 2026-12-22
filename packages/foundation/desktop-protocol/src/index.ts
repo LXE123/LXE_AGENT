@@ -1,7 +1,7 @@
 export * from "./manual-tools";
 export * from "./team-skills";
 export * from "./skill-tasks";
-import type { TeamSkillsBrowserCommand, TeamSkillsBrowserState, TeamUseRequest } from "./team-skills";
+import type { TeamSkillDetail, TeamSkillFile, TeamCatalogQuery, TeamCatalogSession, TeamCatalogPage, TeamCatalogAction, TeamSkillsBrowserCommand, TeamSkillsBrowserState, TeamUseRequest } from "./team-skills";
 export type * from "./file-preview";
 import { parseManagedState, type ManagedLlmState } from "@lxe/core/managed-llm";
 import { parseJsonRpcEnvelope, parseJsonRpcJson, JsonRpcError,
@@ -741,6 +741,12 @@ export interface LxeDesktopBridge {
     discardConversationFiles(attachmentIds: string[]): Promise<void>;
     listInputAssets(): Promise<DesktopInputAssetSlot[]>;
     revealInputAssetSlot(slot: string): Promise<void>;
+    teamCatalogSession(): Promise<TeamCatalogSession>;
+    onTeamCatalogSession(listener: (session: TeamCatalogSession) => void): () => void;
+    teamCatalogList(epoch: number, query: TeamCatalogQuery): Promise<TeamCatalogPage>;
+    teamCatalogDetail(epoch: number, id: string, version: string): Promise<TeamSkillDetail>;
+    teamCatalogFile(epoch: number, id: string, version: string, path: string): Promise<TeamSkillFile>;
+    teamCatalogAction(epoch: number, request: TeamCatalogAction): Promise<boolean>;
     teamSkillsBrowser(mountSrc: string, command: TeamSkillsBrowserCommand): Promise<TeamSkillsBrowserState | null>;
     teamSkillsView(action: "show" | "hide" | "retry"): Promise<string | null>;
     /** Acknowledge task navigation or draft creation, reporting the actual failure if any. */

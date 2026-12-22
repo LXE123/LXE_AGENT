@@ -491,6 +491,15 @@ const files = {
     return { ok: true, value: { text: fileLinksFixture ? `# Report from ${handle}\n` : "# Reference preview content\n", page: 1, offset: 1, lines: 1, next: 2, eof: true, version: "1" } };
   },
 };
+if (new URLSearchParams(location.search).has("teamCatalog")) {
+  Object.assign(desktop, {
+    teamCatalogSession: async () => ({ epoch: 1, mode: "account" }),
+    onTeamCatalogSession: (notify: unknown) => {
+      Object.assign(desktop, { notifyCatalog: notify });
+      return () => {};
+    },
+  });
+}
 window.lxe = { desktop, dashboard, files } as unknown as LxeDesktopBridge;
 
 type ComposerOptions = { deletedKey?: boolean; runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };

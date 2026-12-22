@@ -155,6 +155,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       await require("./needs-input.cjs")({ win, js, step, load, waitFor, click, focus, key, settle });
     } else if (suite === "navigation-rail") {
       await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle, waitForSidebar});
+    } else if (suite === "team-catalog") {
+      await require("./team-catalog.cjs")({ win, js, step, load, waitFor, click, focus, settle });
     } else if (suite === "dashboard-pages") {
       await require("./dashboard-pages.cjs")({win, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "overview-pages") {
