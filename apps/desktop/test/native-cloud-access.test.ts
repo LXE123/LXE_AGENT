@@ -274,6 +274,8 @@ test("exec credentials follow the current principal, stay in memory and clear on
     owner = { ...f.device, id: "other" };
     await cloud.check();
     expect(await cloud.execEnvironment()).toEqual({});
+    expect(cloud.state().native_access?.status).toBe("denied");
+    expect(f.config.managedLlmOwner()).toBeNull();
     owner = f.device;
     for (value of ["bad\nkey", "x".repeat(4097), "offline"]) {
       await cloud.check();
@@ -293,6 +295,89 @@ test("exec credentials follow the current principal, stay in memory and clear on
   } finally { await cloud.stop(); }
   expect(await cloud.execEnvironment()).toEqual({});
 });
+
+test("exec uses warm credentials during refresh and never waits for unrelated model work", async () => {
+  const f = fixture();
+  const models = Promise.withResolvers<void>(), modelStarted = Promise.withResolvers<void>();
+  const rotation = Promise.withResolvers<void>(), rotating = Promise.withResolvers<void>();
+  const target = { provider: "deepseek", model: "deepseek-v4-flash" };
+  const revision = "a".repeat(64);
+  let now = Date.now(), requests = 0;
+  const cloud = f.make({ now: () => now, accessClient: { request: async (_, path) => {
+    if (path === "/api/v1/device-access") return {
+      response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+      managed_llm_v2: { revision: 1, default_target: target, models: [{ ...target, available: true, credential_revision: revision }] },
+      managed_exec_env_v1: ["LINKFOX_AGENT_API_KEY"],
+    };
+    if (path.includes("llm-credential")) {
+      modelStarted.resolve();
+      await models.promise;
+      return { device: f.device, credential: { ...target, credential_revision: revision, api_key: "fixture-model" } };
+    }
+    if (++requests === 2) { rotating.resolve(); await rotation.promise; }
+    return { device: f.device, environment: { LINKFOX_AGENT_API_KEY: "fixture-exec-" + requests } };
+  } } });
+  const immediate = () => Promise.race([cloud.execEnvironment(), Bun.sleep(500).then(() => "blocked")]);
+  try {
+    const start = cloud.start();
+    const first = immediate();
+    await modelStarted.promise;
+    expect(await first).toEqual({ LINKFOX_AGENT_API_KEY: "fixture-exec-1" });
+    models.resolve();
+    await start;
+    now += 60_000;
+    const refresh = cloud.check();
+    expect(await immediate()).toEqual({ LINKFOX_AGENT_API_KEY: "fixture-exec-1" });
+    await rotating.promise;
+    expect(await immediate()).toEqual({ LINKFOX_AGENT_API_KEY: "fixture-exec-1" });
+    // A newer status response cannot extend the old secret's 120-second lifetime.
+    now += 61_000;
+    const afterExpiry = cloud.execEnvironment();
+    rotation.resolve();
+    expect(await afterExpiry).toEqual({ LINKFOX_AGENT_API_KEY: "fixture-exec-2" });
+    await refresh;
+    expect(requests).toBe(2);
+  } finally { models.resolve(); rotation.resolve(); await cloud.stop(); }
+});
+
+test.each(["business_capability_denied", "business_device_denied", "business_device_ambiguous", "account_session_required", "wrong_owner"])(
+  "exec refresh distinguishes a revoked grant from loss of identity (%s)", async code => {
+    const f = fixture();
+    const target = { provider: "deepseek", model: "deepseek-v4-flash" };
+    const pendingModel = Promise.withResolvers<void>();
+    let deny = false;
+    const cloud = f.make({ accessClient: { request: async (_, path) => {
+      const revision = (deny && code !== "business_capability_denied" ? "b" : "a").repeat(64);
+      if (path === "/api/v1/device-access") return {
+        response_schema: "lxe.device-access.v1", device: f.device, management_role: "member", management_version: 1,
+        managed_llm_v2: { revision: 1, default_target: target, models: [{ ...target, available: true, credential_revision: revision }] },
+        managed_exec_env_v1: ["LINKFOX_AGENT_API_KEY"],
+      };
+      if (path.includes("llm-credential")) {
+        if (deny) await pendingModel.promise;
+        return { device: f.device, credential: { ...target, credential_revision: revision, api_key: "fixture-model" } };
+      }
+      if (!deny) return { device: f.device, environment: { LINKFOX_AGENT_API_KEY: "fixture-exec" } };
+      if (code === "wrong_owner") return { device: { ...f.device, id: "other" }, environment: { LINKFOX_AGENT_API_KEY: "wrong" } };
+      throw new CloudHttpError({ code, diagnostic: code, userMessage: undefined }, code === "account_session_required" ? 401 : 403, code);
+    } } });
+    try {
+      await cloud.start();
+      expect(f.config.managedLlmState().credentials).toHaveLength(1);
+      expect(await cloud.execEnvironment()).toEqual({ LINKFOX_AGENT_API_KEY: "fixture-exec" });
+      deny = true;
+      const check = cloud.check();
+      expect(await Promise.race([check.then(() => "done"), Bun.sleep(500).then(() => "blocked")])).toBe("done");
+      expect(await cloud.execEnvironment()).toEqual({});
+      const grantOnly = code === "business_capability_denied";
+      expect(cloud.state().native_access?.status).toBe(grantOnly ? "connected" : "denied");
+      pendingModel.resolve();
+      await Bun.sleep(0);
+      expect(f.config.managedLlmState().credentials).toHaveLength(grantOnly ? 1 : 0);
+      if (!grantOnly) expect(f.config.managedLlmOwner()).toBeNull();
+    } finally { pendingModel.resolve(); await cloud.stop(); }
+  },
+);
 
 test("account logout and a late exec credential response cannot restore the previous user's key", async () => {
   const f = fixture();
@@ -329,6 +414,7 @@ test("account logout and a late exec credential response cannot restore the prev
     expect(await cloud.execEnvironment()).toEqual({});
     expired = false;
     delay = true;
+    await cloud.clearModelCache();
     const check = cloud.check();
     await started.promise;
     const pending = cloud.execEnvironment();

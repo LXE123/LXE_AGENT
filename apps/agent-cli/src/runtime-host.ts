@@ -143,7 +143,7 @@ export function createAgentRuntimeHost(
     LXE_WORKSPACE_ROOT: join(options.dataRoot, "workspace"),
     PYTHONDONTWRITEBYTECODE: "1",
   };
-  const execCredentials = desktopExecCredentials(environment);
+  const execCredentials = desktopExecCredentials(environment, logger);
   const managedMcps = collectManagedMcps(options.dataRoot, environment, options.hostMcp?.servers);
   const reservedMcp = (name: string) => isManagedMcp(name)
     || managedMcps.some(server => mcpNamespace(server.name) === mcpNamespace(name));

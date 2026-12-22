@@ -23,7 +23,8 @@ test("desktop exec resolves a fresh environment over the private pipe and masks 
   } });
   const environment: Record<string, string | undefined> = { ...process.env, [EXEC_ENV_PIPE]: pipe.path, [EXEC_ENV_TOKEN]: token };
   delete environment.LINKFOX_AGENT_API_KEY;
-  const resolve = desktopExecCredentials(environment)!;
+  const warnings: unknown[] = [];
+  const resolve = desktopExecCredentials(environment, { warn(message, details) { warnings.push([message, details]); } })!;
   const tools = new ToolRegistry();
   const processes = registerCodingTools(tools, {
     executionPaths: new ExecutionPaths(root), maxOutputBytes: 1000,
@@ -58,7 +59,12 @@ test("desktop exec resolves a fresh environment over the private pipe and masks 
     await pipe.close();
     rmSync(root, { recursive: true, force: true });
   }
+  const cancelled = new AbortController();
+  cancelled.abort(new Error("cancelled by caller"));
+  await expect(resolve(cancelled.signal)).rejects.toThrow("cancelled by caller");
+  expect(warnings).toEqual([]);
   expect(await resolve(new AbortController().signal)).toEqual({});
+  expect(warnings).toEqual([["exec_environment_pipe_failed", { reason: "unavailable" }]]);
 });
 
 test("generic exec environment works without an installed Python or business CLI", () => {

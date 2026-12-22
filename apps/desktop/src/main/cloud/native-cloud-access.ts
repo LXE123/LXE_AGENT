@@ -12,6 +12,11 @@ import { type MediaTarget, publishedMedia } from "./media";
 import type { NativeCloudClient } from "./native-cloud-client";
 
 export class NativeIdentityChanged extends Error {}
+export function isNativeIdentityFailure(error: unknown): boolean {
+  return error instanceof NativeIdentityChanged || (error instanceof CloudHttpError &&
+    (error.httpStatus === 401 || (error.httpStatus === 403 &&
+      (error.detail.code === "business_device_denied" || error.detail.code === "business_device_ambiguous"))));
+}
 const record = (v: unknown): Record<string, any> | undefined =>
   v !== null && typeof v === "object" && !Array.isArray(v) ? v as Record<string, any> : undefined;
 
@@ -21,7 +26,7 @@ export class NativeCloudAccess {
   private device: DesktopObservedDevice | null = null;
   private epoch = 0;
   private targets: MediaTarget[] = [];
-  private execValues: Record<string, string> = {};
+  private execCache: { owner: DesktopObservedDevice; verifiedAt: number; values: Record<string, string> } | undefined;
   constructor(private readonly options: {
     config: DesktopConfigStore; client: NativeCloudClient; logger: Logger; llmConfigRoot: string;
     now: () => number; changed: (value: ManagedLlmCredential | null) => Promise<void> | void;
@@ -30,10 +35,10 @@ export class NativeCloudAccess {
   }
 
   state(): DesktopNativeCloudAccess { return { ...this.value }; }
-  cancel(): void {
+  cancel(keepExecCache = false): void {
     this.epoch++; this.controller?.abort(); this.controller = undefined;
     this.targets = [];
-    this.execValues = {};
+    if (!keepExecCache) this.clearExecEnvironment();
     this.value = { ...this.value, media: [], status: "pending", is_admin: false };
   }
   private async save(state: ManagedLlmState, device: DesktopObservedDevice): Promise<void> {
@@ -59,10 +64,14 @@ export class NativeCloudAccess {
     }
   }
 
-  execEnvironment(owner: DesktopObservedDevice): Record<string, string> {
-    if (this.value.status !== "connected" || !this.device || !sameObservedDevice(owner, this.device)) return {};
-    const age = this.options.now() / 1000 - this.value.verified_at;
-    return age >= 0 && age < 120 ? { ...this.execValues } : {};
+  clearExecEnvironment(): void { this.execCache = undefined; }
+
+  execEnvironment(owner: DesktopObservedDevice): Record<string, string> | undefined {
+    const cache = this.execCache;
+    if (!cache || !sameObservedDevice(cache.owner, owner)) return undefined;
+    // A new manifest alone must not extend the lifetime of an old key.
+    const age = this.options.now() / 1000 - cache.verifiedAt;
+    return age >= 0 && age < 120 ? { ...cache.values } : undefined;
   }
 
   private async refreshExecEnvironment(device: DesktopObservedDevice, advertised: unknown, signal: AbortSignal) {
@@ -72,19 +81,21 @@ export class NativeCloudAccess {
       if (signal.aborted) return;
       this.assertDevice(response?.device, device);
       const values = managedExecEnvironment(response?.environment);
-      this.execValues = Object.fromEntries(Object.entries(values).filter(([name]) => advertised.includes(name)));
-      if (!Object.keys(this.execValues).length) this.options.logger.warn("invalid_exec_environment_response", {});
+      const allowed = Object.fromEntries(Object.entries(values).filter(([name]) => advertised.includes(name)));
+      this.execCache = { owner: device, verifiedAt: Math.floor(this.options.now() / 1000), values: allowed };
+      if (!Object.keys(allowed).length) this.options.logger.warn("invalid_exec_environment_response", {});
     } catch (error) {
-      // Optional business credentials must never disable unrelated commands or models.
-      if (!signal.aborted) this.options.logger.warn("exec_environment_unavailable", {
+      if (signal.aborted) return;
+      this.clearExecEnvironment();
+      if (isNativeIdentityFailure(error)) throw error;
+      this.options.logger.warn("exec_environment_unavailable", {
         http_status: error instanceof CloudHttpError ? error.httpStatus : undefined,
-        identity_changed: error instanceof NativeIdentityChanged,
       });
     }
   }
 
-  async sync(device: DesktopObservedDevice, freshGateway = false): Promise<void> {
-    this.cancel();
+  async sync(device: DesktopObservedDevice, freshGateway: boolean, onExecReady: () => void): Promise<void> {
+    this.cancel(!!this.execCache && sameObservedDevice(this.execCache.owner, device));
     const epoch = this.epoch;
     const controller = new AbortController(); this.controller = controller;
     const current = () => epoch === this.epoch && !controller.signal.aborted;
@@ -100,6 +111,10 @@ export class NativeCloudAccess {
       }
       const status = await this.options.client.request(device.server_url, "/api/v1/device-access", controller.signal);
       assertCurrent(); this.assertDevice(status?.device, device);
+      const advertised = status.managed_exec_env_v1;
+      if (this.execCache && (!Array.isArray(advertised) || Object.keys(this.execCache.values).some(name => !advertised.includes(name)))) {
+        this.clearExecEnvironment();
+      }
       if (status.response_schema !== "lxe.device-access.v1"
         || !["administrator", "member"].includes(status.management_role)
         || !Number.isSafeInteger(status.management_version) || status.management_version < 1) throw new Error("Invalid native cloud status");
@@ -114,35 +129,39 @@ export class NativeCloudAccess {
       // A newly started Gateway has an empty model cache. Publish its first manifest
       // with the fetched credentials. Other syncs must revoke stale revisions immediately.
       const deferManifest = freshGateway && !cached.credentials.length;
-      if (!deferManifest) {
-        await this.save(next, device); assertCurrent();
-      }
       this.targets = targets;
       this.value = { ...this.value, media, status: "connected", is_admin: status.management_role === "administrator",
         verified_at: Math.floor(this.options.now() / 1000), last_error: "", model_status: "unavailable" };
-      const execReady = this.refreshExecEnvironment(device, status.managed_exec_env_v1, controller.signal);
       let modelError: unknown;
-      for (const model of manifest.models) {
-        if (!model.available || !model.credential_revision || !managedLlmTargetSupported(this.options.llmConfigRoot, model, { ...manifest, credentials: [] })
-          || next.credentials.some(c => managedTargetKey(c) === managedTargetKey(model))) continue;
-        const query = new URLSearchParams({ provider: model.provider, model: model.model, model_schema: String(manifest.model_schema ?? 2) });
-        try {
-          const result = await this.options.client.request(device.server_url, "/api/v1/device-access/llm-credential?" + query, controller.signal);
-          assertCurrent(); this.assertDevice(result?.device, device);
-          const credential = parseManagedLlmCredential(result.credential, { ...model, available: true, credential_revision: model.credential_revision }, this.options.now());
-          next.credentials.push(credential);
+      const refreshModels = async () => {
+        if (!deferManifest) {
           await this.save(next, device); assertCurrent();
-        } catch (error) {
-          assertCurrent();
-          if (error instanceof NativeIdentityChanged || (error instanceof CloudHttpError && [401, 403].includes(error.httpStatus))) throw error;
-          modelError ??= error;
-          this.logFailure(error);
         }
-      }
-      if (deferManifest && !next.credentials.length) {
-        await this.save(next, device); assertCurrent();
-      }
-      await execReady;
+        for (const model of manifest.models) {
+          if (!model.available || !model.credential_revision || !managedLlmTargetSupported(this.options.llmConfigRoot, model, { ...manifest, credentials: [] })
+            || next.credentials.some(c => managedTargetKey(c) === managedTargetKey(model))) continue;
+          const query = new URLSearchParams({ provider: model.provider, model: model.model, model_schema: String(manifest.model_schema ?? 2) });
+          try {
+            const result = await this.options.client.request(device.server_url, "/api/v1/device-access/llm-credential?" + query, controller.signal);
+            assertCurrent(); this.assertDevice(result?.device, device);
+            const credential = parseManagedLlmCredential(result.credential, { ...model, available: true, credential_revision: model.credential_revision }, this.options.now());
+            next.credentials.push(credential);
+            await this.save(next, device); assertCurrent();
+          } catch (error) {
+            assertCurrent();
+            if (error instanceof NativeIdentityChanged || (error instanceof CloudHttpError && [401, 403].includes(error.httpStatus))) throw error;
+            modelError ??= error;
+            this.logFailure(error);
+          }
+        }
+        if (deferManifest && !next.credentials.length) {
+          await this.save(next, device); assertCurrent();
+        }
+      };
+      await Promise.all([
+        this.refreshExecEnvironment(device, advertised, controller.signal).then(onExecReady),
+        refreshModels(),
+      ]);
       assertCurrent();
       if (modelError) {
         this.value.last_error = modelError instanceof Error ? modelError.message : contextDiagnostic(String(modelError));
@@ -152,8 +171,12 @@ export class NativeCloudAccess {
         manifest.models.some(m => m.unavailable_reason === "agent_upgrade_required") ? "upgrade_required" : "unavailable";
     } catch (error) {
       if (!current()) return;
+      // Stop concurrent requests now. The desktop clears the permission snapshot and calls failed().
+      if (isNativeIdentityFailure(error)) {
+        this.cancel();
+        throw error;
+      }
       await this.failed(error);
-      if (error instanceof NativeIdentityChanged) throw error;
     }
   }
 
