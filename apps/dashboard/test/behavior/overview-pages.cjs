@@ -102,15 +102,19 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     const tab = index => `.workbench-index-header nav button:nth-child(${index})`;
     const listed = (index, count) => `document.querySelector('${tab(index)}')?.getAttribute('aria-current')==='page' && document.querySelectorAll('.workbench-tool-card').length===${count}`;
     // No installed skill declares a task here, so the tasks page explains where tasks come from.
-    const noTasks = `${listed(1, 0)} && Boolean(document.querySelector('.workbench-task-notice button'))`;
-    const tools = { index: 2, count: 2, name: "tools" };
-    const groups = [{ index: 1, count: 0, name: "tasks" }, tools];
+    const noTasks = `${listed(2, 0)} && Boolean(document.querySelector('.workbench-task-notice button'))`;
+    const tools = { index: 3, count: 2, name: "tools" };
+    const groups = [{ index: 2, count: 0, name: "tasks" }, tools];
     const toggle = layout => `.workbench-index-bar input[value=${layout}]`;
     await open("workbench");
-    await waitFor(noTasks, "workbench opens on skill tasks");
+    await waitFor("Boolean(document.querySelector('.workbench-home'))", "workbench opens on Home");
+    assert.equal(await js(`document.querySelector('${tab(1)}').getAttribute('aria-current')`), "page");
+    await click(tab(2));
+    await waitFor(noTasks, "task directory");
     assert.equal(await js(`document.querySelector('${toggle("grid")}').checked`), true, "cards are the default");
     await click(toggle("list"));
     await open("workbench");
+    await click(tab(2));
     await waitFor(noTasks, "workbench reopened with a saved layout");
     assert.equal(await js(`document.querySelector('${toggle("list")}').checked`), true, "an explicit list choice survives reload");
     for (const group of groups) {
@@ -129,7 +133,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         await waitFor(listed(group.index, group.count), "back returns to the tool's sub-page");
       }
     }
-    await click(tab(2));
+    await click(tab(tools.index));
     await waitFor(listed(tools.index, tools.count), "tools before card view");
     assert.equal(await js(`document.querySelector('${toggle("list")}').checked`), true);
     await click(toggle("grid"));
@@ -152,13 +156,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await screenshot(`workbench-cards-${theme}`);
     }
     await open("workbench");
+    await click(tab(2));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='grid'", "card view is remembered");
     await click(toggle("list"));
     await waitFor("document.querySelector('.workbench-tool-grid')?.dataset.layout==='list'", "back to list view");
     await win.setContentSize(480, 900);
     await open("workbench", "en");
-    await waitFor(noTasks, "narrow directory");
     await click(tab(2));
+    await waitFor(noTasks, "narrow directory");
+    await click(tab(tools.index));
     await waitFor(listed(tools.index, tools.count), "narrow tools");
     await noOverflow(".content-panel, .workbench-index, .workbench-tool-card, .workbench-index-header nav");
     await screenshot("workbench-narrow-en");
@@ -245,7 +251,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("!document.querySelector('.runtime-status-popover:popover-open')", "outside click dismisses the status");
     assert.equal(await js("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview').getWebContentsId()"), guest.id);
     await js("history.back()");
-    await waitFor("Boolean(document.querySelector('.workbench-task-notice'))", "back restores the directory");
+    await waitFor("Boolean(document.querySelector('.workbench-home'))", "back restores Home");
     assert.ok(!guest.isDestroyed(), "switching away keeps the catalog guest alive");
     assert.ok(await js("document.querySelector('.team-skills-page').hidden"));
     await click(".tab-team-skills");

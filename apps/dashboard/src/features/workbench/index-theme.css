@@ -6,12 +6,23 @@
   /* Keep long workflows inside their surface at narrow window widths too. */
   overflow: auto;
 }
+.content-panel.workbench-theme:has(.workbench-index) { padding-block-start: var(--space-4); }
+.content-panel.workbench-theme:has(.workbench-home) { background: var(--bg); }
 .workbench-theme .workbench-index { width: min(1160px, 100%); gap: var(--space-32); }
 .workbench-theme .workbench-index-header {
-  grid-template-columns: minmax(0, 1fr); gap: var(--space-20); padding: 0;
+  grid-template-columns: auto minmax(0, 1fr); align-items: center;
+  gap: var(--space-24); padding: 0; border-bottom: 1px solid var(--border);
+}
+@container dashboard-main (max-width: 580px) {
+  .workbench-theme .workbench-index:has(.workbench-directory) .workbench-index-header {
+    grid-template-columns: minmax(0, 1fr); gap: var(--space-8);
+  }
+}
+@container dashboard-main (max-width: 430px) {
+  .workbench-theme .workbench-index-header { grid-template-columns: minmax(0, 1fr); gap: var(--space-8); }
 }
 .workbench-theme .workbench-index-header h1 {
-  margin: 0; color: var(--text); font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
+  margin: 0; color: var(--text); font-size: var(--font-size-title-sm); font-weight: var(--font-weight-semibold); line-height: var(--line-height-ui);
 }
 .workbench-theme .workbench-index-subtitle { font-size: var(--font-size-body-sm); color: var(--text-soft); }
 .workbench-theme .workbench-directory { min-width: 0; }

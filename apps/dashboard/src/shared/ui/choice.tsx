@@ -69,6 +69,7 @@ export interface SegmentedOption<T extends string> {
 }
 
 interface SegmentedControlProps<T extends string> {
+  variant?: "default" | "flat";
   /** Names the group for screen readers. */
   label: string;
   value: T;
@@ -90,13 +91,13 @@ interface SegmentedControlProps<T extends string> {
  * move the choice, and screen readers announce a radio group.
  */
 export function SegmentedControl<T extends string>({
-  label, value, options, onChange, size = "md", iconOnly = false, name, disabled = false, className,
+  label, value, options, onChange, variant, size = "md", iconOnly = false, name, disabled = false, className,
 }: SegmentedControlProps<T>) {
   const autoName = useId();
   const group = name ?? `segmented-${autoName}`;
   return (
     <div role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}
-      className={withClass("ui-segmented", className)} data-size={size}>
+      className={withClass("ui-segmented", className)} data-variant={variant} data-size={size}>
       {options.map(option => {
         const Icon = option.icon;
         return (

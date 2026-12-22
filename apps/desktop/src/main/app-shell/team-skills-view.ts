@@ -1,9 +1,11 @@
+import type { DesktopCloudState } from "@lxe/desktop-protocol";
+import { canRecommendLinkFox, readTeamRecommendations } from "./team-recommendations";
 import type { NativeTeamCatalog } from "./native-team-catalog";
 import type { TeamCatalogQuery, TeamCatalogAction, TeamCatalogSession } from "@lxe/desktop-protocol/team-skills";
 import { randomUUID } from "node:crypto";
 import { app, session, shell, type DownloadItem, type NavigationEntry, type WebContents } from "electron";
 import { createLogger } from "@lxe/core";
-import { TEAM_SKILLS_URL, isTeamSkillsPage, validTeamSkillId, validTeamVersion, type TeamUninstallTarget, type TeamUseTarget, type TeamUseTask, type TeamUseRequest, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamSkillsBrowserState } from "@lxe/desktop-protocol/team-skills";
+import { teamDestinationUrl, TEAM_SKILLS_URL, isTeamSkillsPage, validTeamSkillId, validTeamVersion, type TeamUninstallTarget, type TeamUseTarget, type TeamUseTask, type TeamUseRequest, parseTeamInstallTicket, type TeamInstallTicket, type TeamInstallResult, type TeamSkillsBrowserState } from "@lxe/desktop-protocol/team-skills";
 import { IPC_CHANNELS } from "../../ipc-channels";
 import { WindowTabBudget } from "../manual-tools/tab-budget";
 import type { ManualBrowsers } from "../manual-tools/browsers";
@@ -13,6 +15,7 @@ const partition = "persist:lxe-workbench-team-skills";
 
 interface CatalogHost {
   catalog?: NativeTeamCatalog;
+  cloudState?: () => DesktopCloudState;
   chooseArchive?: (fileName: string) => Promise<string | undefined>;
   preload: string;
   versions(ids: string[]): Promise<Record<string, string>>;
@@ -61,6 +64,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   const downloads = new Set<DownloadItem>();
   let mountSrc: string | undefined;
   let pendingSrc: string | undefined;
+  let initialPage = TEAM_SKILLS_URL;
   let contents: WebContents | undefined;
   let history: { entries: NavigationEntry[]; index: number } | undefined;
   let restoring = false;
@@ -81,6 +85,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     const guest = contents;
     contents = undefined;
     pendingSrc = undefined;
+    initialPage = TEAM_SKILLS_URL;
     mountSrc = undefined;
     restoring = false;
     if (guest && !guest.isDestroyed()) guest.close({ waitForBeforeUnload: false });
@@ -139,6 +144,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   function trusted(event: Electron.IpcMainInvokeEvent) {
     if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
   }
+  const profile = session.fromPartition(partition);
   const catalog = host?.catalog;
   dashboard.ipc.handle(IPC_CHANNELS.teamCatalogSession, (event): TeamCatalogSession => {
     trusted(event);
@@ -186,7 +192,12 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     });
   }
 
-  dashboard.ipc.handle(IPC_CHANNELS.teamSkillsView, (event, action: unknown) => {
+  dashboard.ipc.handle(IPC_CHANNELS.teamRecommendations, (event, batch?: number, departmentIndex?: number) => {
+    trusted(event);
+    if (catalog && catalog.session().mode !== "device") return { status: "unavailable" };
+    return readTeamRecommendations(profile, () => !!host?.cloudState && canRecommendLinkFox(host.cloudState()), batch, departmentIndex);
+  });
+  dashboard.ipc.handle(IPC_CHANNELS.teamSkillsView, async (event, action: unknown, destination?: unknown) => {
     trusted(event);
     if (action === "hide") {
       page.setVisible(false);
@@ -194,10 +205,24 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     }
     if (action !== "show" && action !== "retry") throw new Error("Unknown team skills view action");
     if (catalog && catalog.session().mode !== "device") throw new Error("Use the account catalog");
+    const url = teamDestinationUrl(destination);
+    if (destination !== undefined && !url) throw new Error("Unknown team skills destination");
     page.setVisible(true);
     if (action === "retry") {
       history = undefined;
       release();
+    }
+    if (url && contents && !contents.isDestroyed()) {
+      const guest = contents;
+      try { await guest.loadURL(url); }
+      catch (error) {
+        // A redirect or the existing page cancelling navigation can abort a load.
+        if ((error as NodeJS.ErrnoException).code !== "ERR_ABORTED") throw error;
+      }
+      if (guest !== contents) return null;
+    } else if (!contents) {
+      if (url) history = undefined;
+      initialPage = url ?? TEAM_SKILLS_URL;
     }
     if (!mountSrc) pendingSrc = mountSrc = `about:blank#${randomUUID()}`;
     return mountSrc;
@@ -241,7 +266,6 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     }
   });
 
-  const profile = session.fromPartition(partition);
   profile.setPermissionCheckHandler(() => false);
   profile.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   profile.setDevicePermissionHandler(() => false);
@@ -275,7 +299,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       };
       app.once("web-contents-created", created);
       queueMicrotask(() => app.off("web-contents-created", created));
-      params.src = history ? "" : TEAM_SKILLS_URL;
+      params.src = history ? "" : initialPage;
       preferences.partition = partition;
       if (host) preferences.preload = host.preload;
     } else {

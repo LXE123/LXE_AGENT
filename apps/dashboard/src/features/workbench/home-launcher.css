@@ -1,0 +1,45 @@
+.home-greeting {
+  display: flex; align-items: center; gap: var(--space-12);
+}
+.home-greeting h2 {
+  margin: 0; font-size: var(--font-size-title); font-weight: var(--font-weight-semibold); line-height: var(--line-height-tight);
+}
+.home-greeting .brand-family { width: 92px; margin-inline-start: calc(-1 * var(--space-4)); }
+.home-truncate { display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-shortcuts {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-10);
+}
+.home-dock-item {
+  display: flex; align-items: center; gap: var(--space-10); padding: var(--space-12);
+  font-size: var(--font-size-ui); color: var(--text); line-height: var(--line-height-ui);
+}
+.home-dock-icon {
+  display: grid; place-items: center; width: var(--control-sm); height: var(--control-sm); flex: none;
+  border-radius: var(--radius-md); background: var(--fill); color: var(--text);
+}
+.home-edit-row { display: flex; align-items: center; gap: var(--space-6); }
+.home-edit { display: grid; gap: var(--space-12); min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.home-edit-list { display: grid; gap: var(--space-8); max-height: 22vh; overflow: auto; padding: var(--space-4); }
+.home-edit-row > :first-child { margin-right: auto; overflow-wrap: anywhere; }
+.home-edit > span { color: var(--text-soft); font-size: var(--font-size-ui); }
+.home-resume-item + .home-resume-item { border-top: 1px solid var(--border); }
+.home-resume { width: 100%; }
+.home-resume-row {
+  display: flex; align-items: center; gap: var(--space-10); width: 100%; min-width: 0;
+  font-size: var(--font-size-ui); font-weight: var(--font-weight-regular); text-align: start;
+  padding: var(--space-12) var(--space-4); color: var(--text); line-height: var(--line-height-tight);
+}
+.home-resume-time { margin-left: auto; color: var(--text-soft); font-size: var(--font-size-small); flex: none; }
+.home-resume:is(:hover, :focus-visible) .home-truncate { text-decoration: underline; text-underline-offset: .2em; }
+@container home-section (max-width: 700px) {
+  .home-shortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container home-section (max-width: 330px) {
+  .home-shortcuts { grid-template-columns: minmax(0, 1fr); }
+  .home-resume-row { padding-inline: 0; }
+}
+@container dashboard-main (max-width: 540px) {
+  .home-greeting h2 { font-size: var(--font-size-title-sm); }
+  .home-greeting .brand-family { width: 80px; }
+  .home-resume-row { gap: var(--space-6); }
+}

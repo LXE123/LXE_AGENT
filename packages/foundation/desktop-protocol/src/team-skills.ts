@@ -48,6 +48,19 @@ export function isTeamSkillsPage(raw: string): boolean {
     (url.pathname === library.pathname || url.pathname.startsWith(library.pathname + "/"));
 }
 
+/** Only compact, department-matched summaries cross into the workbench. */
+export type HomePick = { id: string; title: string; scene: string; reason: string; department: string };
+type HomePreview = { picks: HomePick[]; nextBatch?: number };
+export type TeamRecommendations =
+  | { status: "login" | "denied" | "unavailable" }
+  | (HomePreview & { status: "ready"; departments: Array<HomePreview & { name: string }> });
+export type TeamDestination = "recommendations" | `skill:${string}`;
+export function teamDestinationUrl(value: unknown): string | undefined {
+  if (value === "recommendations") return TEAM_SKILLS_URL + "/recommendations";
+  if (typeof value === "string" && value.startsWith("skill:") && validTeamSkillId(value.slice(6)))
+    return TEAM_SKILLS_URL + "/contributions/" + value.slice(6);
+}
+
 export type TeamSkillsBrowserCommand = "state" | "back" | "forward" | "reload" | { url: string };
 export interface TeamSkillsBrowserState {
   url: string;

@@ -138,6 +138,7 @@
   --text-muted: #898781; /* timestamps, placeholders, meta */
   --text-disabled: rgb(11 11 11 / 40%);
   --text-on-accent: #ffffff;
+  --brand-orange: #ff511c; /* LXE mark and active navigation */
   --accent: #184f95;
   --accent-hover: #123e77;
   --accent-soft: rgb(24 79 149 / 12%);

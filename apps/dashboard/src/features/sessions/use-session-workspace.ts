@@ -199,21 +199,23 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
     void queryClient.invalidateQueries({ queryKey: dashboardQueryKeys.sessions.lists });
   }
 
-  /** Open a new conversation and add the skill prompt to its draft. `required` turns a skipped draft into an error. */
-  async function writeSkillDraft(action: SkillConversationAction, skill?: Pick<SkillPayload, "name">, required = false) {
-    const prompt = action === "create" ? t.userSkills.createPrompt : skill ? t.userSkills.usePrompt(skill.name) : "";
+  /** Append to the workspace's blank draft without sending. Team installs need a result even if interrupted. */
+  async function writeDraft(prompt: string, required = false) {
     if (!prompt) return;
     const session = await enterNewConversation();
     if (session) appendComposerDraftPrompt(window.sessionStorage, session.session_id, prompt);
     else if (required) throw new Error(t.userSkills.useInterrupted);
   }
 
+  async function startPromptConversation(prompt: string) {
+    try { await writeDraft(prompt); } catch (cause) { onError(queryError(cause)); }
+  }
   async function startSkillConversation(action: SkillConversationAction, skill?: Pick<SkillPayload, "name">) {
-    try { await writeSkillDraft(action, skill); } catch (cause) { onError(queryError(cause)); }
+    return startPromptConversation(action === "create" ? t.userSkills.createPrompt : skill ? t.userSkills.usePrompt(skill.name) : "");
   }
   const launchTeamSkill = useLatestCallback(async ({ name, taskId }: TeamUseRequest) => {
     if (taskId === undefined) {
-      await writeSkillDraft("use", { name }, true);
+      await writeDraft(t.userSkills.usePrompt(name), true);
       return;
     }
     // Don't initialize a form from a cached definition that predates the local install.
@@ -402,7 +404,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       isRefetchError: current.isRefetchError, error: current.error,
     } as const)),
     actions: {
-      openSession, openSessionRun, startNewConversation, renameWorkspace, deleteWorkspace, startSkillConversation,
+      openSession, openSessionRun, startNewConversation, renameWorkspace, deleteWorkspace, startSkillConversation, startPromptConversation,
       sendConversation, stopConversation, forkConversation, setSessionPinned, deleteSession, renameSession,
       cancelSessionRename: () => setRenamingSession(null),
       openConversationFile, revealConversationFile, openConversationAttachment,

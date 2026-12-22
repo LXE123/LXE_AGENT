@@ -782,6 +782,7 @@ async function bootstrap(): Promise<void> {
       });
       return result.canceled ? undefined : result.filePath;
     },
+    cloudState: () => cloud.state(),
     preload: join(import.meta.dirname, "team-skills-preload.cjs"),
     versions: ids => gateway.dashboardCall({ operation: "skills.team.versions", input: { ids } }),
     install: (ticket, replaceLocalName) => gateway.dashboardCall({ operation: "skills.team.install", input: { ticket, ...(replaceLocalName && { replaceLocalName }) } }),

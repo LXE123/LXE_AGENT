@@ -49,7 +49,7 @@ describe("preload bridge", () => {
       "getAccount", "signInAccount", "signOutAccount", "cancelAccountLogin",
       "getCloudState",
       "teamCatalogSession", "onTeamCatalogSession", "teamCatalogList", "teamCatalogDetail", "teamCatalogFile", "teamCatalogAction",
-      "teamSkillsBrowser", "teamSkillsView", "teamSkillUseResult", "getAmazonV2Settings", "saveAmazonV2Settings",
+      "teamSkillsBrowser", "teamRecommendations", "teamSkillsView", "teamSkillUseResult", "getAmazonV2Settings", "saveAmazonV2Settings",
       "getHealth",
       "getSetupState",
       "getUsageBalance",
@@ -247,6 +247,16 @@ test("file bridge has a separate binary channel and never serializes bytes into 
   expect(await bridge.files.read("opaque-handle")).toEqual({ ok: true, value: new Uint8Array([0, 255, 17]) });
   await bridge.files.readText("opaque-text-handle", { offset: 5001 });
   expect(calls).toEqual([[IPC_CHANNELS.fileRead, "opaque-handle", undefined], [IPC_CHANNELS.fileReadText, "opaque-text-handle", { offset: 5001 }]]);
+});
+
+test("workbench requests the next batch for either the combined view or a department", async () => {
+  const calls: unknown[][] = [];
+  const bridge = createDesktopBridge({ invoke: async <T>(...args: unknown[]): Promise<T> => {
+    calls.push(args); return {} as T;
+  }, on() {}, removeListener() {} }, "darwin");
+  await bridge.desktop.teamRecommendations(1, -1);
+  await bridge.desktop.teamRecommendations(2, 0);
+  expect(calls).toEqual([[IPC_CHANNELS.teamRecommendations, 1, -1], [IPC_CHANNELS.teamRecommendations, 2, 0]]);
 });
 
 test("workspace bridge forwards the directory and optional catalog ID without changing legacy calls", async () => {

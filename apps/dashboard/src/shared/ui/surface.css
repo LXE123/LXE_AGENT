@@ -59,6 +59,8 @@
 /* Hover lays the shared --fill tint over the card's own fill, like buttons and menu items:
    a little darker in light themes, a little lighter in dark ones. */
 .ui-card:has(.ui-card-link:hover:not(:disabled))::before { background-image: linear-gradient(var(--fill), var(--fill)); }
+.ui-card[data-variant="surface"]:not(:has(.ui-card-link)),
+.ui-card[data-variant="surface"]:has(.ui-card-link)::before { background-color: var(--surface); }
 /* Raised: white fill and a stronger edge, for cards that sit straight on the page. */
 .ui-card[data-variant="raised"] { background: var(--surface); border-color: var(--border-strong); }
 .ui-card[data-variant="raised"]:has(.ui-card-link) { background: transparent; border-color: transparent; }

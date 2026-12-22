@@ -157,13 +157,16 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
 
     await open("workbench", "&workbench-fixture=1");
     await js("window.lxe.desktop.getAmazonV2Settings = async () => ({peak_boost_enabled: true, peak_boost_days: 14}); void 0");
+    await ready(".home-shortcuts .home-favorite");
+    await capture("workbench/home");
+    await click(".workbench-index-header nav button:nth-child(2)");
     await ready(".workbench-tool-card");
     await capture("workbench/tasks");
     await click(".workbench-tool-card");
     await ready(".skill-task-form");
     await capture("workbench/skill-task");
     await click(".workbench-back");
-    await click(".workbench-index-header nav button:nth-child(2)");
+    await click(".workbench-index-header nav button:nth-child(3)");
     await ready(".workbench-tool-card:nth-child(2)");
     await capture("workbench/tools");
     for (const [i, [name, selector]] of [

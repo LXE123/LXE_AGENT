@@ -1,3 +1,6 @@
+import type { DesktopCloudState, TeamDestination } from "@lxe/desktop-protocol";
+import { loadRuns } from "./skill-task-run";
+import { WorkbenchHome, type HomeWorkspace } from "./home";
 import { SkillTypeCatalogContext } from "../../shared/skill-type-catalog";
 import { ViewNav } from "../../shared/ui/tabs";
 import { SegmentedControl } from "../../shared/ui/choice";
@@ -6,14 +9,14 @@ import { ArrowUpRight, ChevronRight, FolderTree, Grid2X2, List, CalendarDays } f
 import { Badge } from "../../shared/ui/badge";
 import { Button } from "../../shared/ui/button";
 import { Notice } from "../../shared/ui/notice";
-import { useContext, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useContext, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ICON } from "../../shared/icon-size";
 import { useSkillsQuery } from "../../api/queries";
-import { workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
+import { WORKBENCH_INDEX_VIEWS, workbenchTaskView, workbenchTools, type WorkbenchIndexView, type WorkbenchView, type WorkbenchToolView } from "../../shared/navigation";
 import { useUiText } from "../../shared/i18n";
 import { skillTaskIcon } from "./skill-task-icons";
 import {
-  ALL_TASK_TYPES, filterDirectoryTasks, groupDirectoryTasks, readTaskTypeFilter, resolveTaskTypeFilter, storeTaskTypeFilter,
+  ALL_TASK_TYPES, filterDirectoryTasks, groupDirectoryTasks, quickTasks, readTaskTypeFilter, resolveTaskTypeFilter, storeTaskTypeFilter,
   type DirectoryTask,
 } from "./task-directory";
 
@@ -40,6 +43,8 @@ interface WorkbenchTool {
 
 export function WorkbenchIndex({
   view,
+  cloud,
+  workspace,
   query,
   setQuery,
   scrollPositions,
@@ -49,13 +54,15 @@ export function WorkbenchIndex({
   onOpenTeamSkills,
 }: {
   view: WorkbenchIndexView;
+  cloud: DesktopCloudState;
+  workspace: HomeWorkspace;
   query: string;
   setQuery: (query: string) => void;
   scrollPositions: RefObject<Record<WorkbenchIndexView, number>>;
   ready: boolean;
   assetStatus: string;
   onOpen: (view: WorkbenchView) => void;
-  onOpenTeamSkills: () => void;
+  onOpenTeamSkills: (destination?: TeamDestination) => void;
 }) {
   const t = useUiText();
   const typeCatalog = useContext(SkillTypeCatalogContext);
@@ -69,11 +76,11 @@ export function WorkbenchIndex({
       status: assetStatus,
     },
   };
-  const views: WorkbenchIndexView[] = ["tasks", "tools"];
   // Skill tasks come from the installed skills' own task forms, grouped by the skill's `metadata.type`.
-  const skills = useSkillsQuery(ready && view === "tasks");
+  const skills = useSkillsQuery(ready && view !== "tools");
   const skillItems = skills.data?.items ?? [];
-  const groups = view === "tasks" ? groupDirectoryTasks(skillItems, t, typeCatalog) : [];
+  const groups = useMemo(() => view !== "tools" && ready && skills.data
+    ? groupDirectoryTasks(skills.data.items, t, typeCatalog) : [], [view, ready, skills.data, t, typeCatalog]);
   const taskCount = groups.reduce((count, group) => count + group.tasks.length, 0);
   const [selectedType, setSelectedType] = useState(() => readTaskTypeFilter(window.localStorage));
   const index = useRef<HTMLElement>(null);
@@ -99,8 +106,10 @@ export function WorkbenchIndex({
   const groupIds = useId();
   const taskCard = ({ skill, task }: DirectoryTask): WorkbenchTool => {
     const Icon = skillTaskIcon(task.icon);
-    return { view: workbenchTaskView(skill, task.id), icon: <Icon size={ICON.lg} />, name: task.title, summary: task.summary, status: "" };
+    return { view: workbenchTaskView(skill, task.id, view === "home" ? "home" : "tasks"), icon: <Icon size={ICON.lg} />, name: task.title, summary: task.summary, status: "" };
   };
+  const shortcuts = useMemo(() => view === "home"
+    ? quickTasks(groups, (skill, task) => loadRuns(skill, task)[0]?.created_at ?? 0) : [], [view, groups]);
   const broken = skillItems.filter(skill => skill.tasks_error);
   const toolCards: WorkbenchTool[] = workbenchTools(view).map(id => ({ view: id, ...tools[id] }));
   // Headings only help while all types show side by side; one type or one group needs none.
@@ -116,20 +125,22 @@ export function WorkbenchIndex({
       <header className="workbench-index-header">
         <h1>{copy.eyebrow}</h1>
         <div className="workbench-index-bar">
-          <ViewNav label={copy.eyebrow} value={view} onSelect={onOpen}
-            items={views.map(id => ({ id, label: copy.views[id] }))} />
-          <SegmentedControl iconOnly label={copy.layouts.label} value={layout} options={layouts}
-            onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />
+          <ViewNav variant="inline" label={copy.eyebrow} value={view} onSelect={onOpen}
+            items={WORKBENCH_INDEX_VIEWS.map(id => ({ id, label: copy.views[id] }))} />
+          {view !== "home" && <SegmentedControl iconOnly label={copy.layouts.label} value={layout} options={layouts}
+            onChange={next => { setLayout(next); storeWorkbenchLayout(next); }} />}
         </div>
       </header>
-      <div className="workbench-directory">
+      {view === "home" ? <WorkbenchHome cloud={cloud} workspace={workspace} skills={ready ? skills.data?.items : undefined}
+        shortcuts={shortcuts} groups={groups} ready={ready && !skills.isPending}
+        error={skills.error} onOpen={onOpen} onOpenTeamSkills={onOpenTeamSkills} /> : <div className="workbench-directory">
         {view === "tasks" && skills.error ? <Notice tone="danger" className="workbench-task-notice">{skills.error instanceof Error ? skills.error.message : String(skills.error)}</Notice> : null}
         {view === "tasks" && broken.length ? <Notice tone="warning" className="workbench-task-notice">
           {copy.brokenTasks}
           <ul className="workbench-task-problems">{broken.map(skill => <li key={skill.name}><code>{skill.name}</code> {skill.tasks_error}</li>)}</ul>
         </Notice> : null}
         {view === "tasks" && !taskCount && !toolCards.length ? skills.data ? <Notice tone="neutral" className="workbench-task-notice" action={
-          <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onOpenTeamSkills}>{copy.openTeamSkills}</Button>
+          <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={() => onOpenTeamSkills()}>{copy.openTeamSkills}</Button>
         }>{copy.tasksEmpty}</Notice> : !skills.error ? <p className="workbench-index-subtitle">{copy.tasksLoading}</p> : null : null}
         {taskCount > 0 ? <div className="workbench-task-filters">
           {groups.length ? typeOptions.length <= 5
@@ -150,7 +161,7 @@ export function WorkbenchIndex({
         {!headed || toolCards.length ? <ToolGrid layout={layout} onOpen={onOpen} tools={[
           ...(headed ? [] : visibleGroups.flatMap(group => group.tasks.map(taskCard))), ...toolCards,
         ]} /> : null}
-      </div>
+      </div>}
     </section>
   );
 }

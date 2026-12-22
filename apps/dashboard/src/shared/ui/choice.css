@@ -216,6 +216,10 @@
 
 .ui-segment:hover .ui-segment-input:not(:checked, :disabled) + .ui-segment-body { color: var(--text); }
 .ui-segment-input:checked + .ui-segment-body { background: var(--control-thumb); color: var(--text); box-shadow: var(--shadow-sm); }
+.ui-segmented[data-variant="flat"] { background: transparent; padding: 0; gap: var(--space-6); }
+:where(.ui-segmented[data-variant="flat"]) .ui-segment-input:checked + .ui-segment-body {
+  background: var(--fill); box-shadow: none; font-weight: var(--font-weight-medium);
+}
 .ui-segment-input:focus-visible + .ui-segment-body {
   outline: 1px solid transparent;
   outline-offset: 0;
