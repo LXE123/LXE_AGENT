@@ -132,7 +132,6 @@ export class DesktopSetupService {
       ),
       provider: config.llm.provider,
       local_provider: localProvider,
-      media_sources: { ...config.llm.media_sources },
       credential_source: config.llm.credential_source,
       managed_model_configured: managedModelConfigured,
       local_model_providers: this.catalog.providers.map<DesktopLocalModelProvider>((provider) => ({
@@ -387,40 +386,31 @@ export class DesktopSetupService {
     this.repository.commit(config, secrets);
   }
 
-  // Save the initial choice once, including existing personal keys on upgrade. Losing
-  // access or deleting a key must never implicitly move a bill to the other source.
-  initializeMediaSources(available: readonly MediaSourceId[]) {
+  // Reuse the old preference as a billing guard. A sync can switch to company,
+  // but a missing publication must never silently switch back to personal.
+  rememberCompanyMedia(available: readonly MediaSourceId[]) {
     const config = this.repository.readConfig();
-    const sources: MediaSources = config.llm.media_sources ?? {};
-    if (sources.image && sources.openai_image && sources.video) return;
-    const auth = this.auth.snapshot();
-    if (auth.error) return;
-    const personal = {
-      image: auth.configured.volcengine,
-      openai_image: auth.configured.openai,
-      video: auth.configured.bailian && !!auth.bailianWorkspaceId,
-    };
-    let changed = false;
-    for (const kind of ["image", "openai_image", "video"] as const) {
-      if (sources[kind] || !(personal[kind] || available.includes(kind))) continue;
-      sources[kind] = personal[kind] ? "local" : "cloud";
-      changed = true;
-    }
-    if (changed) {
-      config.llm.media_sources = sources;
-      this.repository.commit(config, this.repository.readSecrets());
-    }
-  }
-
-  selectMediaSource(kind: MediaSourceId, source: CredentialSource) {
-    const config = this.repository.readConfig();
-    config.llm.media_sources = { ...config.llm.media_sources, [kind]: source };
+    const sources = config.llm.media_sources ??= {};
+    if (available.every(id => sources[id] === "cloud")) return;
+    for (const id of available) sources[id] = "cloud";
     this.repository.commit(config, this.repository.readSecrets());
-    return this.state();
   }
 
-  mediaSource(kind: MediaSourceId) {
-    return this.repository.readConfig().llm.media_sources?.[kind];
+  companyMedia(): MediaSourceId[] {
+    const sources: MediaSources = this.repository.readConfig().llm.media_sources ?? {};
+    return (Object.keys(sources) as MediaSourceId[]).filter(id => sources[id] === "cloud");
+  }
+
+  confirmPersonalMedia(id: MediaSourceId) {
+    const config = this.repository.readConfig();
+    if (config.llm.media_sources?.[id] !== "cloud") return;
+    const auth = this.auth.snapshot();
+    if (auth.error) throw new Error(auth.error);
+    const configured = id === "video" ? auth.configured.bailian && auth.bailianWorkspaceId
+      : id === "image" ? auth.configured.volcengine : auth.configured.openai;
+    if (!configured) throw new Error("请先在「模型与额度」添加对应的个人密钥。");
+    config.llm.media_sources[id] = "local";
+    this.repository.commit(config, this.repository.readSecrets());
   }
 
   personalImageKey(provider: "openai" | "volcengine") {
@@ -438,12 +428,10 @@ export class DesktopSetupService {
   saveLocalModelCredential(input: DesktopLocalModelCredentialInput): DesktopSetupState {
     if (input.provider === "volcengine" || input.provider === "bailian") {
       this.auth.save(input.provider, input.api_key, input.workspace_id?.trim());
-      this.initializeMediaSources([]);
       return this.state();
     }
     const provider = this.catalog.requireProvider(input.provider);
     this.auth.save(provider.name, input.api_key);
-    if (provider.name === "openai") this.initializeMediaSources([]);
     const config = this.repository.readConfig();
     const secrets = this.repository.readSecrets();
     config.llm.profiles[provider.name] ??= this.defaultProfile(provider.name);

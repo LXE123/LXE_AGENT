@@ -374,6 +374,49 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     assert.equal(await js(`document.querySelector('${pathInput}').value`), apps[1].path);
   });
 
+  await step("media shows company priority and requires confirmation before charging a personal key", async () => {
+    await load("?app=1&platform=win32");
+    await click(".sidebar-settings-button");
+    await selectSection("Models & balance");
+    const change = ".desktop-media-status button";
+    await js(`window.lxe.desktop.confirmPersonalMedia = async id => {
+      window.personalMedia = id;
+      const cloud = await window.lxe.desktop.getCloudState();
+      return { ...cloud, native_access: { ...cloud.native_access, paused_media: ["openai_image"] } };
+    };
+    behavior.ui.cloud({native_access: {status:"connected", model_status:"ready", media:["image"], paused_media:["openai_image","video"]}})`);
+    await waitFor("document.querySelector('.desktop-media-status button')?.textContent === 'Use personal key'", "personal fallback");
+    assert.equal(await js("document.querySelectorAll('.desktop-media-list select').length"), 0);
+    assert.equal(await js("document.querySelectorAll('.desktop-media-status button').length"), 1);
+    assert.deepEqual(await js("[...document.querySelectorAll('.desktop-media-status .ui-badge')].map(el => el.textContent)"),
+      ["Company", "Company key unavailable · Paused", "Company key unavailable · Paused"]);
+    await click(change);
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')?.textContent.includes('billed to your personal account')", "billing notice");
+    assert.ok(await js("document.querySelector('.desktop-confirm-dialog h2').textContent.includes('HappyWan')"));
+    await click(".desktop-confirm-dialog button[data-autofocus]");
+    assert.equal(await js("Boolean(window.personalMedia)"), false);
+    await click(change);
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", "reopened confirmation");
+    await js('behavior.ui.cloud({native_access:{status:"connected",model_status:"ready",media:["image","video"]}})');
+    await waitFor("!document.querySelector('.desktop-confirm-dialog')", "company recovery dismisses stale consent");
+    await js('behavior.ui.cloud({native_access:{status:"pending",model_status:"unavailable",media_syncing:false,media:[],paused_media:["video"]}})');
+    await waitFor("document.querySelector('.desktop-media-status button')", "cleared cache still offers personal consent");
+    await click(change);
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal')", "consent before refresh");
+    await js('behavior.ui.cloud({native_access:{status:"pending",model_status:"unavailable",media_syncing:true,media:[],paused_media:[]}})');
+    await waitFor("!document.querySelector('.desktop-confirm-dialog')", "new sync dismisses stale consent");
+    assert.equal(await js("Boolean(window.personalMedia)"), false);
+    await waitFor("!document.querySelector('.desktop-media-status button') && document.querySelector('.desktop-media-list').textContent.includes('Waiting for models')", "sync is not an outage");
+    await js('behavior.ui.cloud({native_access:{status:"connected",model_status:"ready",media:["image"],paused_media:["video","openai_image"]}})');
+    await waitFor("document.querySelector('.desktop-media-status button')", "personal fallback after fresh outage");
+    await click(change);
+    await click(".desktop-confirm-dialog button[data-variant=primary]");
+    await waitFor("window.personalMedia === 'video' && document.querySelector('.desktop-media-list').textContent.includes('Personal key')", "confirmed video fallback");
+    await js('behavior.ui.cloud({native_access:{status:"connected",model_status:"ready",media:["image","video"]}})');
+    await waitFor("document.querySelectorAll('.desktop-media-status [data-tone=success]').length === 2", "company restored");
+    assert.ok(await js("document.querySelector('.desktop-media-list').textContent.includes('No key configured')"));
+  });
+
   await step("saving a workspace keeps the key and diagnostic drafts independent", async () => {
     await load("?app=1&platform=win32");
     await js(`window.lxe.desktop.saveSetup = async input => {

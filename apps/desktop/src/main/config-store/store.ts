@@ -57,7 +57,6 @@ export class DesktopConfigStore {
     this.cloud = new DesktopCloudConfigService(repository);
     this.setup.migrateModelCredentialStorage();
     this.cloud.migrateManagedLlmOwner();
-    this.setup.initializeMediaSources([]);
   }
 
   state(): DesktopSetupState {
@@ -86,9 +85,9 @@ export class DesktopConfigStore {
   }
 
   deepSeekBalanceCredential() { return this.setup.deepSeekBalanceCredential(); }
-  initializeMediaSources(available: readonly MediaSourceId[]) { this.setup.initializeMediaSources(available); }
-  selectMediaSource(kind: MediaSourceId, source: CredentialSource) { return this.setup.selectMediaSource(kind, source); }
-  mediaSource(kind: MediaSourceId) { return this.setup.mediaSource(kind); }
+  rememberCompanyMedia(available: readonly MediaSourceId[]) { this.setup.rememberCompanyMedia(available); }
+  companyMedia() { return this.setup.companyMedia(); }
+  confirmPersonalMedia(id: MediaSourceId) { this.setup.confirmPersonalMedia(id); }
   personalImageKey(provider: "openai" | "volcengine") { return this.setup.personalImageKey(provider); }
   bailianCredentials() { return this.setup.bailianCredentials(); }
 

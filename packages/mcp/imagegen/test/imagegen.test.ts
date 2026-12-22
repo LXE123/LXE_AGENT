@@ -121,7 +121,7 @@ test("filenames are safe single components, and absent or unusable names fall ba
 test("missing personal key, invalid edit inputs and read-only policy fail before any API call", async () => {
   let calls = 0;
   const tool = setup(async () => { calls++; throw new Error("unexpected API call"); });
-  await expect(tool.run({ prompt: "draw" })).rejects.toThrow("个人 OpenAI API Key");
+  await expect(tool.run({ prompt: "draw" })).rejects.toThrow("设置 → 模型与额度」保存个人 OpenAI API Key");
   tool.saveKey("test-key");
   writeFileSync(join(tool.workspace, "fake.png"), "not an image");
   await expect(tool.run({ prompt: "draw", filename: 12 })).rejects.toThrow("filename");
@@ -177,7 +177,7 @@ test("Ark uses its own key and endpoint for generation and ordered edits, includ
   tool.saveKey("oa");
   const original = await tool.run({ prompt: "product", quality: "max" });
   expect(await requests[0]!.json()).toMatchObject({ quality: "max" });
-  await expect(tool.run({ prompt: "scene" }, "volcengine_imagegen")).rejects.toThrow("火山方舟");
+  await expect(tool.run({ prompt: "scene" }, "volcengine_imagegen")).rejects.toThrow(/设置 → 模型与额度.*火山方舟/u);
   tool.saveKey("ark", "volcengine");
   const scene = await tool.run({ prompt: "scene", filename: "桌面场景", size: "2K" }, "volcengine_imagegen");
   expect(basename(scene.path)).toBe("桌面场景.png");

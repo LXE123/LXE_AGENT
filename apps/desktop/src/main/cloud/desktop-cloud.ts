@@ -6,7 +6,7 @@ import { resolveCloudDestinationUrl } from "./cloud-destinations";
 import { isAccountPrincipalKind, type DesktopObservedDevice } from "@lxe/desktop-protocol";
 import { CloudHttpError, cloudErrorMessage, limitCloudText, parseCloudError } from "./cloud-errors";
 import { videoBinding, mediaTarget } from "./media";
-import type { MediaKind } from "@lxe/desktop-protocol";
+import type { MediaKind, MediaSourceId } from "@lxe/desktop-protocol";
 import { randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { join } from "node:path";
@@ -108,6 +108,29 @@ const objectValue = (value: unknown): Record<string, unknown> | undefined =>
     ? value as Record<string, unknown>
     : undefined;
 
+// Both callers wait for the same identity check, but media only needs the
+// manifest. Never wait for an unrelated external key or chat model download.
+function createAccessRefresh() {
+  const media = Promise.withResolvers<void>();
+  const exec = Promise.withResolvers<void>();
+  let mediaPending = true;
+  const mediaReady = () => { mediaPending = false; media.resolve(); };
+  return {
+    exec, mediaReady,
+    get mediaPending() { return mediaPending; },
+    async waitForMedia(signal: AbortSignal) {
+      // Only this caller stops waiting. Other tools still need the same manifest.
+      signal.throwIfAborted();
+      const cancelled = Promise.withResolvers<never>();
+      const abort = () => cancelled.reject(signal.reason);
+      signal.addEventListener("abort", abort, { once: true });
+      try { await Promise.race([media.promise, cancelled.promise]); }
+      finally { signal.removeEventListener("abort", abort); }
+    },
+    finish() { mediaReady(); exec.resolve(); },
+  };
+}
+
 export class DesktopCloudService {
   private readonly native: NativeCloudAccess;
   private readonly accountClient?: AccountCloudClient;
@@ -127,7 +150,7 @@ export class DesktopCloudService {
   private contextController: AbortController | undefined;
   private contextGeneration = 0;
   private round: Promise<DesktopCloudState> | undefined;
-  private execRefresh: ReturnType<typeof Promise.withResolvers<void>> | undefined;
+  private accessRefresh: ReturnType<typeof createAccessRefresh> | undefined;
   private channelReset: Promise<DesktopCloudState> | undefined;
   private readonly fetch: typeof globalThis.fetch;
   private readonly now: () => number;
@@ -179,6 +202,7 @@ export class DesktopCloudService {
   }
 
   private activeMode(): "account" | "device" { return this.options.account?.sessionMode() ?? "device"; }
+  private accountExpired(): boolean { return this.activeMode() === "account" && this.options.account!.isExpired(); }
 
   usageOwner(): string {
     if (this.activeMode() === "device") return "device";
@@ -217,6 +241,15 @@ export class DesktopCloudService {
     return this.options.enrollments.select(path);
   }
 
+  private nativeState(expired = this.accountExpired()) {
+    const native = this.native.state();
+    if (expired) Object.assign(native, { status: "denied", media: [], model_status: "unavailable", last_error: ACCOUNT_EXPIRED, verified_at: 0 });
+    // A cleared cache is also "pending", even when there is no refresh to wait for.
+    native.media_syncing = !!(this.channelReset || this.accessRefresh?.mediaPending);
+    native.paused_media = native.media_syncing ? [] : this.options.config.companyMedia().filter(id => !native.media?.includes(id));
+    return native;
+  }
+
   state(): DesktopCloudState {
     const cloud = this.options.config.cloudConfiguration();
     const mode = this.activeMode();
@@ -227,9 +260,8 @@ export class DesktopCloudService {
     const server = this.activeServerUrl(cloud, mode);
     const snapshot = this.activeSnapshot(mode, server, switching || expired);
     const observed = this.options.config.cloudObservedDevice();
-    const native = this.native.state();
+    const native = this.nativeState(expired);
     if (mode === "account") native.is_admin = false;
-    if (expired) Object.assign(native, { status: "denied", media: [], model_status: "unavailable", last_error: ACCOUNT_EXPIRED, verified_at: 0 });
     return {
       native_access: native,
       auth_mode: mode,
@@ -276,9 +308,17 @@ export class DesktopCloudService {
     const cached = read();
     if (cached) return cached;
     // A first command only needs the exec credentials, not model downloads or profile refresh.
-    if (!this.execRefresh) return {};
-    await this.execRefresh.promise;
+    if (!this.accessRefresh) return {};
+    await this.accessRefresh.exec.promise;
     return read() ?? {};
+  }
+
+  confirmPersonalMedia(id: MediaSourceId): DesktopCloudState {
+    // A refresh or recovery invalidates consent from a previously open dialog.
+    if (this.nativeState().paused_media?.includes(id)) {
+      this.options.config.confirmPersonalMedia(id);
+    }
+    return this.publishState();
   }
 
   async mediaCredentials(kind: MediaKind, provider: string, model: string, signal: AbortSignal, resume?: string | null) {
@@ -286,20 +326,34 @@ export class DesktopCloudService {
     const config = this.options.config;
     const target = mediaTarget(kind, provider, model);
     if (!target) throw new Error("Unsupported media model");
-    const selected = config.mediaSource(target.id);
     if (resume !== undefined && kind !== "video") throw new Error("Invalid resume request");
-    if (resume === null && selected !== "local") throw new Error("找不到视频任务原始凭据来源，请检查提交任务的工作目录。");
     if (resume && !/^(cloud|local):[a-f0-9]{64}$/u.test(resume)) throw new Error("Invalid task binding");
+    // Never carry a request from the old Gateway across an account switch.
+    if (this.channelReset || config.cloudConfiguration().switch_in_progress) {
+      throw new NativeIdentityChanged("公司身份正在切换，请稍后重试。");
+    }
+    // Only a bound personal video poll is independent of the company manifest.
+    if (!resume?.startsWith("local:") && this.accessRefresh?.mediaPending) {
+      const generation = this.contextGeneration;
+      await this.accessRefresh.waitForMedia(signal);
+      signal.throwIfAborted();
+      if (generation !== this.contextGeneration) throw new NativeIdentityChanged("公司身份已变更，请重试。");
+    }
+    const access = this.nativeState();
+    const selected = access.media?.includes(target.id) ? "cloud" : access.paused_media?.includes(target.id) ? "paused" : "local";
+    if (resume === null && selected !== "local") throw new Error("找不到视频任务原始凭据来源，请检查提交任务的工作目录。");
     const source = resume ? (resume.startsWith("cloud:") ? "cloud" : "local") : selected;
-    if (!source) throw new Error("请在「设置 → 模型设置」选择可用的图片或视频密钥来源。");
+    if (source === "paused") {
+      throw new Error("公司密钥暂不可用，已暂停生成。请刷新「账号与云端」，或在「模型与额度」确认改用个人密钥。");
+    }
     if (source === "local") {
       if (target.kind === "image") {
         const apiKey = config.personalImageKey(target.provider);
-        if (!apiKey) throw new Error("当前图片工具缺少个人密钥，请在模型设置中添加或选择已配置的图片工具。");
+        if (!apiKey) throw new Error("未找到可用的图片密钥。请刷新「账号与云端」或在「模型与额度」添加对应的个人密钥。");
         return { apiKey };
       }
       const personal = config.bailianCredentials();
-      if (!personal.apiKey || !personal.workspaceId) throw new Error("请在模型设置中添加个人百炼密钥和业务空间 ID。");
+      if (!personal.apiKey || !personal.workspaceId) throw new Error("请在「模型与额度」添加个人百炼密钥和业务空间 ID。");
       const binding = videoBinding(personal.workspaceId);
       if (resume && resume !== binding) throw new Error("请恢复提交任务时使用的个人百炼业务空间。");
       return { ...personal, binding };
@@ -310,7 +364,7 @@ export class DesktopCloudService {
       && this.belongsToChannel(owner) && this.cacheMatchesSession() && !config.cloudConfiguration().switch_in_progress;
     if (!owner || !valid()) throw new Error("请先连接公司并验证当前身份。");
     const result = await this.native.mediaCredential(target, owner, signal);
-    if (!valid() || (!resume && source !== config.mediaSource(target.id))) throw new NativeIdentityChanged("媒体凭据来源已变更，请重试。");
+    if (!valid() || (!resume && !config.companyMedia().includes(target.id))) throw new NativeIdentityChanged("媒体凭据来源已变更，请重试。");
     if (kind === "image") return { apiKey: result.apiKey };
     const binding = videoBinding(result.workspaceId, owner);
     if (resume && resume !== binding) throw new Error("请使用提交任务时的公司身份和百炼业务空间。");
@@ -405,7 +459,7 @@ export class DesktopCloudService {
     }
     const observed = this.options.config.cloudObservedDevice();
     const owner = this.options.config.managedLlmOwner();
-    if (this.options.account?.isExpired() || (observed && !this.belongsToChannel(observed))
+    if (this.accountExpired() || (observed && !this.belongsToChannel(observed))
       || (owner && !this.belongsToChannel(owner))
       || ((owner || observed) && !this.cacheMatchesSession())
       || (owner && observed && !sameObservedDevice(owner, observed))
@@ -419,7 +473,17 @@ export class DesktopCloudService {
 
   refreshAccountState(): void { this.publishState(); }
 
-  private async resetChannel(refreshEnvironment: boolean): Promise<DesktopCloudState> {
+  private resetChannel(refreshEnvironment: boolean): Promise<DesktopCloudState> {
+    // Mark the transition before clearing anything: even synchronous callbacks
+    // from the old Gateway must see the barrier, not an empty media manifest.
+    const done = Promise.withResolvers<DesktopCloudState>();
+    const reset = done.promise.finally(() => { if (this.channelReset === reset) this.channelReset = undefined; });
+    this.channelReset = reset;
+    done.resolve(this.resetChannelOnce(refreshEnvironment));
+    return reset;
+  }
+
+  private async resetChannelOnce(refreshEnvironment: boolean): Promise<DesktopCloudState> {
     const generation = ++this.sessionGeneration;
     this.refreshAfterCheck = refreshEnvironment && this.activeMode() === "account" && !this.options.account!.isExpired();
     this.cancelContext();
@@ -438,35 +502,31 @@ export class DesktopCloudService {
     this.options.config.clearCloudPermissionSnapshot(true);
     const cleared = Promise.allSettled([this.native.clear(), this.options.onPermissionChanged?.([])]);
     const current = () => generation === this.sessionGeneration && !this.stopped;
-    const reset = cleared.then(async notifications => {
+    this.publishState();
+    const notifications = await cleared;
+    if (!current()) return this.state();
+    try {
+      if (this.refreshAfterCheck) await this.options.onChannelSwitching?.();
+      if (this.activation) await this.activation.catch(() => undefined);
       if (!current()) return this.state();
       try {
-        if (this.refreshAfterCheck) await this.options.onChannelSwitching?.();
-        if (this.activation) await this.activation.catch(() => undefined);
-        if (!current()) return this.state();
-        try {
-          if (refreshEnvironment && !this.refreshAfterCheck) await this.refreshGateway();
-        } finally {
-          if (current()) {
-            this.channelReset = undefined;
-            await this.check();
-          }
-        }
+        if (refreshEnvironment && !this.refreshAfterCheck) await this.refreshGateway();
       } finally {
-        if (current() && this.refreshAfterCheck) {
-          this.refreshAfterCheck = false;
-          await this.refreshGateway();
+        if (current()) {
+          this.channelReset = undefined;
+          await this.check();
         }
       }
-      for (const notification of notifications) {
-        if (notification.status === "rejected") throw notification.reason;
+    } finally {
+      if (current() && this.refreshAfterCheck) {
+        this.refreshAfterCheck = false;
+        await this.refreshGateway();
       }
-      return this.state();
-    }).finally(() => { if (this.channelReset === reset) this.channelReset = undefined; });
-    // Timer, resume and manual checks join the reset until the old Gateway has stopped.
-    this.channelReset = reset;
-    this.publishState();
-    return reset;
+    }
+    for (const notification of notifications) {
+      if (notification.status === "rejected") throw notification.reason;
+    }
+    return this.state();
   }
 
   async stop(): Promise<void> {
@@ -539,8 +599,8 @@ export class DesktopCloudService {
 
   private cancelContext(keepExecCache = false): void {
     this.native.cancel(keepExecCache);
-    this.execRefresh?.resolve();
-    this.execRefresh = undefined;
+    this.accessRefresh?.finish();
+    this.accessRefresh = undefined;
     this.contextGeneration += 1;
     this.contextController?.abort();
     this.contextController = undefined;
@@ -551,7 +611,7 @@ export class DesktopCloudService {
     if (this.activation) return this.activation;
     if (this.confirmation) return this.confirmation;
     if (this.round) return this.round;
-    if (this.options.account?.isExpired()) return Promise.resolve(this.publishState());
+    if (this.accountExpired()) return Promise.resolve(this.publishState());
     const identity = this.activeMode() === "device"
       ? this.checkIdentityConnection(showProgress)
       : this.options.account?.refreshProfile?.();
@@ -580,23 +640,25 @@ export class DesktopCloudService {
   private async syncSkillPermission(confirmedDevice?: DesktopObservedDevice): Promise<void> {
     const cloud = this.options.config.cloudConfiguration();
     const accountMode = this.activeMode() === "account";
-    const token = this.options.account?.activeToken();
+    const token = accountMode ? this.options.account!.activeToken() : undefined;
     const serverUrl = this.activeServerUrl(cloud);
     if (this.stopped || !serverUrl || cloud.switch_in_progress) return;
+    const hadPausedMedia = this.nativeState().paused_media?.length;
     this.cancelContext(!confirmedDevice && !this.refreshAfterCheck && this.cacheMatchesSession());
-    const execRefresh = Promise.withResolvers<void>();
-    this.execRefresh = execRefresh;
+    const refresh = createAccessRefresh();
+    this.accessRefresh = refresh;
     const generation = this.contextGeneration;
     const controller = new AbortController();
     this.contextController = controller;
     const current = () => {
       const latest = this.options.config.cloudConfiguration();
-      return (this.activeMode() === "account") === accountMode && this.options.account?.activeToken() === token
+      return (this.activeMode() === "account") === accountMode && (!accountMode || this.options.account!.activeToken() === token)
         && !this.stopped && generation === this.contextGeneration && !latest.switch_in_progress
         && latest.managed === cloud.managed && latest.device_id === cloud.device_id && latest.vpn_ip === cloud.vpn_ip
         && latest.data_server_url === cloud.data_server_url;
     };
     try {
+      if (hadPausedMedia) this.publishState();
       const client = accountMode ? this.accountClient : this.options.contextClient;
       if (!client) throw new CloudContextError("Device permission CLI is not configured", "cloud_context_unavailable");
       const value = await client.query(serverUrl, controller.signal);
@@ -634,7 +696,7 @@ export class DesktopCloudService {
         await this.refreshGateway();
         if (!current()) return;
       }
-      await this.native.sync(observed, switching, execRefresh.resolve);
+      await this.native.sync(observed, switching, { media: refresh.mediaReady, exec: refresh.exec.resolve });
       if (!current()) return;
     } catch (error) {
       if (!current()) return;
@@ -654,14 +716,14 @@ export class DesktopCloudService {
       }
       // Revoke before waiting for callbacks to update the running Gateway.
       const failed = this.native.failed(failure);
-      execRefresh.resolve();
+      refresh.finish();
       if (denied) await Promise.all([failed, this.notifySkillPermissions()]);
       else await failed;
       if (!current()) return;
       this.options.logger.warn("cloud_skill_permission_failed", { observed_error: this.permissionError });
     } finally {
-      execRefresh.resolve();
-      if (this.execRefresh === execRefresh) this.execRefresh = undefined;
+      refresh.finish();
+      if (this.accessRefresh === refresh) this.accessRefresh = undefined;
       if (current()) {
         this.contextController = undefined;
         this.publishState();
