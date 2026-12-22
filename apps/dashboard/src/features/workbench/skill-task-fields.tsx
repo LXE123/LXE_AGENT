@@ -3,15 +3,15 @@ import { ChevronRight } from "lucide-react";
 import type { SkillTask, SkillTaskField } from "@lxe/desktop-protocol/skill-tasks";
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
-import { runScope, taskParams, type SkillTaskForm, type SkillTaskProblem } from "./skill-task-run";
+import { runScope, taskParams, type SkillTaskForm } from "./skill-task-run";
 
 /** Only group fields the author marked. Keep all controls mounted and submit in declaration order. */
-export function TaskFields({ task, form, today, files, problems, children }: {
+export function TaskFields({ task, form, today, files, submitCount, children }: {
   task: SkillTask;
   form: SkillTaskForm;
   today: string;
   files?: Parameters<typeof taskParams>[2];
-  problems: Record<string, SkillTaskProblem>;
+  submitCount: number;
   children(field: SkillTaskField): ReactNode;
 }) {
   const copy = useUiText().skillTask;
@@ -21,10 +21,10 @@ export function TaskFields({ task, form, today, files, problems, children }: {
   const advanced = { ...task, fields: extra };
   const checked = grouped ? taskParams(advanced, form, files, today) : null;
   const invalid = checked && Object.keys(checked.problems).length > 0;
-  // Also reveal a repeated submit after the user manually closed an invalid group.
+  // Only reveal newly invalid settings or a fresh submit. Editing another field can clear its own error.
   useLayoutEffect(() => {
     if (details.current && invalid) details.current.open = true;
-  }, [invalid, problems]);
+  }, [invalid, submitCount]);
   if (!checked) return task.fields.map(children);
   const scope = runScope(advanced, checked.params, copy);
   const summary = scope.map(item => item.label + " " + item.value).join(" · ");

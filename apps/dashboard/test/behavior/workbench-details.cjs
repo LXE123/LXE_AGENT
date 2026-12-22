@@ -734,4 +734,53 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0);
     await noOverflow();
   });
+  await step("Task validation stays on the field and does not interrupt edits or reopen settings until submit", async () => {
+    const fields = [
+      { id: "site", label: "站点", type: "choice", required: true, help: "选择站点",
+        options: Array.from({ length: 10 }, (_, index) => ({ value: String(index), label: String(index) })) },
+      { id: "ids", label: "编号", type: "text", required: true, multiple: true, split: "tokens", min_items: 2, max_items: 2, pattern: "^A[0-9]$" },
+      { id: "page", label: "页码", type: "number", required: true, integer: true, min: 1, advanced: true },
+    ];
+    await open(1, "zh", "tasks", () => js(`["runs","form","full-access"].forEach(what => localStorage.removeItem((${storageKey})(what)));
+      behavior.skillTask.extraFields(${JSON.stringify(fields)})`));
+    const submit = () => click(".skill-task-start button");
+    const expanded = () => js("document.querySelector('.skill-task-advanced').open");
+    const batch = "document.querySelectorAll('.skill-task-form textarea')[1]";
+    const invalid = () => js(batch + ".getAttribute('aria-invalid')");
+    const fill = async text => {
+      await js(batch + ".select()");
+      await win.webContents.insertText(text);
+      await waitFor(batch + ".value === " + JSON.stringify(text), "batch updated");
+    };
+    await waitFor("document.querySelector('.skill-task-advanced[open]')", "required advanced input is visible");
+    await submit();
+    await click(".skill-task-form .ui-select-button");
+    await waitFor("document.activeElement.role === 'combobox'", "search focused after validation");
+    assert.deepEqual(await js(`(() => {
+      const trigger = document.querySelector('.skill-task-form .ui-select-button');
+      const search = document.activeElement;
+      return [trigger.getAttribute("aria-invalid"), trigger.getAttribute("aria-describedby").includes("-error"),
+        search.getAttribute("aria-invalid"), search.getAttribute("aria-describedby")];
+    })()`), ["true", true, null, null]);
+    await click(".skill-task-search [role=option]:last-child");
+    await click(".skill-task-advanced summary");
+    await fill("A");
+    assert.equal(await expanded(), false, "clearing a regular field error must respect manual collapse");
+    assert.equal(await invalid(), null, "an unfinished value is not a submit error");
+    assert.match(await js(batch + ".parentElement.textContent"), /格式有误 1 项/);
+    await submit();
+    assert.equal(await expanded(), true, "another submit reveals the unresolved advanced error");
+    assert.equal(await invalid(), "true");
+    assert.match(await js(batch + ".parentElement.textContent"), /格式不对/);
+    await fill("A1");
+    assert.equal(await invalid(), null, "give the user time to enter the next value");
+    await submit();
+    assert.match(await js(batch + ".parentElement.textContent"), /去重后至少需要 2 项/);
+    await fill("A1 A2 A3");
+    assert.equal(await invalid(), "true");
+    assert.match(await js(batch + ".parentElement.textContent"), /去重后最多允许 2 项/);
+    await fill("A1 A2");
+    assert.equal(await invalid(), null);
+    assert.equal((await state()).calls.filter(call => call.operation === "sessions.send").length, 0);
+  });
 };

@@ -70,6 +70,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
 
   const [form, setForm] = useState<{ today: string; values: SkillTaskForm } | null>(null);
   const shownForm = useMemo(() => task && form ? restoreForm(task, form.values, form.today) : null, [task, form]);
+  const [submitCount, setSubmitCount] = useState(0);
   const [problems, setProblems] = useState<Record<string, SkillTaskProblem>>({});
   const [runs, setRuns] = useState<SkillTaskRun[]>(() => loadRuns(skillName, taskId));
   const [activeId, setActiveId] = useState<string | null>(() => loadRuns(skillName, taskId)[0]?.id ?? null);
@@ -124,6 +125,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const start = async (confirmedNow = false) => {
     if (!canStart || !task || !form || !shownForm) return;
     const { params, attachmentIds, problems: found } = taskParams(task, shownForm, fileInputs.drafts, form.today);
+    setSubmitCount(count => count + 1);
     setProblems(found);
     if (Object.keys(found).length) { setError(copy.fixFields); return; }
     setError("");
@@ -195,7 +197,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
     <div className="skill-task-layout">
     <div className="skill-task-side">
     {task && form && shownForm ? <article className="workbench-settings-card skill-task-form">
-      <TaskFields task={task} form={shownForm} today={form.today} files={fileInputs.drafts} problems={problems}>
+      <TaskFields task={task} form={shownForm} today={form.today} files={fileInputs.drafts} submitCount={submitCount}>
         {field => field.type === "file"
         ? <TaskFileField key={field.id} field={field} draft={fileInputs.drafts.get(field.id)} disabled={busy || !desktop}
             problem={problems[field.id] && problemText(copy, problems[field.id]!)}

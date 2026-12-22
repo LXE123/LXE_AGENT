@@ -137,7 +137,7 @@ export function taskTextInput(field: Extract<SkillTaskField, { type: "text" }>, 
   });
   let problem: SkillTaskProblem | null = skillTaskCountProblem(field, values.length);
   if (tooLong) problem = { kind: "too_long", limit: field.max_length! };
-  else if (invalid.length) problem = { kind: "pattern", values: invalid };
+  else if (invalid.length && problem?.kind !== "max_items") problem = { kind: "pattern", values: invalid };
   else if (!values.length && field.required) problem = { kind: "required" };
   return { values, duplicates, invalid, problem };
 }

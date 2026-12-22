@@ -311,6 +311,7 @@ test("only explicit tokens split punctuation, keeping invalid items visible and 
   expect(taskTextInput(batch, "B,A，A；B; C\tC\nC")).toEqual({ values: ["B", "A", "C"], duplicates: 4, invalid: [], problem: null });
   expect(taskParams(input, { ids: "B,B" }).problems.ids).toEqual({ kind: "min_items", limit: 2 });
   expect(taskParams(input, { ids: "A B C D" }).problems.ids).toEqual({ kind: "max_items", limit: 3 });
+  expect(taskParams(input, { ids: "A B C ?" }).problems.ids).toEqual({ kind: "max_items", limit: 3 });
   expect(taskParams(input, { ids: "A B ?" }).problems.ids).toEqual({ kind: "pattern", values: ["?"] });
   expect(taskParams(input, { ids: "A B ?" }).params.ids).toBeUndefined();
   expect(taskParams(input, { ids: "， ; " }).problems).toEqual({});

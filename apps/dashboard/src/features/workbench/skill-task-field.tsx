@@ -72,7 +72,9 @@ export function TaskField({ copy, field, today, value, problem, disabled, onChan
         <Input {...props} maxLength={field.max_length} onChange={event => onChange(event.target.value)}/>
       </Field>;
       const { values, duplicates, invalid, problem: live } = taskTextInput(field, raw);
-      const message = error ?? (live && live.kind !== "required" ? problemText(copy, live) : undefined);
+      // Counts update while typing. A partial token or an unfinished list can still become valid.
+      const overLimit = live?.kind === "max_items" || live?.kind === "too_long";
+      const message = error ?? (overLimit ? problemText(copy, live) : undefined);
       const hint = field.multiple ? [field.split ? copy.tokenHint : copy.oneLine, field.help].filter(Boolean).join(" ") : field.help;
       return <Field label={field.label} optional={optional} error={message} hint={hint}>
         <Textarea {...props} rows={4} data-grow onChange={event => onChange(event.target.value)}/>
