@@ -152,7 +152,7 @@ hostTest("discovers browser instructions on demand and calls the sidebar over th
   f.code = `
     const index = await api("browser");
     const ns = await describeNamespace("browser");
-    const details = await api("browser.computer", "browser.tabs_select", "browser.tabs_close", "browser.resize_window");
+    const details = await api("browser.computer", "browser.tabs_select", "browser.tabs_close", "browser.resize_window", "browser.javascript_tool");
     const result = await tools.mcp__browser__tabs_context({});
     return { index, guide: ns.instructions, details, tabs: JSON.parse(result.content[0].text).tabs };
   `;
@@ -170,6 +170,7 @@ hostTest("discovers browser instructions on demand and calls the sidebar over th
     expect(output).toContain("Required for scroll.");
     expect(output).toContain("viewport.source");
     expect(output).toContain("user-selected sizes");
+    expect(output).toContain("serialized as JSON");
     expect(output.match(/Required tabId/g)).toHaveLength(2);
     expect(output).toContain("Omit for the selected tab");
     expect(output).toMatch(/tabs\W+\[\]/);

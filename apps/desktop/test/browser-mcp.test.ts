@@ -53,30 +53,33 @@ test("browser MCP validates callers on one shared channel and exposes fourteen t
     for (const server of servers) expect(directory).toContain(server.connectorDescription);
     expect(directory.length).toBeLessThanOrEqual(4096);
     expect(directory).not.toContain("viewportResetNotice");
-    expect(client.tools.find(tool => tool.name === "read_console_messages")?.inputSchema).toMatchObject({
+    const schema = (name: string) => client.tools.find(tool => tool.name === name)!.inputSchema!;
+    // The in-process bridge shares these objects. Bun's nested asymmetric matchers can overwrite their values.
+    const properties = (name: string) => schema(name).properties as Record<string, { description?: string }>;
+    expect(schema("read_console_messages")).toMatchObject({
       required: [], additionalProperties: false, properties: {
         tabId: { type: "string" }, onlyErrors: { type: "boolean" }, pattern: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 200 },
       },
     });
-    const properties = (name: string) => Object.keys(client.tools.find(t => t.name === name)!.inputSchema.properties!).sort();
-    expect(properties("get_page_text")).toEqual(["max_chars", "tabId"]);
-    expect(properties("read_page")).toEqual(["depth", "filter", "max_chars", "ref_id", "tabId"]);
+    expect(Object.keys(properties("get_page_text")).sort()).toEqual(["max_chars", "tabId"]);
+    expect(Object.keys(properties("read_page")).sort()).toEqual(["depth", "filter", "max_chars", "ref_id", "tabId"]);
     for (const name of ["tabs_select", "tabs_close"]) {
-      expect(client.tools.find(tool => tool.name === name)?.inputSchema).toMatchObject({
-        required: ["tabId"], properties: { tabId: { description: expect.not.stringMatching(/default|omit/i) } },
-      });
+      expect(schema(name).required).toEqual(["tabId"]);
+      const description = properties(name).tabId!.description;
+      expect(description).toContain("tabs_context");
+      expect(description).not.toMatch(/default|omit/i);
       expect(() => browserInput(name, {})).toThrow("Missing tabId");
     }
     expect(client.tools.map(tool => tool.name).sort()).toEqual(["computer", "find", "form_input", "get_page_text", "javascript_tool", "navigate",
       "read_console_messages", "read_network_requests", "read_page", "resize_window",
       "tabs_close", "tabs_context", "tabs_create", "tabs_select"]);
-    expect(client.tools.find(tool => tool.name === "javascript_tool")?.inputSchema).toMatchObject({
+    expect(schema("javascript_tool")).toMatchObject({
       required: ["action", "text"], additionalProperties: false,
-      properties: { tabId: { type: "string" }, action: { enum: ["javascript_exec"] },
-        text: { type: "string", maxLength: 32000, description: expect.stringContaining("serialized as JSON") } },
+      properties: { tabId: { type: "string" }, action: { enum: ["javascript_exec"] }, text: { type: "string", maxLength: 32000 } },
     });
-    expect(client.tools.find(tool => tool.name === "computer")?.inputSchema).toMatchObject({
+    expect(properties("javascript_tool").text!.description).toContain("serialized as JSON");
+    expect(schema("computer")).toMatchObject({
       properties: {
         action: { enum: ["left_click", "right_click", "double_click", "triple_click", "hover", "left_click_drag",
           "scroll", "scroll_to", "type", "key", "wait", "screenshot", "zoom"] },
