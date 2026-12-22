@@ -1,4 +1,4 @@
-import { NativeCloudAccess, NativeIdentityChanged } from "./native-cloud-access";
+import { NativeCloudAccess, NativeIdentityChanged, isNativeIdentityFailure } from "./native-cloud-access";
 import { DirectNativeCloudClient, type NativeCloudClient } from "./native-cloud-client";
 import { AccountCloudClient, ACCOUNT_EXPIRED, DEVICE_PORTAL_ONLY, type CloudAccount, type CloudFetch } from "./account-cloud-client";
 import { companyServerUrl } from "./rules/company-server";
@@ -127,6 +127,7 @@ export class DesktopCloudService {
   private contextController: AbortController | undefined;
   private contextGeneration = 0;
   private round: Promise<DesktopCloudState> | undefined;
+  private execRefresh: ReturnType<typeof Promise.withResolvers<void>> | undefined;
   private channelReset: Promise<DesktopCloudState> | undefined;
   private readonly fetch: typeof globalThis.fetch;
   private readonly now: () => number;
@@ -258,6 +259,26 @@ export class DesktopCloudService {
         erp_actions: snapshot?.erp_actions ?? null,
       },
     };
+  }
+
+  async execEnvironment(): Promise<Record<string, string>> {
+    const generation = this.contextGeneration;
+    const original = this.permissionSnapshot?.observed_device;
+    const read = () => {
+      if (this.stopped || this.pendingDevice || generation !== this.contextGeneration
+        || this.options.config.cloudConfiguration().switch_in_progress) return {};
+      const owner = this.permissionSnapshot?.observed_device;
+      if (!owner) return undefined;
+      if (!this.belongsToChannel(owner) || !this.cacheMatchesSession()
+        || (original && !sameObservedDevice(original, owner))) return {};
+      return this.native.execEnvironment(owner);
+    };
+    const cached = read();
+    if (cached) return cached;
+    // A first command only needs the exec credentials, not model downloads or profile refresh.
+    if (!this.execRefresh) return {};
+    await this.execRefresh.promise;
+    return read() ?? {};
   }
 
   async mediaCredentials(kind: MediaKind, provider: string, model: string, signal: AbortSignal, resume?: string | null) {
@@ -516,8 +537,10 @@ export class DesktopCloudService {
     return tracked;
   }
 
-  private cancelContext(): void {
-    this.native.cancel();
+  private cancelContext(keepExecCache = false): void {
+    this.native.cancel(keepExecCache);
+    this.execRefresh?.resolve();
+    this.execRefresh = undefined;
     this.contextGeneration += 1;
     this.contextController?.abort();
     this.contextController = undefined;
@@ -560,7 +583,9 @@ export class DesktopCloudService {
     const token = this.options.account?.activeToken();
     const serverUrl = this.activeServerUrl(cloud);
     if (this.stopped || !serverUrl || cloud.switch_in_progress) return;
-    this.cancelContext();
+    this.cancelContext(!confirmedDevice && !this.refreshAfterCheck && this.cacheMatchesSession());
+    const execRefresh = Promise.withResolvers<void>();
+    this.execRefresh = execRefresh;
     const generation = this.contextGeneration;
     const controller = new AbortController();
     this.contextController = controller;
@@ -594,6 +619,10 @@ export class DesktopCloudService {
         await Promise.all([this.native.clear(), this.options.onPermissionChanged?.([])]);
         if (!current()) return;
       }
+      // Invalidate immediately if the new context removes grants, even before the next manifest.
+      if (this.permissionSnapshot?.server_capabilities?.some(name => !next.server_capabilities?.includes(name))) {
+        this.native.clearExecEnvironment();
+      }
       await this.acceptPermission(next, accountMode && token ? token : undefined);
       if (!current()) return;
       this.pendingDevice = null;
@@ -605,7 +634,7 @@ export class DesktopCloudService {
         await this.refreshGateway();
         if (!current()) return;
       }
-      await this.native.sync(observed, switching);
+      await this.native.sync(observed, switching, execRefresh.resolve);
       if (!current()) return;
     } catch (error) {
       if (!current()) return;
@@ -614,23 +643,25 @@ export class DesktopCloudService {
       const failure = error instanceof Error && error.message === "Device context identity mismatch"
         ? new NativeIdentityChanged(error.message) : error;
       const denied = (error instanceof CloudContextError && [401, 403].includes(error.httpStatus ?? 0))
-        || failure instanceof NativeIdentityChanged;
+        || isNativeIdentityFailure(failure);
       const temporary = error instanceof CloudContextError && (
         error.code === "cloud_connection_failed" || error.code === "cloud_context_timeout"
         || (error.httpStatus !== undefined && error.httpStatus >= 500));
       this.permissionFailure = denied ? "denied" : temporary ? undefined : "error";
-      try {
-        if (denied) {
-          this.permissionSnapshot = null;
-          this.options.config.clearCloudPermissionSnapshot();
-          await this.notifySkillPermissions();
-        }
-      } finally {
-        if (current()) await this.native.failed(failure);
+      if (denied) {
+        this.permissionSnapshot = null;
+        this.options.config.clearCloudPermissionSnapshot();
       }
+      // Revoke before waiting for callbacks to update the running Gateway.
+      const failed = this.native.failed(failure);
+      execRefresh.resolve();
+      if (denied) await Promise.all([failed, this.notifySkillPermissions()]);
+      else await failed;
       if (!current()) return;
       this.options.logger.warn("cloud_skill_permission_failed", { observed_error: this.permissionError });
     } finally {
+      execRefresh.resolve();
+      if (this.execRefresh === execRefresh) this.execRefresh = undefined;
       if (current()) {
         this.contextController = undefined;
         this.publishState();

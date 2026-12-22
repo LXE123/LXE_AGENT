@@ -7,7 +7,8 @@ import { createLogger, runWithLogContext } from "@lxe/core";
 import type { JsonObject, WorkspaceContext } from "@lxe/protocol";
 import type { ExecShellAdapter } from "../exec-shell";
 import { ProcessOutputStore, SpillSweeper } from "../process-output";
-import type { ProcessStatus } from "./public-types";
+import type { CodingToolOptions, ProcessStatus } from "./public-types";
+import { redactExecOutput } from "./redact-exec-output";
 
 interface ProcessEntry {
   id: string;
@@ -69,6 +70,7 @@ export class CodingProcessManager {
     maxOutputBytes: number;
     tailBytes: number;
     shell: ExecShellAdapter;
+    execCredentials?: CodingToolOptions["execCredentials"];
     sandbox?: ExecSandbox;
   }) {
     this.sandbox = options.sandbox ?? new ExecSandbox();
@@ -183,9 +185,11 @@ export class CodingProcessManager {
     const id = `exec_${randomUUID().replaceAll("-", "")}`;
     let child: ReturnType<typeof Bun.spawn>;
     let sandbox: ExecSandboxInfo;
+    let credentials: Record<string, string> = {};
     try {
       if (this.closed || this.closedSessions.has(request.sessionId)) throw new Error("Exec session or runtime closed");
       const spawn = await this.sandbox.prepare(request.executionPolicy, this.options.shell.spawnSpec(request.command), boundary);
+      if (this.options.execCredentials) credentials = await this.options.execCredentials(request.signal);
       this.throwIfAborted(request.signal);
       if (this.closed || this.closedSessions.has(request.sessionId)) throw new Error("Exec session or runtime closed");
       recheckExecutionBoundary(request.executionPolicy, this.sandbox.paths, boundary);
@@ -207,6 +211,7 @@ export class CodingProcessManager {
             execSessionId: id,
           }),
           ...request.env,
+          ...credentials,
           // Dynamic host scope may vary per call; directory authority stays with the policy.
           LXE_WORKSPACE_ROOT: request.executionPolicy.workspaceRoot,
           TMP: spawn.temporaryDirectory,
@@ -294,15 +299,18 @@ export class CodingProcessManager {
       source: "stdout" | "stderr",
     ) => {
       const reader = stream.getReader();
+      const redact = redactExecOutput(Object.values(credentials));
       const task = (async (): Promise<void> => {
         while (true) {
           const chunk = await reader.read();
-          if (chunk.done) break;
-          if (entry.acceptingOutput && chunk.value.byteLength > 0) {
-            entry.output.append(source, chunk.value);
+          if (!entry.acceptingOutput) break;
+          const safe = redact(chunk.done ? undefined : chunk.value);
+          if (safe.byteLength > 0) {
+            entry.output.append(source, safe);
             entry.revision += 1;
             this.queueUpdate(entry);
           }
+          if (chunk.done) break;
         }
       })();
       return { reader, task };

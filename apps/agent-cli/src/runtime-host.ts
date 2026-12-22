@@ -2,6 +2,7 @@ import {
   collectManagedMcps, isManagedMcp, managedMcpReserveError, mergeManagedMcps, readManagedMcpEnabled, setManagedMcpEnabled,
 } from "./managed-mcps";
 import { McpAccess, openMcpBrowser } from "./mcp-access";
+import { desktopExecCredentials } from "./exec-credentials";
 import { McpAuthStore } from "./mcp-auth-store";
 import { withMcpConfigLock } from "./mcp-config-lock";
 import { syncMcpServerPresets } from "./mcp-presets";
@@ -142,6 +143,7 @@ export function createAgentRuntimeHost(
     LXE_WORKSPACE_ROOT: join(options.dataRoot, "workspace"),
     PYTHONDONTWRITEBYTECODE: "1",
   };
+  const execCredentials = desktopExecCredentials(environment, logger);
   const managedMcps = collectManagedMcps(options.dataRoot, environment, options.hostMcp?.servers);
   const reservedMcp = (name: string) => isManagedMcp(name)
     || managedMcps.some(server => mcpNamespace(server.name) === mcpNamespace(name));
@@ -213,6 +215,7 @@ export function createAgentRuntimeHost(
     repositorySkillsRoot: options.skillsRoot,
     userSkillsRoot: options.userSkillsRoot,
     execShell,
+    ...(execCredentials ? { execCredentials } : {}),
     onExecComplete: snapshot => store.appendExecCompletion(snapshot),
     ...(sourceRoot ? { execEnv: () => ({ LXE_AGENT_CLI_BUN: process.execPath }) } : {}),
     ...(options.onBackgroundTaskChanged ? { onExecUpdate: options.onBackgroundTaskChanged } : {}),

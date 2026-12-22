@@ -34,6 +34,7 @@ export function registerCodingTools(
     maxOutputBytes: processOutputLimit,
     tailBytes: 2_000,
     shell: execShell,
+    ...(options.execCredentials ? { execCredentials: options.execCredentials } : {}),
     sandbox: new ExecSandbox({ paths: executionPaths }),
   });
   processes.onComplete = options.onExecComplete;

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { startDesktopPipe } from "@lxe/desktop-protocol/local-pipe-server";
 import { pipeRecord } from "@lxe/desktop-protocol/local-pipe";
+import { EXEC_ENV_METHOD, EXEC_ENV_PIPE, EXEC_ENV_TOKEN } from "@lxe/desktop-protocol";
 import { IMAGE_CREDENTIAL_METHOD, IMAGE_CREDENTIAL_PIPE, IMAGE_CREDENTIAL_TOKEN, BAILIAN_CREDENTIAL_METHOD, VIDEO_CREDENTIAL_PIPE, VIDEO_CREDENTIAL_TOKEN } from "@lxe/desktop-protocol";
 import { DesktopAutomations } from "./automations";
 import type { DesktopHostMcp } from "./host-mcp";
@@ -103,6 +104,7 @@ class SplitGatewayStorage implements DirectGatewayStorage {
 export interface DesktopGatewayOptions {
   hostMcpServers?: readonly DesktopHostMcp[];
   mediaCredentials?: import("../cloud/desktop-cloud").DesktopCloudService["mediaCredentials"];
+  execEnvironment?: import("../cloud/desktop-cloud").DesktopCloudService["execEnvironment"];
   usageOwner?: () => string;
   beforeDeleteSession?: (sessionId: string) => Promise<void>;
   cloudProxyEnvironment?: () => Record<string, string>;
@@ -133,6 +135,7 @@ export class DesktopGateway {
   private stopping = false;
   private automations: DesktopAutomations | undefined;
   private imageCredentialPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
+  private execEnvironmentPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
   private videoCredentialPipe?: Awaited<ReturnType<typeof startDesktopPipe>>;
   private readonly imageProcessor = new ElectronInboundImageProcessor();
   private composition: DirectGatewayComposition | undefined;
@@ -396,6 +399,15 @@ export class DesktopGateway {
       agentEnvironment[IMAGE_CREDENTIAL_TOKEN] = imageToken;
       agentEnvironment[VIDEO_CREDENTIAL_PIPE] = this.videoCredentialPipe.path;
       agentEnvironment[VIDEO_CREDENTIAL_TOKEN] = token;
+      if (this.options.execEnvironment) {
+        const execToken = randomBytes(32).toString("hex");
+        this.execEnvironmentPipe = await startDesktopPipe({ token: execToken, call: async method => {
+          if (method !== EXEC_ENV_METHOD || this.stopping) throw new Error("Exec environment unavailable");
+          return this.options.execEnvironment!();
+        } });
+        agentEnvironment[EXEC_ENV_PIPE] = this.execEnvironmentPipe.path;
+        agentEnvironment[EXEC_ENV_TOKEN] = execToken;
+      }
       // The runtime reads the registrations at launch and on each child restart.
       hostMcpServers.push(this.automations.hostMcp(activeRun));
       await composition.start();
@@ -437,6 +449,7 @@ export class DesktopGateway {
 
   private async closeGatewayServices(): Promise<void> {
     await this.imageCredentialPipe?.close(); delete this.imageCredentialPipe;
+    await this.execEnvironmentPipe?.close(); delete this.execEnvironmentPipe;
     await this.videoCredentialPipe?.close(); delete this.videoCredentialPipe;
     await this.automations?.service.stop(); this.automations = undefined;
   }

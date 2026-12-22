@@ -22,5 +22,7 @@ export interface CodingToolOptions {
   ripgrepPath?: string | null;
   fdPath?: string | null;
   execShell?: ExecShellAdapter;
+  /** Host-only credentials for one command. Mask literal values in both output streams. */
+  execCredentials?: (signal: AbortSignal) => Promise<Record<string, string>>;
   execEnv?: (context: { skillNames: readonly string[]; platform: string | undefined; sessionId: string }) => Record<string, string>;
 }
