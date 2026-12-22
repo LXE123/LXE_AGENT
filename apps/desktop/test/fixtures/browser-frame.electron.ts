@@ -9,6 +9,7 @@ import { readTeamRecommendations } from "../../src/main/app-shell/team-recommend
 import { registerTeamSkillsGuest } from "../../src/main/app-shell/team-skills-view";
 
 app.setPath("userData", process.argv[2]!);
+app.setPath("sessionData", process.argv[2]!);
 if (process.platform === "win32") app.disableHardwareAcceleration();
 app.on("window-all-closed", () => {});
 const wait = async (predicate: () => unknown | Promise<unknown>, label: string) => {
@@ -19,11 +20,7 @@ const wait = async (predicate: () => unknown | Promise<unknown>, label: string) 
 void app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 740, height: 500, show: true, webPreferences: { preload: join(process.argv[2]!, "preload.cjs"), contextIsolation: true, sandbox: true, webviewTag: true } });
   const js = (script: string) => win.webContents.executeJavaScript(script);
-  const browsers = new ManualBrowsers(() => win, event => {
-    if (event.kind === "browser.release" && !win.isDestroyed()) {
-      void js(`document.getElementById(${JSON.stringify(event.mountSrc)})?.remove()`).catch(() => {});
-    }
-  });
+  const browsers = new ManualBrowsers(() => win, () => {});
   const skillId = "e522e0c9-4891-439f-826a-467b6f312478";
   const installed: Record<string, string> = {};
   let approve = false;
@@ -96,19 +93,14 @@ void app.whenReady().then(async () => {
     await miaoda.cookies.set({ url: base, name: "member", value: "demo", httpOnly: true });
     assert.equal((await localPreview(miaoda)).status, "ready");
     assert.equal((await localPreview(session.defaultSession)).status, "login");
-    await win.loadURL("data:text/html," + encodeURIComponent("<main></main><div hidden role=menu>menu</div>"));
+    await win.loadURL("data:text/html," + encodeURIComponent("<main></main>"));
+    const layout = { x: 100, y: 50, width: 400, height: 320, radius: 8, mode: "live" } as const;
     const make = async (id: string, url?: string) => {
-      const { mountSrc } = browsers.create("chat", id, "/fixture", url);
-      browsers.visible("chat", id, mountSrc, true);
-      await js(`(() => {
-        const frame = document.createElement('iframe'); frame.id = ${JSON.stringify(mountSrc)}; document.querySelector('main').append(frame);
-        const guest = document.createElement('webview'); guest.setAttribute('allowpopups', ''); guest.src = ${JSON.stringify(mountSrc)};
-        frame.contentDocument.body.append(guest);
-      })()`);
-      await wait(() => js(`(() => {try{return !!document.getElementById(${JSON.stringify(mountSrc)})?.contentDocument.querySelector('webview').getWebContentsId()}catch{return false}})()`), "attached " + id);
-      const guest = webContents.fromId(await js(`document.getElementById(${JSON.stringify(mountSrc)}).contentDocument.querySelector('webview').getWebContentsId()`))!;
+      const { viewId } = browsers.create("chat", id, "/fixture", url);
+      browsers.layout("chat", id, viewId, layout);
+      const guest = webContents.fromId(viewId)!;
       if (url) await wait(() => guest.getURL() === url && !guest.isLoading(), "loaded " + id);
-      return { mountSrc, guest };
+      return { viewId, guest };
     };
     const showCatalog = async (destination?: string) => {
       const ticket: string = await js(`window.lxe.desktop.teamSkillsView('show', ${JSON.stringify(destination)})`);
@@ -122,11 +114,19 @@ void app.whenReady().then(async () => {
     };
     const first = await make("first", base + "/one");
     await first.guest.executeJavaScript("document.querySelector('input').value='draft'");
-    await js("document.querySelector('[role=menu]').hidden=false");
+    const view = browsers.tabs("chat")[0]!.view!;
+    assert.deepEqual(view.getBounds(), { x: 100, y: 50, width: 400, height: 320 });
+    const cover = browsers.layout("chat", "first", first.viewId, { ...layout, mode: "capture" });
+    assert.equal(view.getVisible(), true);
+    await cover;
+    browsers.layout("chat", "first", first.viewId, { ...layout, mode: "hidden" });
+    assert.equal(view.getVisible(), false);
+    browsers.layout("chat", "first", first.viewId, layout);
+    assert.equal(view.getVisible(), true);
     assert.equal(await first.guest.executeJavaScript("document.querySelector('input').value"), "draft");
     browsers.navigate("chat", "first", base + "/two");
     await wait(() => first.guest.getURL() === base + "/two" && !first.guest.isLoading(), "second navigation");
-    browsers.visible("chat", "first", first.mountSrc, false);
+    browsers.layout("chat", "first", first.viewId, null);
     assert.equal(await js("window.lxe.desktop.teamRecommendations().then(r => r.status)"), "ready");
     await assert.rejects(js("window.lxe.desktop.teamSkillsView('show', 'skill:../admin')"));
     const catalog = await showCatalog("recommendations");
@@ -134,6 +134,7 @@ void app.whenReady().then(async () => {
     await js(`window.lxe.desktop.teamSkillsView("show", "skill:${skillId}")`);
     assert.equal(catalog.getURL(), TEAM_SKILLS_URL + "/contributions/" + skillId);
     await catalog.loadURL(TEAM_SKILLS_URL);
+    await wait(() => catalog.getURL() === TEAM_SKILLS_URL && !catalog.isLoading(), "catalog home");
     catalog.navigationHistory.clear();
     const host = "window.lxeTeamSkills";
     const id = JSON.stringify(skillId);
@@ -210,16 +211,19 @@ void app.whenReady().then(async () => {
     await js("window.lxe.desktop.teamSkillsView('hide')");
     for (let i = 1; i <= 30; i++) {
       const page = await make(String(i), base + "/background");
-      browsers.visible("chat", String(i), page.mountSrc, false);
+      browsers.layout("chat", String(i), page.viewId, null);
     }
     assert.equal(first.guest.isDestroyed(), false, "32 detached pages remain live");
     const thirtyThird = await make("33", base + "/background");
     assert.equal(first.guest.isDestroyed(), false, "visible page is excluded from the budget");
-    browsers.visible("chat", "33", thirtyThird.mountSrc, false);
+    browsers.layout("chat", "33", thirtyThird.viewId, null);
     await wait(() => first.guest.isDestroyed(), "33rd background page suspends oldest");
     assert.equal(catalog.isDestroyed(), false, "recently selected catalog is protected at 33");
     assert.equal(browsers.get("chat", "first")?.url, base + "/two");
     const restored = await make("first");
+    assert.notEqual(restored.viewId, first.viewId);
+    assert.equal(browsers.layout("chat", "first", first.viewId, null), null);
+    assert.equal(browsers.tabs("chat")[0]!.budgetPage.visible, true);
     await wait(() => restored.guest.getURL() === base + "/two" && !restored.guest.isLoading(), "restored current page");
     assert.equal(restored.guest.navigationHistory.canGoBack(), true);
     browsers.command("chat", "first", "back");
@@ -227,7 +231,7 @@ void app.whenReady().then(async () => {
     // Advance the protection clock in the fixture's main process only.
     const now = Date.now;
     Date.now = () => now() + RECENT_SELECTION_MS + 1;
-    browsers.visible("chat", "first", restored.mountSrc, false);
+    browsers.layout("chat", "first", restored.viewId, null);
     await wait(() => catalog.isDestroyed(), "expired background catalog suspended by shared budget");
     Date.now = now;
     const reopened = await showCatalog();
@@ -236,7 +240,9 @@ void app.whenReady().then(async () => {
     assert.notEqual(reopened.id, catalogId);
     browsers.closeSession();
     assert.equal(browsers.get("chat", "first"), null);
-    console.log("BROWSER_FRAME_OK: menu, shared 32/33 budget, catalog and sidebar history, cleanup");
+    await wait(() => restored.guest.isDestroyed(), "the released page finishes closing");
+    assert.equal(win.contentView.children.length, 0, "closing the session also removes the native views");
+    console.log("BROWSER_FRAME_OK: overlays, shared 32/33 budget, catalog and sidebar history, cleanup");
     win.destroy(); server.close(); app.exit(0);
   } catch (error) {
     console.error(error); browsers.closeSession(); win.destroy(); server.close(); app.exit(1);

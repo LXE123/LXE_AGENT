@@ -73,3 +73,14 @@ export function closeTab(state: PreviewLayout, key: string): PreviewLayout {
 export function openToolTab(state: PreviewLayout, tab: PreviewTab): PreviewLayout {
   return openTab({ ...state, tabs: state.active === "start" ? state.tabs.filter(item => item.key !== "start") : state.tabs }, tab);
 }
+
+export function presentBrowserTab(state: PreviewLayout, tab: PreviewTab, background: boolean, reveal = true): PreviewLayout {
+  if (!background) return { ...openToolTab(state, tab), shown: reveal || state.shown };
+  if (state.tabs.some(item => item.key === tab.key)) return state;
+  return { ...state, tabs: [...state.tabs, tab], active: state.active || tab.key };
+}
+
+export function dismissBrowserTab(state: PreviewLayout, id: string): PreviewLayout {
+  if (!state.tabs.some(tab => tab.key === id && tab.kind === "browser")) return state;
+  return { ...closeTab(state, id), shown: state.shown };
+}

@@ -302,7 +302,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       params.src = history ? "" : initialPage;
       preferences.partition = partition;
       if (host) preferences.preload = host.preload;
-    } else if (!browsers?.prepareGuest(dashboard, preferences, params)) {
+    } else {
       event.preventDefault();
       return;
     }
@@ -314,7 +314,6 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   });
 
   dashboard.on("did-attach-webview", (_event, guest) => {
-    if (browsers?.attachGuest(dashboard, guest)) return;
     if (!mountSrc || attaching.get(guest) !== mountSrc) { guest.close(); return; }
     contents = guest;
     if (host) {

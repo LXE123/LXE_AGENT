@@ -113,12 +113,12 @@ describe("JSON-RPC server semantics", () => {
     ]);
   });
 
-  test("rejects a v35 gateway before starting a host without a streaming contract", async () => {
+  test.each([35, 36])("rejects a v%d gateway before starting a host", async version => {
     const { call, responses, creates } = setup();
-    await call("initialize", { ...initialize, protocol_version: 35 });
+    await call("initialize", { ...initialize, protocol_version: version });
     expect(creates()).toBe(0);
     expect(responses()[0]).toMatchObject({
-      error: { code: -32002, message: `Unsupported agent protocol version: expected ${AGENT_PROTOCOL_VERSION}, received 35` },
+      error: { code: -32002, message: `Unsupported agent protocol version: expected ${AGENT_PROTOCOL_VERSION}, received ${version}` },
     });
   });
 

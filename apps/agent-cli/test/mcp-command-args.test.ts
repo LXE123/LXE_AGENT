@@ -4,6 +4,7 @@ import { parseMcpCommand, requireMcpServer } from "../src/mcp-command-args";
 
 test("MCP arguments distinguish bad commands, missing names, options and transport-specific inputs", () => {
   const cases: Array<[string[], string]> = [
+    [["add", "browser", "--", "node"], "reserved"],
     [["add", "scheduler", "--", "node"], "reserved"],
     [["logni", "docs"], 'Unknown MCP command "logni"'],
     [["login"], "Missing MCP server name"],

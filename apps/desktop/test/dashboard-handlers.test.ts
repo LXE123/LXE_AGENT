@@ -45,6 +45,7 @@ function deletionContext(options: { failAgent?: Error; busy?: boolean } = {}) {
     },
     automations: { service: { pauseSession: (id: string) => events.push(`pause automations ${id}`) } },
     beforeDeleteSession: async (id: string) => { events.push(`before delete ${id}`); },
+    afterDeleteSession: async (id: string) => { events.push(`forget browser ${id}`); },
     collectPastedText: async (id: string) => { events.push(`collect pastes ${id}`); },
   };
   return { events, context };
@@ -65,7 +66,7 @@ test("deleting a session cleans up only after agentcli deleted it", async () => 
   expect(await call("sessions.delete", { session_id: "chat" })(context)).toEqual({ session_id: "chat", deleted: true });
   expect(events.slice(events.indexOf("agentcli sessions.delete"))).toEqual([
     "agentcli sessions.delete", "pause automations chat", "forget conversation chat",
-    "forget runtime state chat", "collect pastes chat", "release fence",
+    "forget runtime state chat", "forget browser chat", "collect pastes chat", "release fence",
   ]);
 });
 

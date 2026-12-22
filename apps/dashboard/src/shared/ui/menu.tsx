@@ -37,6 +37,7 @@ interface MenuProps extends Pick<PopoverProps, "id" | "open" | "onOpenChange" | 
   label: string;
   children: ReactNode;
   focusLast?: boolean;
+  wrapLabels?: boolean;
 }
 
 const SelectContext = createContext<(action: () => void) => void>(action => action());
@@ -47,7 +48,7 @@ function enabledItems(menu: HTMLElement) {
 }
 
 export function Menu({ label, className, children, open, onOpenChange, anchor, focusTarget = anchor,
-  focusLast = false, ref, ...props }: MenuProps) {
+  focusLast = false, wrapLabels = false, ref, ...props }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   useImperativeHandle(ref, () => menu.current!, []);
   useLayoutEffect(() => {
@@ -75,7 +76,8 @@ export function Menu({ label, className, children, open, onOpenChange, anchor, f
   }
 
   return <Popover {...props} anchor={anchor} focusTarget={focusTarget} open={open} onOpenChange={onOpenChange}
-    ref={menu} role="menu" aria-label={label} className={["ui-menu", className].filter(Boolean).join(" ")} onKeyDown={navigate}>
+    ref={menu} role="menu" aria-label={label} data-wrap-labels={wrapLabels || undefined}
+    className={["ui-menu", className].filter(Boolean).join(" ")} onKeyDown={navigate}>
     <SelectContext.Provider value={select}>{children}</SelectContext.Provider>
   </Popover>;
 }

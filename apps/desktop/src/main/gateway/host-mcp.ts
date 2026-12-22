@@ -18,17 +18,23 @@ export interface DesktopToolCall {
 
 /** Bind an in-process tool service to the active desktop scheduler at Gateway startup. */
 export function desktopHostMcp(
-  manifest: HostMcpManifest,
+  { instructions, ...manifest }: HostMcpManifest & { instructions?: string },
   tools: Tool[],
   call: (request: DesktopToolCall) => Promise<CallToolResult>,
+  connected?: (lifetime: AbortSignal) => void,
 ): DesktopHostMcp {
   const logger = createLogger("desktop.host_mcp");
+  const guidance = instructions?.trim();
   return activeRun => ({
     manifest,
     connect(channel) {
       // serveStdio owns the SDK handshake. Its custom transport never touches Electron's stdin/stdout.
       serveStdio(() => {
-        const server = new Server({ name: manifest.name, version: "1.0.0" }, { capabilities: { tools: {} } });
+        // Publish usage guidance during MCP discovery, keeping the Gateway startup manifest unchanged.
+        const server = new Server({ name: manifest.name, version: "1.0.0" }, {
+          capabilities: { tools: {} },
+          ...(guidance && { instructions: guidance }),
+        });
         server.setRequestHandler("tools/list", async () => ({ tools }));
         server.setRequestHandler("tools/call", async ({ params }, { mcpReq: { signal } }) => {
           try {
@@ -46,6 +52,7 @@ export function desktopHostMcp(
         legacy: "reject",
         onerror: error => logger.warn("host_mcp_server_failed", { server: manifest.name, error }),
       });
+      connected?.(channel.signal);
     },
   });
 }

@@ -4,9 +4,10 @@ import { SidebarExpanded } from "../../shared/app-frame";
 import { useExitPresence, useExitState } from "../../shared/ui/use-exit-presence";
 import { ConversationPane } from "./ConversationPane";
 import { PreviewPanel } from "./PreviewPanel";
+import { bindBrowserLayouts } from "./browser-guests";
 import { tabFavicon } from "./browser-favicon";
 import { toolBridge } from "./ToolPanels";
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { PanelRight } from "lucide-react";
 import type { FileMetadata, SessionFileRef } from "@lxe/desktop-protocol";
 import { useUiText } from "../../shared/i18n";
@@ -40,6 +41,13 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
   const cancelPendingOpen = useCallback(() => { ++intent.current; }, []);
   const id = useId();
   const toggleRef = useRef<HTMLButtonElement>(null), hideRef = useRef<HTMLButtonElement>(null), focusToggle = useRef(false);
+  useLayoutEffect(() => bindBrowserLayouts((owner, change) => {
+    setLayouts(all => {
+      const next = change(all[owner] ?? restoreLayout(storage(), owner));
+      try { storage()?.setItem(`lxe.file-preview.v1.${owner}`, JSON.stringify(next)); } catch { /* Optional layout. */ }
+      return { ...all, [owner]: next };
+    });
+  }), []);
   const saved = useMemo(() => restoreLayout(storage(), sessionId), [sessionId]);
   const layout = layouts[sessionId] ?? saved;
   const update = useCallback((fn: (layout: PreviewLayout) => PreviewLayout) => setLayouts(all => ({ ...all, [sessionId]: fn(all[sessionId] ?? saved) })), [sessionId, saved]);
@@ -146,8 +154,6 @@ export function FilePreviewLayout({ sessionId, children }: { sessionId: string; 
           decoding.delete(key);
           updateBrowserTab(sessionId, id, { favicon });
         });
-      } else if (event.kind === "browser.open") {
-        setLayouts(all => ({ ...all, [event.sessionId]: openToolTab(all[event.sessionId] ?? restoreLayout(storage(), event.sessionId), { key: event.id, name: toolsText.browser, kind: "browser", url: event.url }) }));
       }
     });
     return () => { unsubscribe?.(); decoding.clear(); };

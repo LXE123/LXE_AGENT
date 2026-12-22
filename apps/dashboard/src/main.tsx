@@ -1,3 +1,4 @@
+import { watchBrowserTabs } from "./features/file-preview/browser-guests";
 import { CompanionProvider } from "./shared/companions";
 import { Notice } from "./shared/ui/notice";
 import { dashboardNavigation, dashboardPages, PagePanel, type PageContext } from "./pages";
@@ -68,6 +69,11 @@ function App({
 }) {
   const t = UI_TEXT[language];
   const { route, navigate } = useDashboardNavigation();
+  const browserLabel = t.manualTools.browser;
+  useLayoutEffect(() => {
+    const tools = window.lxe?.tools;
+    if (tools) return watchBrowserTabs(tools, browserLabel);
+  }, [browserLabel]);
   const activeSection = route.section;
   const activePage = dashboardPages[activeSection];
   const assetSlots = useInputAssetSlots();

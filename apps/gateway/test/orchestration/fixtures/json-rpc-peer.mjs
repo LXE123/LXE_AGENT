@@ -3,7 +3,7 @@ import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
 const write = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 const mode = process.env.RPC_FIXTURE_MODE;
-const protocolVersion = 36;
+const protocolVersion = 37;
 if (process.env.RPC_STARTS_PATH) appendFileSync(process.env.RPC_STARTS_PATH, "start\n");
 const event = (n) => ({ jsonrpc: "2.0", method: "session.changed", params: { thread_id: `session-${n}`, payload: { changes: ["messages"] } } });
 let readCount = 0;
@@ -12,8 +12,8 @@ for await (const line of createInterface({ input: process.stdin, crlfDelay: Infi
   if (request.jsonrpc !== "2.0" || "command" in request || "version" in request) process.exit(91);
   if (request.method === "initialize") {
     if (request.params.protocol_version !== protocolVersion) process.exit(92);
-    if (mode === "version-error") { write({ jsonrpc: "2.0", id: request.id, error: { code: -32002, message: "expected version 35", data: { code: "version_mismatch" } } }); continue; }
-    write({ jsonrpc: "2.0", id: request.id, result: { ready: true, protocol_version: mode === "version-result" ? 35 : protocolVersion } });
+    if (mode === "version-error") { write({ jsonrpc: "2.0", id: request.id, error: { code: -32002, message: "expected version 36", data: { code: "version_mismatch" } } }); continue; }
+    write({ jsonrpc: "2.0", id: request.id, result: { ready: true, protocol_version: mode === "version-result" ? 36 : protocolVersion } });
     continue;
   }
   if (request.method === "shutdown") {

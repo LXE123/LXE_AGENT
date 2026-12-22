@@ -17,6 +17,11 @@ test("initialize accepts only declarative, namespace-unique host manifests", () 
     },
   });
   expect(parseAgentCall(wire([manifest]))).toMatchObject({ params: { host_mcp_servers: [manifest] } });
+  const timed = { ...manifest, tool_timeout_ms: 45_000 };
+  expect(parseAgentCall(wire([timed]))).toMatchObject({ params: { host_mcp_servers: [timed] } });
+  for (const tool_timeout_ms of [null, false, "45000", 0, -1, 1.5, 2_147_483_648]) {
+    expect(() => parseAgentCall(wire([{ ...manifest, tool_timeout_ms }]))).toThrow("host_mcp_servers[0].tool_timeout_ms");
+  }
   for (const platforms of [[], ["desktop"], ["feishu"], ["desktop", "feishu"]]) {
     const scoped = { ...manifest, platforms };
     expect(parseAgentCall(wire([scoped]))).toMatchObject({ params: { host_mcp_servers: [scoped] } });
