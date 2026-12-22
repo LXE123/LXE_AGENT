@@ -63,6 +63,12 @@
 }
 
 /* Select: native list, shared arrow. The outer box carries the caller's className. */
+.ui-search { position: relative; }
+.ui-search > svg { position: absolute; top: 50%; transform: translateY(-50%); left: var(--space-12); color: var(--text-muted); pointer-events: none; }
+.ui-search .ui-input { padding-inline: var(--space-40); }
+.ui-search .ui-input::-webkit-search-cancel-button { display: none; }
+.ui-search .ui-search-clear { position: absolute; top: 50%; transform: translateY(-50%); right: var(--space-6); }
+
 .ui-select {
   position: relative;
   display: inline-grid;

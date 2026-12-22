@@ -1,10 +1,11 @@
 import {
-  createContext, useContext, useId,
+  createContext, useContext, useId, useRef,
   type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes,
 } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, Search, X } from "lucide-react";
 import { useUiText } from "../i18n";
 import { ICON } from "../icon-size";
+import { IconButton } from "./button";
 import "./field.css";
 
 export type ControlSize = "sm" | "md";
@@ -47,6 +48,18 @@ interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "size">
 export function Input({ size = "md", invalid, type = "text", className, id, ...props }: InputProps) {
   const control = useControlProps(id, props["aria-describedby"], invalid, props["aria-invalid"]);
   return <input {...props} {...control} type={type} className={withClass("ui-control ui-input", className)} data-size={size} />;
+}
+
+export function SearchInput({ value, onValueChange, clearLabel, ...props }: Omit<InputProps, "type" | "value" | "ref" | "onChange"> & {
+  value: string; onValueChange(value: string): void; clearLabel: string;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  return <div className="ui-search">
+    <Search size={ICON.md} aria-hidden />
+    <Input {...props} type="search" ref={input} value={value} onChange={event => onValueChange(event.currentTarget.value)} />
+    {value && <IconButton className="ui-search-clear" size="sm" icon={X} label={clearLabel}
+      onClick={() => { onValueChange(""); input.current?.focus(); }} />}
+  </div>;
 }
 
 interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElement>, ControlOwnProps {

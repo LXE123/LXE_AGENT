@@ -23,6 +23,10 @@ export const skillsZh = {
     useInterrupted: "打开对话时已切换到其他对话，未写入技能草稿，请重新点击「开始使用」。",
   },
   teamSkills: { catalog: {
+    allSkills: "全部技能", more: "更多", findTag: "搜索标签", noTags: "没有匹配的标签", clearSearch: "清空搜索",
+    tagSelection: (n: number) => "同时匹配所选标签 · 已选 " + n + "/5", expandSearch: "在全部标签和部门中搜索",
+    updatedAgo: (days: number, date: string) => !days ? "24 小时内更新" : days < 30 ? days + " 天前更新" : date + " 更新",
+    back: "返回列表", labels: "标签", properties: "技能属性", description: "技能说明", packageFiles: "技能文件", releases: "版本记录",
     all: "全部", updates: "可更新", noUpdates: "暂无可更新的技能", noInstalled: "还没有安装可见的团队技能",
     grid: "卡片视图", list: "列表视图", other: "其他技能", addTag: "添加标签", tagLimit: "已选 5 个标签", removeTag: (tag: string) => "移除标签 " + tag,
     readme: "技能说明", files: "文件", history: "版本记录", info: "基本信息", downloadVersion: (v: string) => "下载 v" + v,
@@ -80,6 +84,11 @@ export const skillsEn: typeof skillsZh = {
     useInterrupted: "The conversation changed before the skill draft was written. Click 开始使用 again.",
   },
   teamSkills: { catalog: {
+    allSkills: "All skills", more: "More", findTag: "Search tags", noTags: "No matching tags", clearSearch: "Clear search",
+    tagSelection: (n: number) => "Match all selected tags · " + n + "/5", expandSearch: "Search all tags and departments",
+    updatedAgo: (days: number, date: string) => !days ? "Updated in the last 24 hours" : days < 30
+      ? "Updated " + days + (days === 1 ? " day ago" : " days ago") : "Updated " + date,
+    back: "Back to list", labels: "Tags", properties: "Skill properties", description: "Skill overview", packageFiles: "Skill files", releases: "Version history",
     all: "All", updates: "Updates", noUpdates: "No updates available", noInstalled: "No visible team skills installed",
     grid: "Grid view", list: "List view", other: "Other skills", addTag: "Add tag", tagLimit: "5 tags selected", removeTag: (tag: string) => "Remove tag " + tag,
     readme: "Overview", files: "Files", history: "Versions", info: "Details", downloadVersion: (v: string) => "Download v" + v,

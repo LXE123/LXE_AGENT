@@ -1,0 +1,136 @@
+import { useId, useRef, useState } from "react";
+import { BookOpen, Check, ChevronDown, LayoutGrid, List, X } from "lucide-react";
+import type { TeamCatalogPage, TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
+import { useUiText } from "../../shared/i18n";
+import { ICON } from "../../shared/icon-size";
+import { Button, IconButton } from "../../shared/ui/button";
+import { Input, SearchInput, Select } from "../../shared/ui/field";
+import { Popover } from "../../shared/ui/popover";
+
+type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
+type Navigation = {
+  query: TeamCatalogQuery;
+  departments: TeamCatalogPage["departments"];
+  onSelect(section: TeamCatalogQuery["section"], department: string | null): void;
+};
+
+export function departmentName(name: string) {
+  return name.replace(/^LXR_/, "");
+}
+
+export function sectionName(query: TeamCatalogQuery, departments: Navigation["departments"], copy: Copy) {
+  if (query.department) {
+    const selected = departments.find(row => row.openId === query.department);
+    return selected ? departmentName(selected.name) : copy.applicable;
+  }
+  return query.section === "all" ? copy.allSkills : copy[query.section];
+}
+
+function Destinations({ query, departments, onSelect }: Navigation) {
+  const copy = useUiText().teamSkills.catalog;
+  return <nav className="team-destinations" aria-label={copy.title}>
+    <div>
+      {(["all", "installed", "updates"] as const).map(section =>
+        <Button key={section} className="team-destination" size="lg" variant="ghost" aria-pressed={!query.department && query.section === section}
+          onClick={() => onSelect(section, null)}><span>{section === "all" ? copy.allSkills : copy[section]}</span></Button>)}
+    </div>
+    {!!departments.length && <div>
+      {departments.map(({ openId, name, count }) =>
+        <Button key={openId} className="team-destination" size="lg" variant="ghost" title={name} aria-pressed={query.department === openId}
+          onClick={() => onSelect("all", openId)}>
+          <span>{departmentName(name)}</span><small>{count}</small>
+        </Button>)}
+    </div>}
+  </nav>;
+}
+
+export function CatalogSidebar(props: Navigation) {
+  const copy = useUiText().teamSkills.catalog;
+  const [expanded, setExpanded] = useState(true);
+  const id = useId();
+  return <aside className="team-sidebar">
+    <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-expanded={expanded}
+      aria-controls={id} onClick={() => setExpanded(!expanded)}>
+      <strong>{copy.title}</strong><ChevronDown size={ICON.sm} aria-hidden />
+    </Button>
+    <div id={id} hidden={!expanded}><Destinations {...props} /></div>
+  </aside>;
+}
+
+export function CompactNavigation(props: Navigation) {
+  const copy = useUiText().teamSkills.catalog;
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  return <div className="team-compact">
+    <Button className="team-compact-trigger" ref={anchor} variant="ghost" aria-expanded={open} aria-haspopup="dialog" icon={BookOpen}
+      trailingIcon={ChevronDown} onClick={() => setOpen(!open)}>
+      <span>{sectionName(props.query, props.departments, copy)}</span>
+    </Button>
+    {open && <Popover open anchor={anchor.current} onOpenChange={setOpen} role="dialog" aria-label={copy.title} className="team-department-menu">
+      <Destinations {...props} onSelect={(section, department) => { setOpen(false); props.onSelect(section, department); }} />
+    </Popover>}
+  </div>;
+}
+
+function TagFilter({ options, value, onChange }: {
+  options: string[]; value: string[]; onChange(tags: string[]): void;
+}) {
+  const copy = useUiText().teamSkills.catalog;
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const anchor = useRef<HTMLButtonElement>(null);
+  if (!options.length && !value.length && !open) return null;
+  const full = value.length >= 5;
+  const matches = options.filter(tag => tag.toLowerCase().includes(search.trim().toLowerCase()));
+  function option(tag: string, menu: boolean) {
+    const selected = value.includes(tag);
+    return <Button key={tag} className="team-tag" variant="ghost" size="sm" aria-pressed={selected} title={tag}
+      trailingIcon={selected ? (menu ? Check : X) : undefined} disabled={full && !selected}
+      onClick={() => onChange(selected ? value.filter(t => t !== tag) : [...value, tag])}>
+      <span>{tag}</span>
+    </Button>;
+  }
+  return <div className="team-tag-filter" role="group" aria-label={copy.tag}>
+    <Button variant="ghost" size="sm" aria-pressed={!value.length} onClick={() => onChange([])}>{copy.all}</Button>
+    {[...new Set([...options.slice(0, 6), ...value])].map(tag =>
+      <span className="team-suggestion" key={tag} data-selected={value.includes(tag)}>{option(tag, false)}</span>)}
+    {(options.length > 2 || open) && <span className="team-more" data-extra={options.length > 6 || open}><Button ref={anchor} variant="ghost" size="sm" trailingIcon={ChevronDown}
+      aria-haspopup="dialog" aria-expanded={open}
+      onClick={() => { setSearch(""); setOpen(!open); }}>{copy.more}</Button></span>}
+    {full && <small>{copy.tagLimit}</small>}
+    {open && <Popover open anchor={anchor.current} onOpenChange={setOpen} className="team-tag-menu" role="dialog" aria-label={copy.more}
+      onToggle={event => { if (event.newState === "open") event.currentTarget.querySelector("input")?.focus(); }}>
+      <div className="team-tag-options">
+        <Input type="search" placeholder={copy.findTag} aria-label={copy.findTag}
+          value={search} onChange={event => setSearch(event.currentTarget.value)} />
+        <small>{copy.tagSelection(value.length)}</small>
+        <div>{matches.map(tag => option(tag, true))}{!matches.length && <p>{copy.noTags}</p>}</div>
+      </div>
+    </Popover>}
+  </div>;
+}
+
+const sorts = ["smart", "updated", "downloads", "name"] as const;
+
+export function CatalogFilters({ search, setSearch, query, filter, grid, setGrid, tags, active }: {
+  search: string; setSearch(value: string): void; query: TeamCatalogQuery; filter(patch: Partial<TeamCatalogQuery>): void;
+  grid: boolean; setGrid(grid: boolean): void; tags: string[]; active: boolean;
+}) {
+  const copy = useUiText().teamSkills.catalog;
+  return <div className="team-filters">
+    <div className="team-toolbar">
+      <div className="team-search">
+        <SearchInput maxLength={200} aria-label={copy.search} placeholder={copy.search} clearLabel={copy.clearSearch}
+          value={search} onValueChange={setSearch} />
+      </div>
+      <Select className="team-sort" aria-label={copy.sort} value={query.sort} onChange={event => filter({ sort: event.currentTarget.value as TeamCatalogQuery["sort"] })}>
+        {sorts.map(sort => <option key={sort} value={sort}>{copy[sort]}</option>)}
+      </Select>
+      <div className="team-views">
+        <IconButton icon={LayoutGrid} label={copy.grid} aria-pressed={grid} onClick={() => setGrid(true)} />
+        <IconButton icon={List} label={copy.list} aria-pressed={!grid} onClick={() => setGrid(false)} />
+      </div>
+    </div>
+    <TagFilter key={String(active)} options={tags} value={query.tags} onChange={tags => filter({ tags })} />
+  </div>;
+}
