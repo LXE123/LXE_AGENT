@@ -16,6 +16,9 @@ export const usesProductionRenderer = (mode: DesktopLaunchMode): boolean =>
 export const usesPackagedRuntime = (mode: DesktopLaunchMode): boolean =>
   mode === "packaged";
 
+export const usesNativeTeamCatalog = (mode: DesktopLaunchMode, flag?: string): boolean =>
+  mode !== "packaged" && flag === "1";
+
 /**
  * Whether a link may be handed to the operating system's browser.
  *

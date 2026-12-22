@@ -164,8 +164,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await screenshot("workbench-narrow-en");
     await win.setContentSize(1200, 900);
   });
-  await step("standalone team catalog keeps its guest visible under runtime status and reuses the live page on return", async () => {
+  await step("Miaoda stays open across Agent account changes, runtime status and tab navigation", async () => {
     await open("workbench");
+    await js("behavior.ui.cloud({auth_mode:'account', account_role:'member'})");
+    assert.deepEqual(await js("window.lxe.desktop.teamCatalogSession()"), { mode: "web", epoch: 0 });
     await js("window.lxe.desktop.teamSkillsView = window.prepareCatalogFixture; window.lxe.desktop.teamSkillsBrowser = window.catalogBrowserFixture; void 0");
     assert.equal(await js("!!document.querySelector('.team-skills-viewport iframe')"), false, "no guest before first visit");
     await click(".tab-team-skills");
@@ -207,6 +209,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await screenshot("catalog-toolbar-" + theme);
     }
     await guest.executeJavaScript("document.querySelector('input').value = 'filter in progress'");
+    for (const mode of ["device", "account"]) {
+      await js(`behavior.ui.cloud({auth_mode:'${mode}'})`);
+      await settle();
+      assert.equal(await js("document.querySelector('.team-skills-viewport iframe').contentDocument.querySelector('webview').getWebContentsId()"), guestId);
+      assert.equal(await guest.executeJavaScript("document.querySelector('input').value"), "filter in progress");
+    }
     const viewport = await js("document.querySelector('.team-skills-viewport > iframe').getBoundingClientRect().toJSON()");
     const toolbar = await js("document.querySelector('.team-skills-page .browser-toolbar').getBoundingClientRect().toJSON()");
     assert.ok(Math.abs(toolbar.top - panel.top - 1) < 1 && toolbar.height > 0);
