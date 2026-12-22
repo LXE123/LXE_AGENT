@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import {
-  closeTab, emptyLayout, openTab, openToolTab, previewPanelState, resizePreview,
+  closeTab, dismissBrowserTab, emptyLayout, presentBrowserTab, openTab, openToolTab, previewPanelState, resizePreview,
   restoreLayout, tabForKey, togglePreview, type PreviewTab,
 } from "../../../src/features/file-preview/layout-state";
 
@@ -54,4 +54,22 @@ test("tab keys wrap at both ends and ignore unrelated keys", () => {
   expect(tabForKey(atStart, "ArrowRight")?.key).toBe("two.md");
   expect(tabForKey(atStart, "Tab")).toBeUndefined();
   expect(tabForKey(emptyLayout(), "Home")).toBeUndefined();
+});
+
+test("background browser operations preserve the current file, collapsed view and selected tab", () => {
+  const start = openTab(emptyLayout(), { key: "file", name: "Report" });
+  const tab: PreviewTab = { key: "browser:a", name: "Browser", kind: "browser" };
+  const parked = presentBrowserTab({ ...start, shown: false }, tab, true);
+  expect(parked).toMatchObject({ shown: false, active: "file" });
+  expect(parked.tabs).toHaveLength(2);
+  expect(presentBrowserTab(parked, tab, true)).toBe(parked);
+  expect(dismissBrowserTab(parked, tab.key)).toEqual({ ...start, shown: false });
+  expect(dismissBrowserTab(parked, "file")).toBe(parked);
+  const collapsed = presentBrowserTab(parked, tab, false, false);
+  expect(collapsed).toMatchObject({ active: tab.key, shown: false });
+  const selected = presentBrowserTab(collapsed, tab, false, true);
+  expect(selected).toMatchObject({ active: tab.key, shown: true });
+  expect(selected.tabs).toHaveLength(2);
+  expect(dismissBrowserTab(selected, tab.key)).toEqual(start);
+  expect(presentBrowserTab(emptyLayout(), tab, true)).toMatchObject({ active: tab.key, shown: false });
 });

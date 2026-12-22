@@ -8,7 +8,9 @@ import { FolderOpen, Globe, TerminalSquare } from "lucide-react";
 import type { BrowserSnapshot, ManualToolEvent, TerminalSnapshot } from "@lxe/desktop-protocol";
 import { ICON } from "../../shared/icon-size";
 import { BrowserToolbar } from "../../shared/ui/browser-toolbar";
-import { showBrowserGuest } from "./browser-guests";
+import { ViewportMenu } from "./ViewportMenu";
+import { BrowserStorageMenu } from "./BrowserStorageMenu";
+import { bindBrowserViewport } from "./browser-viewport";
 import { useUiText } from "../../shared/i18n";
 import type { PreviewTab } from "./layout-state";
 import "@xterm/xterm/css/xterm.css";
@@ -80,46 +82,56 @@ export function TerminalPanel({ sessionId, tab, restart }: { sessionId: string; 
 export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: PreviewTab }) {
   const t = useUiText(), viewport = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<BrowserSnapshot | null>(null), [error, setError] = useState("");
-  const savedUrl = useRef(tab.url).current;
+  const [savedUrl, setSavedUrl] = useState(tab.url);
   const [awaitingRestore, setAwaitingRestore] = useState(false);
   const [request, setRequest] = useState<{ url: string }>();
   useLayoutEffect(() => {
     let disposed = false;
     let park: (() => void) | undefined;
-    let mountSrc: string | undefined;
     const api = toolBridge();
     const input = { sessionId, id: tab.key };
     const unsubscribe = api.subscribe(event => {
+      if (event.kind === "browser.reset" && event.id === tab.key && event.sessionId === sessionId) {
+        disposed = true;
+        park?.();
+        park = undefined;
+        setRequest(undefined);
+        setSavedUrl(event.url);
+        setState(null);
+        setError("");
+        setAwaitingRestore(true);
+        return;
+      }
       if (event.kind !== "browser.state" || event.snapshot.id !== tab.key || event.snapshot.sessionId !== sessionId || disposed) return;
       setState(event.snapshot);
     });
-    async function show() {
-      // Live, suspended and newly requested popup tabs belong to the current desktop process.
-      if (savedUrl && !request && !await api.call({ operation: "browser.get", input })) {
+    async function show(initial = false) {
+      // Only a new empty manual tab or an explicit restore can create a page.
+      // An agent-created blank has url="" and must also pass the existing-tab check.
+      const mount = initial && (request || savedUrl === undefined)
+        ? await api.call({ operation: "browser.create", input: { ...input, url: request?.url } })
+        : await api.call({ operation: "browser.mount", input });
+      if (!mount) {
         if (!disposed) setAwaitingRestore(true);
         return;
       }
-      while (!disposed && viewport.current) {
-        const mount = await api.call({ operation: "browser.create", input: { ...input, url: request?.url ?? savedUrl } });
-        if (disposed) return;
-        mountSrc = mount.mountSrc;
-        // A background page can be suspended while its mount reply is in flight.
-        if (!await api.call({ operation: "browser.visible", input: { ...input, mountSrc, visible: true } })) continue;
-        if (disposed || !viewport.current) return;
-        setAwaitingRestore(false);
-        setState(mount);
-        park = showBrowserGuest(viewport.current, mount, api);
-        return;
-      }
+      if (disposed || !viewport.current) return;
+      setAwaitingRestore(false);
+      setState(mount);
+      // A background page may have been suspended while the reply was in flight.
+      park = bindBrowserViewport(viewport.current, mount, api, () => {
+        park?.();
+        void show().catch(fail);
+      }, fail);
     }
-    void show().catch(cause => {
+    function fail(cause: unknown) {
       if (disposed) return;
       setError(errorText(cause));
-      if (savedUrl) setAwaitingRestore(true);
-    });
+      if (!park) setAwaitingRestore(true);
+    }
+    void show(true).catch(fail);
     return () => {
       disposed = true; unsubscribe(); park?.();
-      if (mountSrc) void api.call({ operation: "browser.visible", input: { ...input, mountSrc, visible: false } }).catch(() => {});
     };
   }, [sessionId, tab.key, savedUrl, request]);
   const pageUrl = awaitingRestore ? savedUrl : state?.url;
@@ -130,10 +142,15 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
   };
   return <div className="tool-browser">
     <BrowserToolbar url={pageUrl ?? ""} enabled={canNavigate}
+      extraAction={<><ViewportMenu state={state} onSelect={size => {
+        setError("");
+        void toolBridge().call({ operation: "browser.viewport", input: { sessionId, id: tab.key, size } })
+          .catch(cause => setError(errorText(cause)));
+      }} /><BrowserStorageMenu sessionId={sessionId} id={tab.key} api={toolBridge()} /></>}
       canGoBack={state?.canGoBack} canGoForward={state?.canGoForward} loading={state?.loading}
       onAction={action => {
-        if (awaitingRestore && savedUrl) {
-          if (action === "reload") restore(savedUrl);
+        if (awaitingRestore) {
+          if (action === "reload" && savedUrl) restore(savedUrl);
           else if (typeof action === "object") restore(action.url);
           return;
         }
@@ -144,11 +161,11 @@ export function BrowserPanel({ sessionId, tab }: { sessionId: string; tab: Previ
           : toolBridge().call({ operation: "browser.command", input: { ...input, command: action } });
       }}
       onOpenExternal={url => { window.open(url, "_blank", "noopener,noreferrer"); }} />
-    {error || state?.error ? <div className="tool-error"><Notice tone="danger">{error || state?.error}</Notice></div> : null}
-    <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" />
+    {error || state?.error || state?.viewportError || state?.warning ? <div className="tool-error"><Notice tone="danger">{error || state?.error || state?.viewportError || state?.warning}</Notice></div> : null}
+    <div className="tool-browser-viewport"><div ref={viewport} className="tool-browser-page" data-blank={!pageUrl || undefined} />
       {awaitingRestore && savedUrl ? <div className="tool-browser-restore">
         <strong>{tab.name}</strong><span>{savedUrl}</span>
         <Button size="sm" disabled={!canNavigate} onClick={() => restore(savedUrl)}>{t.manualTools.restorePage}</Button>
-      </div> : state && !state.url ? <p>{t.manualTools.enterAddress}</p> : null}
+      </div> : (awaitingRestore || (state && !state.url)) ? <p>{t.manualTools.enterAddress}</p> : null}
     </div></div>;
 }

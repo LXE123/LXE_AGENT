@@ -22,6 +22,7 @@ export interface DashboardHandlerContext {
   readonly attachments: DesktopConversationAttachmentService;
   readonly config: DesktopConfigStore;
   readonly beforeDeleteSession: ((sessionId: string) => Promise<void>) | undefined;
+  readonly afterDeleteSession: ((sessionId: string) => Promise<void>) | undefined;
   prepareImage(...args: Parameters<ElectronInboundImageProcessor["prepareModelBlock"]>):
     ReturnType<ElectronInboundImageProcessor["prepareModelBlock"]>;
   fileCall<K extends keyof DesktopFileOperations>(call: DesktopFileCall<K>): Promise<DesktopFileOperations[K]["result"]>;

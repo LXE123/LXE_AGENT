@@ -18,9 +18,10 @@ interface BrowserToolbarProps {
   onAction: (action: BrowserAction) => void | Promise<unknown>;
   homePage?: { url: string; label: string; icon: ReactNode };
   onOpenExternal?: (url: string) => void;
+  extraAction?: ReactNode;
 }
 
-export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading, onAction, homePage, onOpenExternal }: BrowserToolbarProps) {
+export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading, onAction, homePage, onOpenExternal, extraAction }: BrowserToolbarProps) {
   const t = useUiText();
   const input = useRef<HTMLInputElement>(null);
   const [draft, setDraft] = useState<string | null>(null);
@@ -80,7 +81,8 @@ export function BrowserToolbar({ url, enabled, canGoBack, canGoForward, loading,
         {editing && <IconButton size="sm" icon={CornerDownLeft} className="browser-toolbar-go" type="submit" label={t.manualTools.go}
           disabled={!enabled || !draft.trim()} onMouseDown={event => event.preventDefault()} />}
       </div>
-      {(onOpenExternal || homePage) && <div className="browser-toolbar-actions">
+      {(extraAction || onOpenExternal || homePage) && <div className="browser-toolbar-actions">
+        {extraAction}
         {onOpenExternal && <IconButton icon={ExternalLink} label={t.manualTools.openExternal}
           disabled={!url} onClick={() => onOpenExternal(url)} />}
         {homePage && <Tooltip content={homePage.label}>

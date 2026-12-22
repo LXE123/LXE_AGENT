@@ -20,7 +20,9 @@ export interface HostMcpServer {
 }
 
 export class HostMcpChannel {
-  private closed = false;
+  private readonly lifetime = new AbortController();
+  get signal(): AbortSignal { return this.lifetime.signal; }
+  private get closed(): boolean { return this.signal.aborted; }
   private receive?: (message: unknown) => void;
   private onClose?: () => void;
 
@@ -59,8 +61,8 @@ export class HostMcpChannel {
 
   disconnect(): void {
     if (this.closed) return;
-    this.closed = true;
     this.release();
+    this.lifetime.abort();
     this.onClose?.();
   }
 }
