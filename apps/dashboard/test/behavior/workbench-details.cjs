@@ -206,9 +206,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, state }) 
     await js("window.homeData = {status:'login'}; behavior.ui.cloud({permission_version: 1200})");
     await waitFor("document.querySelector('.home-recommendations')?.innerText.includes('去登录')", "grant change drops stale results");
     assert.equal(await js(count(0)), true);
+    for (const [status, message] of [["denied", "没有访问推荐的权限"], ["csrf", "推荐请求校验失败"]]) {
+      await js(`window.homeData = {status:'${status}'}; void 0`);
+      await click(".home-refresh");
+      await waitFor(`document.querySelector('.home-recommendations')?.innerText.includes('${message}')`, status);
+      assert.equal(await js(count(0)), true);
+    }
     await js("window.homeData = window.savedData; void 0");
     await click(".home-refresh");
-    await waitFor(count(3), "refresh after login");
+    await waitFor(count(3), "refresh after request verification failure");
     await click(".home-picks .home-pick-action");
     await waitFor("history.state.section === 'team-skills'", "team details route");
     assert.equal(await js("history.state.view"), "skill:" + picks[0].id);

@@ -52,7 +52,7 @@ export function isTeamSkillsPage(raw: string): boolean {
 export type HomePick = { id: string; title: string; scene: string; reason: string; department: string };
 type HomePreview = { picks: HomePick[]; nextBatch?: number };
 export type TeamRecommendations =
-  | { status: "login" | "denied" | "unavailable" }
+  | { status: "login" | "csrf" | "denied" | "unavailable" }
   | (HomePreview & { status: "ready"; departments: Array<HomePreview & { name: string }> });
 export type TeamDestination = "recommendations" | `skill:${string}`;
 export function teamDestinationUrl(value: unknown): string | undefined {
