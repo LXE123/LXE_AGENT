@@ -59,18 +59,24 @@ export type TeamCatalogSession = { mode: "device" | "account" | "expired"; epoch
 // Maximum age for reusing a local view of the current account's catalog.
 export const TEAM_CATALOG_REUSE_MS = 30_000;
 export type TeamCatalogQuery = {
+  zone?: string;
   refresh?: boolean; // Bypass the desktop's in-memory scan. Never sent to the server.
   page: number; q: string; tags: string[]; section: "all" | "installed" | "updates"; department: string | null;
   sort: "smart" | "downloads" | "updated" | "name";
 };
 export type TeamDepartment = { openId: string; name: string };
+export type TeamZoneRef = { id: string; name: string; position: number; note: string };
+export type TeamCatalogZone = TeamZoneRef & { rootId: string; parentId: string | null; count: number };
+export type TeamZoneSource = { path: TeamZoneRef[]; usage: string; sourceVersion: string };
 export type TeamCatalogItem = {
+  zones?: TeamZoneSource[];
   id: string; name: string; displayName: string | null; description: string; version: string;
   departmentGroup?: { openId: string | null; count: number };
   tags: string[]; departments: TeamDepartment[]; icon: string; iconColor: string;
   downloadUsers: number; size: number; updatedAt: string;
 };
 export type TeamCatalogPage = {
+  zones?: TeamCatalogZone[];
   items: TeamCatalogItem[]; departments: (TeamDepartment & { count: number })[];
   tags: string[]; total: number; page: number; installed: Record<string, string>;
 };

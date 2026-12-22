@@ -4,7 +4,7 @@ import { readTeamZip } from "@lxe/desktop-protocol/team-zip";
 import {
   parseTeamInstallTicket, validTeamSkillId, validTeamVersion, TEAM_CATALOG_REUSE_MS,
   type TeamSkillFile, type TeamSkillDetail, type TeamCatalogPage, type TeamCatalogQuery, type TeamCatalogSession, type TeamCatalogItem,
-  type TeamDepartment, type TeamInstallResult, type TeamInstallTicket,
+  type TeamCatalogZone, type TeamZoneSource, type TeamZoneRef, type TeamDepartment, type TeamInstallResult, type TeamInstallTicket,
 } from "@lxe/desktop-protocol/team-skills";
 import { AccountCloudClient, type CloudAccount, type CloudFetch } from "../cloud/account-cloud-client";
 import { CloudHttpError } from "../cloud/cloud-errors";
@@ -25,6 +25,21 @@ function department({ openId, name }: TeamDepartment) {
   check(typeof openId === "string" && typeof name === "string");
   return { openId, name };
 }
+function zoneRef({ id, name, position, note }: TeamZoneRef) {
+  check(validTeamSkillId(id) && typeof name === "string" && name.length && [...name].length <= 40
+    && typeof note === "string" && [...note].length <= 250 && count(position) && position <= 999999);
+  return { id, name, position, note };
+}
+function catalogZone(zone: TeamCatalogZone) {
+  const { rootId, parentId } = zone;
+  check(validTeamSkillId(rootId) && (parentId === null || validTeamSkillId(parentId)) && count(zone.count));
+  return { ...zoneRef(zone), rootId, parentId, count: zone.count };
+}
+function zoneSource({ path, usage, sourceVersion }: TeamZoneSource) {
+  check(Array.isArray(path) && path.length > 0 && path.length <= 3
+    && typeof usage === "string" && [...usage].length <= 120 && typeof sourceVersion === "string" && [...sourceVersion].length <= 64);
+  return { path: path.map(zoneRef), usage, sourceVersion };
+}
 function card(item: TeamCatalogItem): TeamCatalogItem {
   const { id, name, displayName, description, version, tags, departments, icon, iconColor, downloadUsers, size, updatedAt } = item;
   check(validTeamSkillId(id) && validTeamVersion(version) && (displayName === null || typeof displayName === "string")
@@ -32,7 +47,8 @@ function card(item: TeamCatalogItem): TeamCatalogItem {
     && count(downloadUsers) && count(size) && Number.isFinite(Date.parse(updatedAt)));
   const group = item.departmentGroup;
   if (group) check(count(group.count) && (group.openId === null || typeof group.openId === "string"));
-  return { ...(group && { departmentGroup: { openId: group.openId, count: group.count } }), id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt };
+  check(item.zones === undefined || Array.isArray(item.zones));
+  return { ...(item.zones && { zones: item.zones.map(zoneSource) }), ...(group && { departmentGroup: { openId: group.openId, count: group.count } }), id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt };
 }
 
 /** No credentials, signed URLs or arbitrary upstream properties cross into the dashboard. */
@@ -90,8 +106,8 @@ export class NativeTeamCatalog {
   }
 
   async list(epoch: number, query: TeamCatalogQuery, host: Pick<Host, "versions">): Promise<TeamCatalogPage> {
-    const { q, sort, department: filter, tags, page, section } = query;
-    check(typeof q === "string" && q.length <= 200 && strings(tags) && tags.length <= 5
+    const { q, sort, zone, department: filter, tags, page, section } = query;
+    check((zone === undefined || validTeamSkillId(zone)) && typeof q === "string" && q.length <= 200 && strings(tags) && tags.length <= 5
       && (filter === null || typeof filter === "string") && count(page) && page > 0 && page <= 99999
       && ["all", "installed", "updates"].includes(section)
       && ["smart", "name", "updated", "downloads"].includes(sort));
@@ -100,12 +116,12 @@ export class NativeTeamCatalog {
     this.latestList = new AbortController();
     const signal = AbortSignal.any([this.controller.signal, this.latestList.signal]);
     const load = async (page: number) => {
-      const data = await this.request(epoch, { action: "list", q, tags, department: filter, sort, page }, signal) as TeamCatalogPage;
-      check(data && Array.isArray(data.items) && data.items.length <= 24 && strings(data.tags)
+      const data = await this.request(epoch, { action: "list", q, tags, ...(zone && { zone }), department: filter, sort, page }, signal) as TeamCatalogPage;
+      check(data && (data.zones === undefined || Array.isArray(data.zones)) && Array.isArray(data.items) && data.items.length <= 24 && strings(data.tags)
         && count(data.total) && count(data.page) && data.page > 0 && Array.isArray(data.departments));
       return { ...data, items: data.items.map(card) };
     };
-    const key = JSON.stringify([epoch, q, sort, filter, [...tags].sort()]);
+    const key = JSON.stringify([epoch, q, sort, zone, filter, [...tags].sort()]);
     const cached = this.scan;
     const localSection = section !== "all";
     let directory: Omit<TeamCatalogPage, "installed">;
@@ -118,7 +134,7 @@ export class NativeTeamCatalog {
         check(count(row.count));
         return { ...department(row), count: row.count };
       });
-      directory = { items: data.items, departments, tags: data.tags, total: data.total, page: data.page };
+      directory = { ...(data.zones && { zones: data.zones.map(catalogZone) }), items: data.items, departments, tags: data.tags, total: data.total, page: data.page };
       if (localSection) {
         // Filter before paging. Never send the local installation list to Miaoda.
         const visible = new Map(data.items.map(item => [item.id, item]));

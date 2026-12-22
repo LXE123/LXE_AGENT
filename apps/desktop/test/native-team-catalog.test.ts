@@ -238,3 +238,25 @@ test("local scans expire, isolate filters and accounts and never cache authoriza
     expect(requests).toEqual(["list", "list", "list", "detail", "list", "list"]);
   } finally { stop(); clock.mockRestore(); }
 });
+
+test("directory filters isolate local scans and only public zone metadata reaches the renderer", async () => {
+  const root = { id, name: "Team", note: "Connect shop", position: 1 };
+  const zone = { ...root, parentId: null, rootId: id, count: 1 };
+  const source = { path: [root], usage: "API · 1", sourceVersion: "2" };
+  const calls: unknown[] = [];
+  const { catalog } = fixture(async (_, init) => {
+    calls.push(JSON.parse(String(init?.body)).zone);
+    return Response.json({ ...page, zones: [{ ...zone, secret: "hidden" }],
+      items: [{ ...item, zones: [{ ...source, token: "hidden", path: [{ ...root, extra: 1 }] }] }] });
+  });
+  const host = { versions: async () => ({ [id]: version }) };
+  const local = { ...query, section: "installed" as const };
+  await catalog.list(0, local, host);
+  const scoped = await catalog.list(0, { ...local, zone: id }, host);
+  expect(calls).toEqual([undefined, id]);
+  expect(scoped.zones).toEqual([zone]);
+  expect(scoped.items[0]?.zones).toEqual([source]);
+  await expect(catalog.list(0, { ...query, zone: "oops" }, host)).rejects.toThrow("Invalid team catalog data");
+  const bad = fixture(async () => Response.json({ ...page, items: [{ ...item, zones: [{ ...source, path: [] }] }] }));
+  await expect(bad.catalog.list(0, query, host)).rejects.toThrow("Invalid team catalog data");
+});

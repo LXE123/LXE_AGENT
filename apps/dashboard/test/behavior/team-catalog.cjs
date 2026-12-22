@@ -6,6 +6,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     const dir = process.env.LXE_TEAM_CATALOG_SCREENSHOTS;
     if (!dir) return;
     await settle();
+    await js("Promise.all(document.getAnimations().filter(a => a.effect.getTiming().iterations === 1).map(a => a.finished.catch(() => {}))).then(() => true)");
     require("node:fs").mkdirSync(dir, { recursive: true });
     require("node:fs").writeFileSync(require("node:path").join(dir, name + ".png"), (await win.webContents.capturePage()).toPNG());
   }
@@ -19,6 +20,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
         const dep = { openId: "od-sales", name: "LXR_物流部" };
         const other = { openId: "od-plan", name: "LXR_备货计划部" };
         const tags = ["Amazon", "FBA", "Excel", "对账", "报表", "库存", "亚马逊", "装箱"];
+        const root = { id: "root", name: "LinkFox", rootId: "root", parentId: null, count: 24, note: "", position: 0 };
+        const platform = { ...root, id: "amazon", name: "亚马逊", parentId: "root", note: "查询店铺数据前，请先授权店铺。" };
+        const group = { ...root, id: "fba", name: "仓储与物流", parentId: "amazon" };
+        const zones = [root, platform, group];
         const items = Array.from({ length: 24 }, (_, i) => ({
           id: "skill-" + i, name: "Report " + i, version: catalog.version, displayName: [
             "FBA 库容报告", "亚马逊查询与修改送到日期", "FBA 发货记录", "西班牙 349 卖家费用发票", "FBA 运费分摊",
@@ -26,11 +31,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
           description: i % 2 ? "查询亚马逊 FBA 货件的物流进度和预计送达时间，按需扫描全部店铺，标注需要调整的批次。" :
             "按店铺汇总每个站点的 FBA 标准尺寸商品库容，生成报告并导出 Excel。",
           icon: i < 5 ? "truck" : "boxes", iconColor: i < 5 ? "green" : "gold", tags,
-          updatedAt: "2026-12-16T10:00:00Z", departments: i === 1 ? [dep, other] : [dep],
+          updatedAt: "2026-12-16T10:00:00Z", departments: i === 1 ? Array.from({ length: 23 }, (_, j) => ({ openId: String(j), name: "运营部" + j })) : [dep],
           departmentGroup: { openId: i < 5 ? dep.openId : other.openId, count: i < 5 ? 5 : 19 },
+          zones: [{ path: zones, usage: i === 1 ? "示例数据源 · 费用按站点和单次查询数量计算，具体以实际扣费为准" : "示例数据源 · 0 算力/次", sourceVersion: "2.0" }],
           size: 1024, downloadUsers: 24-i,
         }));
-        return { items, installed: { "skill-0": "1.0.0" }, page: 1, total: 24, tags,
+        return { items, zones, installed: { "skill-0": "1.0.0" }, page: 1, total: 24, tags,
           departments: [{ ...dep, count: 5 }, { ...other, count: 20 }] };
       },
       async teamCatalogDetail(epoch, id, version) {
@@ -46,24 +52,43 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
       },
     });
   })()`);
-  await step("desktop directory shows two columns, department navigation and searchable tags", async () => {
+  await step("desktop directory combines collections, business group, department and searchable tags", async () => {
     win.setSize(1440, 900);
     assert.equal(await js("!!document.querySelector('.team-native')"), false);
     await click(".tab-team-skills");
     await ready();
-    await waitFor("getComputedStyle(document.querySelector('.team-results')).gridTemplateColumns.split(' ').length === 2", "two columns");
-    await screenshot("grid");
-    assert.equal(await js("document.querySelector('.team-destinations button[title]').textContent"), "物流部5");
-    assert.equal(await js("document.querySelector('.team-footer .team-badges button').textContent"), "备货计划部");
-    await click(".team-footer .team-badges button");
+    await click(".team-destination[title=LinkFox]");
     await ready();
+    await click(".team-destination[title=亚马逊]");
+    await ready();
+    await screenshot("directory");
+    assert.ok(await js(`[...document.querySelectorAll('.team-results .team-controls button')].every(button =>
+      button.getBoundingClientRect().right < document.querySelector('.runtime-status-trigger').getBoundingClientRect().left)`));
+
+    assert.equal(await js("document.querySelector('.team-results li').offsetHeight === document.querySelector('.team-results li:nth-child(2)').offsetHeight"), true);
+    await click(".team-results li:nth-child(2) .team-about");
+    await waitFor("document.querySelector('.team-preview[open]')", "preview visible");
+    assert.equal(await js("document.querySelector('.team-preview details').open"), false);
+    assert.equal(await js("document.querySelector('.team-preview').textContent.includes('以实际扣费为准')"), true);
+    await screenshot("preview");
+    await click(".team-preview .ui-dialog-actions button");
+    async function select(scope, value) {
+      await js(`(() => { const el = document.querySelector(".team-" + ${JSON.stringify(scope)} + "-select select");
+        el.value = ${JSON.stringify(value)}; el.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await ready();
+    }
+    await select("group", "fba");
+    await select("department", "od-plan");
+    assert.equal(await js("catalog.lists.at(-1).query.zone"), "fba");
     assert.equal(await js("catalog.lists.at(-1).query.department"), "od-plan");
     assert.equal(await js("!!document.querySelector('.team-group h2')"), false);
-    await click(".team-destinations button[title]");
+    await select("department", "od-sales");
+    await click(".team-more button");
+    await waitFor("document.querySelector('.team-tag-menu:popover-open')", "tags visible");
+    await click(".team-tag-menu button");
     await ready();
-    assert.equal(await js("catalog.lists.at(-1).query.department"), "od-sales");
-    await click(".team-suggestion button");
-    await ready();
+    await js("document.querySelector('.team-tag-menu').hidePopover()");
+    await settle();
     await click(".team-more button");
     await waitFor("document.querySelector('.team-tag-menu:popover-open')", "tag menu visible");
     await waitFor("document.activeElement.matches('.team-tag-menu input')", "search focused");
@@ -79,7 +104,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("document.querySelector('.team-section-toggle').getAttribute('aria-expanded')"), "false");
     await click(".team-section-toggle");
   });
-  await step("compact navigation can switch to local results without a department filter", async () => {
+  await step("compact navigation can switch to local results and preserve the department", async () => {
     win.setSize(680, 760);
     await waitFor("document.querySelector('.team-compact-trigger').offsetWidth > 0", "compact picker");
     assert.equal(await js("document.querySelector('.team-sidebar').offsetWidth"), 0);
@@ -89,7 +114,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await click(".team-department-menu .team-destinations button:nth-child(2)");
     await ready();
     assert.deepEqual(await js("catalog.lists.at(-1).query"), {
-      section: "installed", department: null, q: "", page: 1, tags: [], sort: "smart", refresh: false,
+      section: "installed", zone: undefined, department: "od-sales", q: "", page: 1, tags: ["Amazon", "装箱"], sort: "smart", refresh: false,
     });
     assert.equal(await js("!!document.querySelector('.team-group h2')"), false);
     assert.equal(await js("document.querySelector('.team-scroll').scrollWidth === document.querySelector('.team-scroll').clientWidth"), true);
@@ -114,7 +139,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await waitFor("document.querySelector('.team-scroll').scrollTop === 0", "brand scrolls back to top");
   });
   await step("team catalog keeps filters, view and scroll between visits", async () => {
-    await click(".team-views button:last-child");
     await focus(input);
     await win.webContents.insertText("Report");
     await waitFor("catalog.lists.at(-1).query.q === 'Report'", "search applied");
@@ -127,7 +151,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await ready();
     assert.deepEqual(await js("[catalog.lists.length, document.querySelector('.team-scroll').scrollTop]"), before);
     assert.equal(await js("document.querySelector('.team-filters input').value"), "Report");
-    assert.equal(await js("document.querySelector('.team-results').dataset.grid"), "false");
+    assert.equal(await js("document.querySelector('.team-department-select select').value"), "od-sales");
   });
   await step("version conflict refreshes list before fetching and confirming the new release", async () => {
     await click(".team-controls button:last-child");
@@ -150,6 +174,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     const y = await js("document.querySelector('.team-scroll').scrollTop");
     await js("document.querySelector('.team-about').click()");
     await settle();
+    await click(".team-open-details");
     await waitFor("document.querySelector('.team-package .team-tree button')", "file tree ready");
     assert.equal(await js("document.querySelector('.team-sidebar .team-destinations')"), null);
     assert.equal(await js("document.querySelector('.team-header .team-back').textContent"), "返回技能库");
@@ -186,6 +211,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
   });
   await step("invalid ZIP destination is explained on the detail page", async () => {
     await click(".team-about");
+    await click(".team-open-details");
     await waitFor("document.querySelector('.team-download:enabled')", "archive available");
     await click(".team-download");
     assert.equal(await js("catalog.actions.at(-1).action"), "archive");
@@ -203,6 +229,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await ready();
     assert.equal(await js("catalog.lists.at(-1).epoch"), 2);
     assert.equal(await js("document.querySelector('.team-filters input').value"), "");
-    assert.equal(await js("document.querySelector('.team-results').dataset.grid"), "true");
+    assert.equal(await js("document.querySelector('.team-department-select select').value"), "");
   });
 };

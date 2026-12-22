@@ -106,8 +106,17 @@ function WebCatalog({ visible }: { visible: boolean }) {
     guest.addEventListener("render-process-gone", gone);
     setError("");
     setLoading(true);
-    body.style.margin = "0";
-    guest.style.height = "100vh";
+    // Only the guest page should scroll. A focused Electron guest can scroll
+    // its about:blank parent independently, clipping both ends of the app.
+    const root = body.ownerDocument.documentElement;
+    for (const node of [root, body]) {
+      Object.assign(node.style, { margin: "0", width: "100%", height: "100%", overflow: "clip" });
+    }
+    Object.assign(body.style, { position: "fixed", inset: "0" });
+    Object.assign(guest.style, {
+      position: "fixed", inset: "0", display: "flex", width: "100%", height: "100%",
+      minWidth: "0", minHeight: "0", border: "0",
+    });
     guest.setAttribute("allowpopups", "");
     guest.setAttribute("src", mountSrc);
     body.appendChild(guest);

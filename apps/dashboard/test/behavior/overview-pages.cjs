@@ -175,6 +175,21 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview') && !document.querySelector('.team-skills-page [role=status]')", "catalog loaded");
     const guest = require("electron").webContents.fromId(await js("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview').getWebContentsId()"));
     const guestId = guest.id;
+    async function checkGuestBounds() {
+      await waitFor(`(() => {
+        const frame = document.querySelector('.team-skills-viewport iframe');
+        const view = frame.contentDocument.querySelector('webview');
+        const parent = frame.parentElement.getBoundingClientRect();
+        const rect = frame.getBoundingClientRect();
+        const bounds = view.getBoundingClientRect();
+        const doc = frame.contentDocument;
+        return Math.abs(rect.top - parent.top) < 1 && Math.abs(rect.bottom - parent.bottom) < 1 &&
+          Math.abs(bounds.top) < 1 && Math.abs(bounds.left) < 1 &&
+          Math.abs(bounds.height - rect.height) < 1 && Math.abs(bounds.width - rect.width) < 1 &&
+          doc.scrollingElement.scrollHeight <= frame.clientHeight && !frame.contentWindow.scrollY;
+      })()`, "guest covers its unscrolled frame");
+    }
+    await checkGuestBounds();
     assert.equal(guest.getURL(), "https://qcnd7w5806gy.feishuapp.com/app/app_17gftabyhpd");
     const panel = await js("document.querySelector('.app-content-frame').getBoundingClientRect().toJSON()");
     for (const theme of ["light", "dark"]) {
@@ -207,6 +222,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await screenshot("catalog-toolbar-" + theme);
     }
     await guest.executeJavaScript("document.querySelector('input').value = 'filter in progress'");
+    // A resize followed by focus restoration must not scroll the wrapper.
+    const [catalogWidth, catalogHeight] = win.getContentSize();
+    win.setContentSize(980, 620);
+    await settle();
+    await checkGuestBounds();
+    win.setContentSize(catalogWidth, catalogHeight);
+    await settle();
+    // Simulate transient overflow in the wrapper during a resize, not a page scroll inside the guest.
+    await js(`(() => {
+      const frame = document.querySelector('.team-skills-viewport iframe');
+      const extra = frame.contentDocument.createElement('div');
+      extra.style.cssText = 'position:absolute;top:100%;height:104px;width:1px';
+      frame.contentDocument.body.append(extra);
+      frame.contentWindow.scrollTo(0, 104);
+    })()`);
+    await checkGuestBounds();
     const viewport = await js("document.querySelector('.team-skills-viewport > iframe').getBoundingClientRect().toJSON()");
     const toolbar = await js("document.querySelector('.team-skills-page .browser-toolbar').getBoundingClientRect().toJSON()");
     assert.ok(Math.abs(toolbar.top - panel.top - 1) < 1 && toolbar.height > 0);
@@ -242,6 +273,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.ok(await js("document.querySelector('.team-skills-page').hidden"));
     await click(".tab-team-skills");
     await waitFor("!document.querySelector('.team-skills-page').hidden", "catalog shown again");
+    await checkGuestBounds();
     assert.equal(await js("document.querySelector('.team-skills-viewport iframe').contentDocument.querySelector('webview').getWebContentsId()"), guest.id);
     assert.equal(await guest.executeJavaScript("document.querySelector('input').value"), "filter in progress");
     await click(".tab-sessions");

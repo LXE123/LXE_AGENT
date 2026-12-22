@@ -169,6 +169,7 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
           </div>
           {item.displayName && <div className="team-identifier">{item.name}</div>}
           <p>{item.description}</p>
+          <SourceNotes item={item} />
           <div className="team-actions team-detail-actions">
             {actions}
             <Button className="team-download" icon={Download} disabled={busy || !data} onClick={() => onDownload(item.version)}>{copy.zip}</Button>
@@ -224,4 +225,20 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
       </Dialog>}
     </div>
   </div>;
+}
+
+export function SourceNotes({ item }: { item: TeamCatalogItem }) {
+  const copy = useUiText().teamSkills.catalog;
+  const notes = [...new Set(item.zones?.flatMap(z => z.path.map(n => n.note).filter(Boolean)))];
+  return <>
+    {item.zones?.map(source => <div className="team-source" key={source.path[0]!.id}>
+      <strong>{source.path.map(n => n.name).join(" / ")}</strong>
+      {source.sourceVersion && <small> {copy.original} v{source.sourceVersion}</small>}
+      {source.usage && <div>{copy.usage} · {source.usage}</div>}
+    </div>)}
+    <div className="team-source">
+      <strong>{copy.prerequisites}</strong>
+      {notes.length ? notes.map(note => <div key={note}>{note}</div>) : <div>{copy.checkGuide}</div>}
+    </div>
+  </>;
 }

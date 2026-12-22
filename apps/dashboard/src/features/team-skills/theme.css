@@ -1,17 +1,17 @@
 .content-panel.team-skills-panel {
-  display: flex; flex-direction: column; padding: 0; overflow: hidden;
+  display: flex; flex-direction: column; padding: 0; overflow: clip; min-height: 0; min-width: 0;
   background: var(--surface);
 }
-.team-skills-page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.team-skills-page { flex: 1; min-height: 0; min-width: 0; overflow: clip; display: flex; flex-direction: column; }
 .team-skills-page[hidden] { display: none; }
 .team-skills-viewport {
-  position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center;
+  position: relative; flex: 1; min-height: 0; min-width: 0; overflow: clip; display: flex; flex-direction: column; align-items: center;
   justify-content: center; gap: var(--space-12); color: var(--text-soft); overflow-wrap: anywhere;
 }
 .team-skills-loading { position: absolute; inset: 0; pointer-events: none; }
 .team-skills-viewport [role="alert"] { max-width: min(48ch, 90%); }
 .team-skills-viewport[data-show-page="false"] > iframe { display: none; }
-.team-skills-viewport > iframe { align-self: stretch; flex: 1; min-height: 0; border: 0; }
+.team-skills-viewport > iframe { position: absolute; inset: 0; width: 100%; height: 100%; display: block; border: 0; }
 /* Let a click on the page dismiss the dashboard popover across the guest process boundary. */
 body:has(.runtime-status-popover:popover-open) .team-skills-viewport::after {
   content: ""; position: absolute; inset: 0;
