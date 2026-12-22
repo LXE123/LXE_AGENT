@@ -74,6 +74,7 @@ export const browserTools = [
       region: numbers(4, "Required for zoom. Use [left, top, right, bottom] in the full viewport frame. No prior screenshot needed."),
       scale: { type: "number", minimum: 0.1, maximum: 1, description: "Image scale for screenshot or zoom (0.1–1, default 1). At 0.5 each image dimension halves. Coordinates stay unchanged." },
       text: { type: "string", maxLength: 8192, description: "Required for type (literal text) or key (space-separated keys such as 'Shift+Tab Enter' or 'Ctrl+Shift+Left'). " +
+        "Check typingNotice for unexpected results. Use form_input to replace a field. " +
         "Use Cmd+A on Mac or Ctrl+A on Windows to select all. F1 through F12 and KP_Enter are supported. Clipboard and app shortcuts are unavailable." },
       modifiers: { type: "string", maxLength: 64, description: "For clicks only. Join ctrl, shift, alt or cmd with +, e.g. ctrl+shift." },
       repeat: { type: "integer", minimum: 1, maximum: 100, description: "Repeat the entire key sequence (default 1). At most 100 total keystrokes." },

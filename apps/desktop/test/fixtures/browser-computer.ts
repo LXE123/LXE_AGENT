@@ -159,8 +159,9 @@ export async function checkComputer(win: BrowserWindow, tab: Browser, find: (lab
   const visible = await local({ action: "screenshot" });
   await local({ action: "left_click", coordinate: [visible.meta.frameWidth / 2, visible.meta.frameHeight / 2] });
   await local({ action: "left_click", ref: localField });
-  await local({ action: "type", text: "Paris" });
-  await local({ action: "key", text: "Backspace" });
+  assert.equal((await local({ action: "type", text: "Paris" })).typingNotice, undefined);
+  assert.match((await local({ action: "type", text: "!" })).typingNotice.message, /Paris!.*form_input/);
+  await local({ action: "key", text: "Backspace", repeat: 2 });
   await checkFocus();
   win.off("blur", onBlur);
   console.log("BROWSER_COMPUTER_OK", { focused, after: await host("document.hasFocus()"), deactivations, blurs: await host("blurs") });
