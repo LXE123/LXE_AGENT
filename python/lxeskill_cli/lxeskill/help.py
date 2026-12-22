@@ -7,7 +7,6 @@ from typing import Any
 GROUPS = {
     "fba": ("FBA", "发货、采购、装箱、货件及相关单据"),
     "replenishment": ("备货", "库存与销量采集、分析和补货计算"),
-    "operations": ("运营", "Listing、关键词、竞品和评价分析"),
     "common": ("公共能力与维护", "浏览器操作与共用认证维护"),
 }
 BUILTINS = {

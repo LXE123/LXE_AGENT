@@ -4,14 +4,13 @@
 
 **配套 Skill 为 Agent 提供任务知识、工作上下文和命令使用指引。**
 
-**目前业务命令按用途分为 FBA、备货、运营三类。**
+**目前业务命令按用途分为 FBA 和备货两类。**
 
 下方命令清单与终端帮助使用同一份定义。分组中的命令省略共同前缀 `lxeskill`；例如，发货单下载归入 FBA，执行时仍使用 `lxeskill mabang delivery export`。
 
 - [整体入口](#整体入口)
 - [FBA](#fba)
 - [备货](#备货)
-- [运营](#运营)
 - [公共能力与维护](#公共能力与维护)
 - [典型调用示例](#典型调用示例)
 - [查看具体参数](#查看具体参数)
@@ -28,7 +27,6 @@ LXE 业务命令行工具
 业务分组：
   help fba            FBA：发货、采购、装箱、货件及相关单据
   help replenishment  备货：库存与销量采集、分析和补货计算
-  help operations     运营：Listing、关键词、竞品和评价分析
 
 公共能力：
   help common  浏览器操作与共用认证维护
@@ -127,23 +125,6 @@ Amazon 备货：
 使用 lxeskill <完整命令> --help 查看参数和示例。
 ```
 
-## 运营
-
-```text
-$ lxeskill help operations
-
-运营：Listing、关键词、竞品和评价分析
-
-Amazon 运营：
-  amazon listing analyze       分析 Listing
-  amazon reviews analyze       分析商品评价
-  amazon keywords research     研究关键词
-  amazon competitors research  查找与分析竞品
-
-以上为现有完整命令路径，执行时加 lxeskill 前缀；不需要再加业务分组名。
-使用 lxeskill <完整命令> --help 查看参数和示例。
-```
-
 ## 公共能力与维护
 
 ```text
@@ -185,12 +166,6 @@ lxeskill replenish template list
 
 ```bash
 lxeskill replenish calculate --version v1 --store-name <店铺名> --msku-source-xlsx-path <MSKU源表.xlsx> --shenzhen-inventory-report-xlsx-path <深圳库存报告.xlsx> --unlinked-shipments-snapshot-path <货件快照.xlsx>
-```
-
-### 分析 Listing
-
-```bash
-lxeskill amazon listing analyze --asin <ASIN>
 ```
 
 <!-- END GENERATED COMMAND REFERENCE -->

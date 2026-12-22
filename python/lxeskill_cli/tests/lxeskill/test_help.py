@@ -10,12 +10,12 @@ import sys
 import pytest
 from lxeskill import cli
 from lxeskill.business import load_catalog
-from lxeskill.help import BUILTINS
+from lxeskill.help import BUILTINS, GROUPS
 
 
 @pytest.mark.parametrize('arguments', [
-    [], ['--help'], ['-h'], ['help'], ['help', 'fba'], ['help', 'replenishment'],
-    ['help', 'operations'], ['help', 'common'], ['mabang', '--help'], ['mabang', 'delivery', '--help'],
+    [], ['--help'], ['-h'], ['help'], *[['help', group] for group in GROUPS],
+    ['mabang', '--help'], ['mabang', 'delivery', '--help'],
     ['mabang', 'delivery', 'export', '--help'], ['mabang', 'delivery', 'export', '--delivery-no', 'SP1', '--help'],
     *[[*name.split(), '--help'] for name in BUILTINS],
     ['datasets', '--help'], ['help', 'mabang', 'delivery', 'export'],
@@ -36,7 +36,6 @@ def test_help_never_initializes_runtime_or_executes_business(arguments, monkeypa
 @pytest.mark.parametrize('group,expected,excluded', [
     ('fba', ['mabang delivery export', 'fba customs fill'], ['mabang store msku export']),
     ('replenishment', ['mabang store msku export', 'yacang reports export', 'shangman login prepare'], ['mabang delivery export']),
-    ('operations', ['amazon listing analyze', 'amazon reviews analyze'], ['mabang delivery export']),
 ])
 def test_business_navigation_keeps_collection_with_its_business(group, expected, excluded, capsys):
     assert cli.main(['help', group]) == 0
@@ -48,11 +47,16 @@ def test_business_navigation_keeps_collection_with_its_business(group, expected,
     assert 'replenishment settings' not in output
 
 
+def test_help_groups_match_public_commands():
+    public_groups = {entry['help']['group'] for entry in load_catalog().values() if entry['visibility'] != 'internal'}
+    assert public_groups == set(GROUPS)
+
+
 def test_catalog_help_examples_are_valid_command_line_arguments():
     # These parse examples without executing any business command or accessing accounts.
     for entry in load_catalog().values():
         info = entry['help']
-        assert info['group'] in {'fba', 'replenishment', 'operations', 'common'}
+        assert info['group'] in GROUPS
         assert info['summary'] and info['examples']
         for example in info['examples']:
             words = shlex.split(example)

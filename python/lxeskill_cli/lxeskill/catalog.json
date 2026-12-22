@@ -131,54 +131,6 @@
       "input_schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["list"]}}, "additionalProperties": false}
     , "help": {"group": "common", "section": "应用集成", "summary": "查询长期输入资料的配置与状态", "examples": ["lxeskill assets list"]}},
     {
-      "name": "amazon_operations_analyze_listing",
-      "command_path": ["amazon", "listing", "analyze"],
-      "legacy_aliases": ["amazon_operations_analyze_listing"],
-      "visibility": "business",
-      "session_mode": "none",
-      "module": "services.commands.amazon_operations.analyze_listing",
-      "artifact_paths": [{"field": "report_path", "role": "diagnostic"}],
-      "timeout_ms": 60000,
-      "exposed": true,
-      "input_schema": {"type": "object", "properties": {"asin": {"type": "string", "pattern": "^[A-Z0-9]{10}$", "description": "Amazon.com ASIN，10 位字母或数字。"}, "marketplace": {"type": "string", "enum": ["com"], "description": "首版仅支持 com。"}}, "required": ["asin"], "additionalProperties": false}
-    , "help": {"group": "operations", "section": "Amazon 运营", "summary": "分析 Listing", "examples": ["lxeskill amazon listing analyze --asin <ASIN>"]}},
-    {
-      "name": "amazon_operations_analyze_reviews",
-      "command_path": ["amazon", "reviews", "analyze"],
-      "legacy_aliases": ["amazon_operations_analyze_reviews"],
-      "visibility": "business",
-      "session_mode": "none",
-      "module": "services.commands.amazon_operations.analyze_reviews",
-      "artifact_paths": [{"field": "report_path", "role": "diagnostic"}],
-      "timeout_ms": 60000,
-      "exposed": true,
-      "input_schema": {"type": "object", "properties": {"asin": {"type": "string", "pattern": "^[A-Z0-9]{10}$", "description": "Amazon.com ASIN，10 位字母或数字。"}, "marketplace": {"type": "string", "enum": ["com"], "description": "首版仅支持 com。"}, "pages": {"type": "integer", "minimum": 1, "maximum": 3, "description": "最近评论页数，默认 1，最多 3。"}}, "required": ["asin"], "additionalProperties": false}
-    , "help": {"group": "operations", "section": "Amazon 运营", "summary": "分析商品评价", "examples": ["lxeskill amazon reviews analyze --asin <ASIN>"]}},
-    {
-      "name": "amazon_operations_research_keywords",
-      "command_path": ["amazon", "keywords", "research"],
-      "legacy_aliases": ["amazon_operations_research_keywords"],
-      "visibility": "business",
-      "session_mode": "none",
-      "module": "services.commands.amazon_operations.research_keywords",
-      "artifact_paths": [{"field": "report_path", "role": "diagnostic"}],
-      "timeout_ms": 180000,
-      "exposed": true,
-      "input_schema": {"type": "object", "properties": {"seed": {"type": "string", "minLength": 1, "maxLength": 200, "description": "用于 Amazon autocomplete 扩展的种子关键词。"}, "marketplace": {"type": "string", "enum": ["com"], "description": "首版仅支持 com。"}, "depth": {"type": "integer", "minimum": 1, "maximum": 2, "description": "扩展深度，默认 1，最多 2。"}}, "required": ["seed"], "additionalProperties": false}
-    , "help": {"group": "operations", "section": "Amazon 运营", "summary": "研究关键词", "examples": ["lxeskill amazon keywords research --seed \"travel bag\""]}},
-    {
-      "name": "amazon_operations_research_competitors",
-      "command_path": ["amazon", "competitors", "research"],
-      "legacy_aliases": ["amazon_operations_research_competitors"],
-      "visibility": "business",
-      "session_mode": "none",
-      "module": "services.commands.amazon_operations.research_competitors",
-      "artifact_paths": [{"field": "report_path", "role": "diagnostic"}],
-      "timeout_ms": 60000,
-      "exposed": true,
-      "input_schema": {"type": "object", "properties": {"query": {"type": "string", "minLength": 1, "maxLength": 200, "description": "Amazon.com 竞品搜索词。"}, "marketplace": {"type": "string", "enum": ["com"], "description": "首版仅支持 com。"}, "limit": {"type": "integer", "minimum": 1, "maximum": 10, "description": "返回竞品数，默认 10，最多 10。"}}, "required": ["query"], "additionalProperties": false}
-    , "help": {"group": "operations", "section": "Amazon 运营", "summary": "查找与分析竞品", "examples": ["lxeskill amazon competitors research --query \"travel bag\""]}},
-    {
       "name": "mabang_preview_customs_declaration",
       "command_path": ["fba", "customs", "preview"],
       "legacy_aliases": ["mabang_preview_customs_declaration"],
@@ -407,7 +359,6 @@
     "replenish_unlinked_shipments": {"dir": "replenish/unlinked_shipments", "holds": "未关联货件原始下载文件。", "legacy_dirs": ["mabang_fba_unlinked_shipments"]},
     "replenish_unlinked_shipments_snapshots": {"dir": "replenish/unlinked_shipments_snapshots", "holds": "未关联货件快照 Excel。", "legacy_dirs": ["mabang_fba_unlinked_shipments_snapshots"]},
     "replenish_store_resolver": {"dir": "replenish/store_resolver", "holds": "店铺名解析结果缓存。", "legacy_dirs": ["mabang_fba_store_resolver"]},
-    "amazon_operations": {"dir": "amazon/operations", "holds": "亚马逊运营分析报告 JSON，按 listing/review/competitor/keyword 分子目录。", "legacy_dirs": ["amazon_operations"]},
     "browser_store_agent": {"dir": "browser/amazon_store_agent", "holds": "紫鸟浏览器自动化脚本归档的下载文件和页面截图，按会话和每次运行分目录。", "legacy_dirs": []},
     "browser_workflows": {"dir": "browser/workflows", "holds": "紫鸟浏览器固定流程的中间产物，按 session_id 分子目录。", "legacy_dirs": []}
   },
