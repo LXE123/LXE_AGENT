@@ -1,5 +1,5 @@
 import type { NativeTeamCatalog } from "./native-team-catalog";
-import type { TeamCatalogQuery, TeamCatalogAction } from "@lxe/desktop-protocol/team-skills";
+import type { TeamCatalogQuery, TeamCatalogAction, TeamCatalogSession } from "@lxe/desktop-protocol/team-skills";
 import { randomUUID } from "node:crypto";
 import { app, session, shell, type DownloadItem, type NavigationEntry, type WebContents } from "electron";
 import { createLogger } from "@lxe/core";
@@ -136,11 +136,16 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     } finally { changingSkills.delete(id); budget.enforce(); }
   }
 
-  if (host?.catalog) {
-    const catalog = host.catalog;
-    function trusted(event: Electron.IpcMainInvokeEvent) {
-      if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
-    }
+  function trusted(event: Electron.IpcMainInvokeEvent) {
+    if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
+  }
+  const catalog = host?.catalog;
+  dashboard.ipc.handle(IPC_CHANNELS.teamCatalogSession, (event): TeamCatalogSession => {
+    trusted(event);
+    // Miaoda owns its login. Agent account changes must not reset the web guest.
+    return catalog?.session() ?? { mode: "web", epoch: 0 };
+  });
+  if (catalog) {
     const unsubscribe = catalog.watch(state => {
       if (dashboard.isDestroyed()) return;
       history = undefined;
@@ -149,10 +154,6 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       dashboard.send(IPC_CHANNELS.teamCatalogSession, state);
     });
     dashboard.once("destroyed", unsubscribe);
-    dashboard.ipc.handle(IPC_CHANNELS.teamCatalogSession, event => {
-      trusted(event);
-      return catalog.session();
-    });
     dashboard.ipc.handle(IPC_CHANNELS.teamCatalogList, (event, epoch: number, query: TeamCatalogQuery) => {
       trusted(event);
       return catalog.list(epoch, query, host);
@@ -186,13 +187,13 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   }
 
   dashboard.ipc.handle(IPC_CHANNELS.teamSkillsView, (event, action: unknown) => {
-    if (event.senderFrame !== dashboard.mainFrame) throw new Error("Team skills requires the desktop main frame");
+    trusted(event);
     if (action === "hide") {
       page.setVisible(false);
       return null;
     }
     if (action !== "show" && action !== "retry") throw new Error("Unknown team skills view action");
-    if (host?.catalog && host.catalog.session().mode !== "device") throw new Error("Use the account catalog");
+    if (catalog && catalog.session().mode !== "device") throw new Error("Use the account catalog");
     page.setVisible(true);
     if (action === "retry") {
       history = undefined;

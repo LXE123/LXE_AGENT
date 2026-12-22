@@ -32,7 +32,7 @@ export function TeamSkillsPage({ visible }: { visible: boolean }) {
     void desktop.teamCatalogSession().then(apply).catch(() => { if (active) setFailed(true); });
     return () => { active = false; stop(); };
   }, [desktop, attempt]);
-  if (!desktop?.teamCatalogSession || state?.mode === "device") return <WebCatalog visible={visible} />;
+  if (!desktop?.teamCatalogSession || state?.mode === "web" || state?.mode === "device") return <WebCatalog visible={visible} />;
   if (!visible && (failed || state?.mode !== "account" || openedEpoch !== state.epoch)) return null;
   if (failed) return <Notice tone="danger" action={<Button onClick={() => setAttempt(n => n + 1)}>{copy.retry}</Button>}>{copy.error}</Notice>;
   if (!state) return <LoadingState />;

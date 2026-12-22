@@ -55,7 +55,7 @@ export interface TeamSkillsBrowserState {
   canGoForward: boolean;
 }
 
-export type TeamCatalogSession = { mode: "device" | "account" | "expired"; epoch: number };
+export type TeamCatalogSession = { mode: "web" | "device" | "account" | "expired"; epoch: number };
 // Maximum age for reusing a local view of the current account's catalog.
 export const TEAM_CATALOG_REUSE_MS = 30_000;
 export type TeamCatalogQuery = {
