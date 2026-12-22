@@ -41,7 +41,7 @@ const { source, params, url } = JSON.parse(require('node:fs').readFileSync(0, 'u
 global.document = { querySelector: () => ({ textContent: url }) };
 new Function(source)(params, value => process.stdout.write(JSON.stringify(value)));
 """
-        output = subprocess.run(["node", "-e", program], input=payload, text=True,
+        output = subprocess.run(["node", "-e", program], input=payload, encoding="utf-8",
                                 capture_output=True, check=True, timeout=5)
         return json.loads(output.stdout)
 

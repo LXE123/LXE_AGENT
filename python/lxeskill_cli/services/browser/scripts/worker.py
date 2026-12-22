@@ -8,16 +8,20 @@ import sys
 import time
 from contextlib import contextmanager
 from pathlib import Path
+from threading import Timer
 from uuid import uuid4
 
 from services.browser.browser.selenium_runner import SeleniumRunner
 from services.browser.core.driver_binary import driver_folder_path
+from services.browser.feikua.client import FeikuaError
+from services.browser.feikua.progress import Progress
 from services.browser.store.store_driver_session import store_lock
 from services.browser.store.ziniao_browser_client import ZiniaoBrowserClient
 from services.browser.tools.driver_session import detach_driver, select_first_normal_tab
 from shared.bounded_worker import enter_worker
 from shared.process_lock import InterProcessLockTimeout
 
+from .command import PROGRESS_PREFIX, ScriptFailure
 from .page import BrowserOperations
 
 
@@ -56,7 +60,7 @@ def running_browser(store_id: str):
             detach_driver(driver)
 
 
-def run_control(node: str, script: str, params: dict, operations: BrowserOperations):
+def run_control(node: str, script: str, params: dict, operations: BrowserOperations, progress: Progress = Progress()):
     token = uuid4().hex
     marker = f"\x1e{token}\x1e"
     command = [node, str(Path(__file__).with_name("control.mjs")), token]
@@ -66,8 +70,12 @@ def run_control(node: str, script: str, params: dict, operations: BrowserOperati
             process.stdin.write(json.dumps(data, allow_nan=False) + "\n")
             process.stdin.flush()
 
+        watchdog = Timer(max(0, operations.deadline - time.monotonic()), process.kill)
         try:
+            watchdog.start()
+            operations.remaining()
             send({"script": script, "params": params})
+            progress("script_running", "已将脚本交给 Node.js 执行。", script_dispatched=True)
             for line in process.stdout:
                 log, separator, record = line.partition(marker)
                 if log:
@@ -87,15 +95,41 @@ def run_control(node: str, script: str, params: dict, operations: BrowserOperati
                 send(response)
             raise RuntimeError(f"Node exited with code {process.wait()} without a result")
         finally:
+            watchdog.cancel()
             if process.poll() is None:
                 process.kill()
 
 
+def _emit(event: dict) -> None:
+    print(PROGRESS_PREFIX + json.dumps(event), flush=True)
+
+
 def main(request: dict) -> dict:
-    deadline = time.monotonic() + request["timeout"]
-    with running_browser(request["store_id"]) as (driver, downloads):
-        operations = BrowserOperations(driver, downloads=downloads, output=Path(request["output"]), deadline=deadline)
-        result = run_control(request["node"], request["script"], request["params"], operations)
+    deadline = request.get("deadline", time.monotonic() + request["timeout"])
+    output = Path(request["output"])
+    provider = request.get("provider", "ziniao")
+    progress = Progress(_emit if provider == "feikua" and request.get("progress") else None)
+    if provider == "feikua":
+        from services.browser.feikua.script import running_browser as feikua_browser
+
+        connection = feikua_browser(request["selector"], request["tab_host"], output, progress)
+    elif provider == "ziniao":
+        connection = running_browser(request["store_id"])
+    else:
+        raise ValueError(f"Unknown browser provider: {provider}")
+    with connection as (driver, downloads):
+        operations = BrowserOperations(driver, downloads=downloads, output=output, deadline=deadline)
+        try:
+            progress("starting_script", "已选中目标标签页，正在启动控制脚本。", tab_selected=True)
+            result = run_control(request["node"], request["script"], request["params"], operations, progress)
+            progress("script_finished", "脚本已返回，正在清理并复核店铺。", script_returned=True)
+            operations.remaining()
+        except Exception as exc:
+            if time.monotonic() >= deadline:
+                raise ScriptFailure("script_timeout", f"Script exceeded {request['timeout']}s: {exc}") from exc
+            raise
+        finally:
+            operations.end_download()
         return {"ok": True, "result": result, "downloads": operations.downloaded_files,
                 "screenshots": operations.screenshots}
 
@@ -104,6 +138,8 @@ if __name__ == "__main__":
     enter_worker()
     try:
         reply = main(json.loads(sys.stdin.buffer.read()))
+    except (FeikuaError, ScriptFailure) as error:
+        reply = {"ok": False, "code": error.code, "error": str(error)}
     except Exception as error:
         code = "store_busy" if isinstance(error, InterProcessLockTimeout) else "script_failed"
         reply = {"ok": False, "code": code, "error": f"{type(error).__name__}: {error}"}

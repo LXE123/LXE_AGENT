@@ -16,15 +16,17 @@ async def execute_browser_command(
     entry: dict[str, Any],
     arguments: dict[str, Any],
     session_id: str,
+    *, on_event=None,
 ) -> tuple[dict[str, Any], list[str]]:
     safe_session_id = str(session_id or "").strip()
     if not safe_session_id:
         raise BrowserCliError("session_required", "browser command requires LXE_AGENT_SESSION_ID")
-    if entry["name"] == "ziniao_script_run":
+    if entry["name"] in {"ziniao_script_run", "feikua_script_run"}:
         from services.browser.scripts.command import ScriptFailure, run_script
 
         try:
-            data, paths = run_script(arguments, safe_session_id)
+            provider = "feikua" if entry["name"] == "feikua_script_run" else "ziniao"
+            data, paths = run_script(arguments, safe_session_id, provider=provider, on_event=on_event)
         except ScriptFailure as exc:
             raise BrowserCliError(exc.code, str(exc)) from exc
         except (ValueError, OSError, TypeError) as exc:

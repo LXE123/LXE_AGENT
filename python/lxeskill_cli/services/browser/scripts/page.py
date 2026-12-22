@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import AbstractContextManager, ExitStack
 import json
 import shutil
 import time
@@ -26,10 +28,15 @@ def download_snapshot(directory: Path) -> dict[str, tuple[int, int]]:
     return snapshot
 
 
+DownloadSource = Path | Callable[[], AbstractContextManager[Path]]
+
+
 class BrowserOperations:
-    def __init__(self, driver, *, downloads: Path, output: Path, deadline: float):
+    def __init__(self, driver, *, downloads: DownloadSource, output: Path, deadline: float):
         self.driver = driver
-        self.downloads = downloads
+        self._source = downloads
+        self._scope = ExitStack()
+        self.downloads: Path
         self.output = output
         self.deadline = deadline
         self.downloaded_files: list[str] = []
@@ -70,14 +77,21 @@ class BrowserOperations:
         elif method == "beginDownload":
             if self.baseline is not None:
                 raise ValueError("Another download is in progress")
-            self.baseline = download_snapshot(self.downloads)
+            with ExitStack() as scope:
+                self.downloads = self._source if isinstance(self._source, Path) else scope.enter_context(self._source())
+                self.baseline = download_snapshot(self.downloads)
+                self._scope = scope.pop_all()
         elif method == "finishDownload":
             return self._finish_download()
         elif method == "endDownload":
-            self.baseline = None
+            self.end_download()
         else:
             raise ValueError(f"Unknown browser method: {method}")
         return None
+
+    def end_download(self) -> None:
+        self.baseline = None
+        self._scope.close()
 
     def _finish_download(self) -> str:
         if self.baseline is None:

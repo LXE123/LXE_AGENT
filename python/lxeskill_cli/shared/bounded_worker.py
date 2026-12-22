@@ -74,7 +74,7 @@ def enter_worker() -> None:
 
 def run_worker(
     module: str, arguments: list[str], *, input_text: str = "", timeout_seconds: float,
-    cleanup_seconds: float = 1,
+    cleanup_seconds: float = 1, stdout_target=subprocess.PIPE,
 ) -> subprocess.CompletedProcess[str]:
     """Workers must call enter_worker() before spawning children."""
     command = [sys.executable, "-m", module, *arguments]
@@ -88,7 +88,7 @@ def run_worker(
                 job = ProcessJob()
                 command[3:3] = ["--windows-job", job.name]
             process = subprocess.Popen(
-                command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                command, stdin=subprocess.PIPE, stdout=stdout_target, stderr=subprocess.PIPE,
                 text=True, encoding="utf-8", errors="replace", start_new_session=os.name != "nt",
             )
             try:

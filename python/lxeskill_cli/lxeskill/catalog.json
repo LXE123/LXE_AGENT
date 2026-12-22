@@ -30,6 +30,84 @@
     {"name": "shangman_login_status", "command_path": ["shangman", "login", "status"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_status", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "查询登录状态", "examples": ["lxeskill shangman login status"]}},
     {"name": "shangman_login_clear", "command_path": ["shangman", "login", "clear"], "visibility": "business", "session_mode": "none", "module": "services.commands.shangman.login_clear", "timeout_ms": 60000, "exposed": true, "input_schema": {"type": "object", "properties": {}, "additionalProperties": false}, "help": {"group": "replenishment", "section": "上马数据采集的登录准备", "summary": "清除登录状态", "examples": ["lxeskill shangman login clear"]}},
     {
+      "name": "feikua_doctor",
+      "command_path": ["feikua", "doctor"],
+      "visibility": "browser",
+      "session_mode": "none",
+      "handler": "feikua",
+      "timeout_ms": 60000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {}, "additionalProperties": false},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "检查飞跨主控、登录接口、Mac 辅助功能和驱动缓存，不启动店铺。", "examples": ["lxeskill feikua doctor"]}
+    },
+    {
+      "name": "feikua_store_list",
+      "command_path": ["feikua", "store", "list"],
+      "visibility": "browser",
+      "session_mode": "none",
+      "handler": "feikua",
+      "timeout_ms": 60000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"keyword": {"type": "string", "description": "店名包含的关键词，忽略大小写。"}}, "additionalProperties": false},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "列出当前账号的飞跨店铺，可按店名筛选。", "examples": ["lxeskill feikua store list --keyword Shopee"]}
+    },
+    {
+      "name": "feikua_store_status",
+      "command_path": ["feikua", "store", "status"],
+      "visibility": "browser",
+      "session_mode": "none",
+      "handler": "feikua",
+      "timeout_ms": 420000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "核对飞跨店铺状态、进程和调试端点，不启动店铺或下载驱动。", "examples": ["lxeskill feikua store status --name \"示例店铺\""]}
+    },
+    {
+      "name": "feikua_store_open",
+      "command_path": ["feikua", "store", "open"],
+      "visibility": "browser",
+      "session_mode": "lxe_session",
+      "handler": "feikua",
+      "timeout_ms": 600000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "打开或复用飞跨店铺，用 Selenium 确认网页，检测通过后自动点击打开店铺。首次使用按需下载驱动。", "examples": ["lxeskill feikua store open --shop-id <ID>"]}
+    },
+    {
+      "name": "feikua_store_close",
+      "command_path": ["feikua", "store", "close"],
+      "visibility": "browser",
+      "session_mode": "lxe_session",
+      "handler": "feikua",
+      "timeout_ms": 120000,
+      "exposed": true,
+      "input_schema": {"type": "object", "properties": {"shop_id": {"type": "string", "x-lxe-single-occurrence": true, "description": "飞跨店铺 ID，与 --name 二选一。"}, "name": {"type": "string", "x-lxe-single-occurrence": true, "description": "唯一的完整店名，与 --shop-id 二选一。"}}, "additionalProperties": false, "oneOf": [{"required": ["shop_id"]},{"required": ["name"]}]},
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "仅在用户明确要求关闭时停止已确认的飞跨自动化店铺。", "examples": ["lxeskill feikua store close --shop-id <ID>"]}
+    },
+    {
+      "name": "feikua_script_run",
+      "command_path": ["feikua", "script", "run"],
+      "visibility": "browser",
+      "session_mode": "lxe_session",
+      "handler": "browser",
+      "exposed": true,
+      "timeout_ms": 610000,
+      "artifact_paths": [{"field": "downloads[]", "role": "deliverable"}, {"field": "screenshots[]", "role": "deliverable"}],
+      "input_schema": {
+        "type": "object", "additionalProperties": false, "required": ["script_file"],
+        "oneOf": [{"required": ["shop_id"]}, {"required": ["name"]}],
+        "properties": {
+          "shop_id": {"type": "string", "minLength": 1, "x-lxe-single-occurrence": true, "description": "已运行的飞跨店铺 ID，与 --name 二选一。"},
+          "name": {"type": "string", "minLength": 1, "x-lxe-single-occurrence": true, "description": "唯一的完整飞跨店名，与 --shop-id 二选一。"},
+          "tab_host": {"type": "string", "x-lxe-single-occurrence": true, "description": "按主机名精确选择一个网页标签。省略时需要唯一普通网页，或仅有一个可用空白页。"},
+          "script_file": {"type": "string", "minLength": 1, "x-lxe-single-occurrence": true, "description": "可信的本机 Node.js 控制脚本路径（.js），使用 browser 和 params。"},
+          "params_file": {"type": "string", "minLength": 1, "description": "传给控制脚本的 JSON 对象文件，省略时为 {}。"},
+          "timeout_sec": {"type": "integer", "minimum": 1, "maximum": 600, "description": "含驱动下载的总时限（秒），默认 360。"}
+        }
+      },
+      "help": {"group": "common", "section": "飞跨浏览器", "summary": "在已运行的飞跨店铺执行 Selenium 脚本，按需从 Google 下载驱动，归档下载和截图。", "examples": ["lxeskill feikua script run --shop-id <ID> --script-file workflow.js --params-file params.json"]}
+    },
+    {
       "name": "ziniao_browser",
       "command_path": ["browser", "store"],
       "legacy_aliases": ["ziniao_browser"],
@@ -408,6 +486,7 @@
     "replenish_unlinked_shipments_snapshots": {"dir": "replenish/unlinked_shipments_snapshots", "holds": "未关联货件快照 Excel。", "legacy_dirs": ["mabang_fba_unlinked_shipments_snapshots"]},
     "replenish_store_resolver": {"dir": "replenish/store_resolver", "holds": "店铺名解析结果缓存。", "legacy_dirs": ["mabang_fba_store_resolver"]},
     "amazon_operations": {"dir": "amazon/operations", "holds": "亚马逊运营分析报告 JSON，按 listing/review/competitor/keyword 分子目录。", "legacy_dirs": ["amazon_operations"]},
+    "feikua_store_agent": {"dir": "browser/feikua_store_agent", "holds": "飞跨店铺自动化脚本归档的下载和截图，按会话和每次运行分目录。", "legacy_dirs": []},
     "browser_store_agent": {"dir": "browser/amazon_store_agent", "holds": "紫鸟浏览器自动化脚本归档的下载文件和页面截图，按会话和每次运行分目录。", "legacy_dirs": []},
     "browser_workflows": {"dir": "browser/workflows", "holds": "紫鸟浏览器固定流程的中间产物，按 session_id 分子目录。", "legacy_dirs": []}
   },
