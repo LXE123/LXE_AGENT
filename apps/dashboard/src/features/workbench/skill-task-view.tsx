@@ -7,6 +7,7 @@ import { StreamingMarkdown } from "../../shared/ui/streaming-markdown";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, CircleAlert, CircleCheck, CircleX, Play, RefreshCw, Square, Trash2, X } from "lucide-react";
 import type { DashboardRpcCall, SessionPayload } from "@lxe/desktop-protocol";
+import { isInvocableSkillName } from "@lxe/protocol/skill-references";
 import { useSkillsQuery } from "../../api/queries";
 import { sessionActions } from "../../api/session-actions";
 import { useUiText, type UiText } from "../../shared/i18n";
@@ -65,7 +66,8 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
   const desktop = Boolean(window.lxe?.desktop);
   const skills = useSkillsQuery(ready);
   const skill = skills.data?.items.find(item => item.name === skillName) ?? null;
-  const task = skill?.tasks?.find(item => item.id === taskId) ?? null;
+  const invalidName = !isInvocableSkillName(skillName);
+  const task = invalidName ? null : skill?.tasks?.find(item => item.id === taskId) ?? null;
   const known = skills.data !== undefined;
 
   const [form, setForm] = useState<{ today: string; values: SkillTaskForm } | null>(null);
@@ -191,7 +193,7 @@ export function SkillTaskWorkbench({ skillName, taskId, ready, defaultDirectory,
       <Button className="workbench-action" size="lg" trailingIcon={ArrowUpRight} onClick={onInstallSkill}>{copy.installSkill}</Button>
     }>{copy.skillMissing(skillName)}</Notice> : null}
     {desktop && skill && !task ? <Notice tone="warning" className="workbench-detail-notice">
-      {skill.tasks_error ? `${copy.taskMissing} ${skill.tasks_error}` : copy.taskMissing}
+      {invalidName ? t.userSkills.renameHint : skill.tasks_error ? `${copy.taskMissing} ${skill.tasks_error}` : copy.taskMissing}
     </Notice> : null}
 
     <div className="skill-task-layout">

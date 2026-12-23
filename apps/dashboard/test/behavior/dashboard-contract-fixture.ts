@@ -100,7 +100,11 @@ export function createDashboardContractFixture(calls: Call[]) {
         server.enabled = Boolean(call.input.enabled);
         return structuredClone(server);
       })();
-      case "skills.list": return { items: [{ name: "fixture-skill", description: "Fixture skill", type: "default", source: "default", references: [], location: "/skills/fixture-skill/SKILL.md" }], total: 1 };
+      case "skills.list": return { items: [
+        { name: "fixture-skill", description: "Fixture skill", type: "default", source: "default", references: [], location: "/skills/fixture-skill/SKILL.md" },
+        { name: "fixture-skill old", description: "Local skill", type: "default", source: "shared", references: [], location: "/shared/legacy/SKILL.md" },
+      ], total: 2 };
+      case "skills.content": return { name: "fixture-skill old", description: "Local skill", type: "default", source: "shared", references: [], location: "/shared/legacy/SKILL.md", content: "Original local instructions" };
       case "commands.list": return { items: [] };
       case "sessions.file.open": return (async () => { await gate(call.operation); return { opened: true }; })();
       case "sessions.file.reveal": return (async () => { await gate(call.operation); return { revealed: true }; })();

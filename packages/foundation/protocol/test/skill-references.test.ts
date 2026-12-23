@@ -1,5 +1,16 @@
 import { expect, test } from "bun:test";
-import { activeSkillToken, skillReference, skillReferences } from "../src/skill-references";
+import { activeSkillToken, isInvocableSkillName, skillReference, skillReferences } from "../src/skill-references";
+
+test("generated references require a complete name, while manually typed arguments stay separate", () => {
+  for (const name of ["abc", "商品主图-v1", "café", "𠀀".repeat(64)]) {
+    expect(isInvocableSkillName(name)).toBe(true);
+    expect([...skillReferences("/" + name + " task")].map(ref => ref.name)).toEqual([name]);
+  }
+  for (const name of ["", "abc def", "ABC", "a_b", "a.b", "a--b", "/abc", "abc\n", "图".repeat(65)]) {
+    expect(isInvocableSkillName(name)).toBe(false);
+  }
+  expect([...skillReferences("/abc def")].map(ref => ref.name)).toEqual(["abc"]);
+});
 
 test("slash search accepts partial Chinese and mixed names but requires a token boundary", () => {
   expect(activeSkillToken.exec("请用 /多件装-Sk")?.[2]).toBe("多件装-Sk");

@@ -5,6 +5,7 @@ import {
 } from "@lxe/desktop-protocol/skill-tasks";
 import { Temporal } from "@js-temporal/polyfill";
 import type { SessionRunPhase } from "@lxe/protocol/session-status";
+import { isInvocableSkillName } from "@lxe/protocol/skill-references";
 
 /** What the form holds while editing: text and number fields keep the typed text. */
 export type SkillTaskFormValue = string | boolean | string[] | SkillTaskDateRange;
@@ -259,6 +260,7 @@ function scalar(value: string | number | boolean): string {
 
 /** The message that starts the run. The skill's SKILL.md says how to carry out each task id. */
 export function taskPrompt(skill: string, task: SkillTask, params: SkillTaskParams): string {
+  if (!isInvocableSkillName(skill)) throw new Error("Invalid skill name for / invocation: " + skill);
   const lines = Object.entries(params).flatMap(([key, value]) => Array.isArray(value)
     ? value.length ? [`  ${key}:`, ...value.map(item => `    - ${scalar(item)}`)] : [`  ${key}: []`]
     : dateRange(value) ? [`  ${key}: { start: ${scalar(value.start)}, end: ${scalar(value.end)} }`]

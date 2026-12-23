@@ -234,6 +234,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     const task = (id, title, summary) => ({ id, title, summary, icon: "file", fields: [] });
     const skill = (name, type, tasks) => ({ name, type, description: name, location: `/fixture/skills/${name}/SKILL.md`, references: [], source: "user", tasks });
     const more = [
+      skill("fba-purchase old", "amazon_fba", [task("purchase", "旧版采购", "不可通过斜杠调用")]),
       skill("fba-purchase", "amazon_fba", [task("purchase", "正常采购", "生成采购单和采购合同。"), task("packing", "获取装箱数据", "按 SP 单号拆分装箱数据。")]),
       skill("mabang-store-msku-export", "replenishment", [task("store-msku", "店铺 MSKU 数据", "导出店铺的 MSKU 列表。")]),
     ];
@@ -257,7 +258,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
         { id: "default", name_zh: "办公", name_en: "Office", description: "", sort_order: 2 },
       ];
       await js(`behavior.ui.cloud({skill_type_catalog: ${JSON.stringify(catalog)}})`);
-      // A runtime restart refetches the skills, now with two more installed.
+      // The legacy skill must not add a card or affect the counts of launchable tasks.
       await js("behavior.setHealth({gateway: 'starting'})"); await settle();
       await js(`behavior.skillTask.extraSkills(${JSON.stringify(more)}); behavior.setHealth({gateway: 'ready'})`);
       await waitFor("document.querySelectorAll('.workbench-task-filters input[type=radio]').length === 4", "type filter ready");

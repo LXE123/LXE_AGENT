@@ -86,6 +86,7 @@ describe("skill task form", () => {
       ].join("\n"));
     expect(taskPrompt("s", { ...task, fields: [] }, {})).toContain("task: packing-list\nparams: {}\n```");
     expect(taskPrompt("多件装主图生成-skill-v1-1", task, {})).toStartWith("/多件装主图生成-skill-v1-1\n");
+    expect(() => taskPrompt("abc def", task, {})).toThrow("Invalid skill name");
     expect(taskPrompt("s", task, { note: "123" })).toContain("  note: \"123\"");
   });
 

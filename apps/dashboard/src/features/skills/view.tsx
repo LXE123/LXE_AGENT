@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { Badge } from "../../shared/ui/badge";
+import { isInvocableSkillName } from "@lxe/protocol/skill-references";
 import { ICON } from "../../shared/icon-size";
 import { formatNumber, groupSkillsByType } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
@@ -136,6 +137,7 @@ export function SkillsView({
                 <div className="catalog-collapsible-inner">
                   <div className="grid-list catalog-grid">
                     {group.skills.map((skill) => {
+                      const needsRename = !isInvocableSkillName(skill.name);
                       return (
                         <button
                           className="catalog-item catalog-item-action"
@@ -147,8 +149,9 @@ export function SkillsView({
                             <h3 title={skill.name}>{isManagedSkill(skill) ? skill.name : t.skillDisplayName(skill.name, skill.name_zh)}</h3>
                           </div>
                           <p className="description">{skill.description}</p>
-                          {(isManagedSkill(skill) && !skill.available) || skill.source === "shared" || skill.references.length ? (
+                          {needsRename || (isManagedSkill(skill) && !skill.available) || skill.source === "shared" || skill.references.length ? (
                             <div className="pill-row">
+                              {needsRename ? <Badge>{t.userSkills.needsRename}</Badge> : null}
                               {isManagedSkill(skill) && !skill.available ? <Badge>{
                                 !skill.enabled ? t.userSkills.disabled : t.userSkills.unavailable
                               }</Badge> : null}

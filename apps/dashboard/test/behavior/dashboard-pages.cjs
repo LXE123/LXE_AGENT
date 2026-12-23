@@ -28,6 +28,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.deepEqual(await js("Array.from(document.querySelectorAll('.workspace-view-header nav button')).map(e=>e.textContent)"), ['Skills', 'Tools', 'MCP services', 'Models']);
     expected.push('skills.list', 'commands.list');
     assert.deepEqual(await catalogReads(), expected.sort());
+    const legacy = '.skills-catalog button:has(h3[title="fixture-skill old"])';
+    await waitFor(`document.querySelector('${legacy}')?.textContent.includes('Rename required')`, 'legacy skill name warning');
+    assert.equal(await js("document.querySelector('.skills-catalog button:has(h3[title=\"fixture-skill\"])').textContent.includes('Rename required')"), false);
+    await click(legacy);
+    await waitFor("document.querySelector('.skill-detail-modal')?.textContent.includes('Original local instructions')", 'legacy skill remains readable');
+    assert.match(await js("document.querySelector('.skill-detail-modal').textContent"), /set the SKILL.md name and folder/);
+    await key("Escape"); await settle();
     await textClick('Tools', '.workspace-view-header nav');
     await waitFor("document.querySelector('.workspace-view-content')?.textContent.includes('fixture_lookup')", 'MCP tool in Tools');
     assert.equal((await operations()).includes('mcp.servers.list'), false, 'Tools only reads the tool catalog');

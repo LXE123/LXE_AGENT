@@ -9,6 +9,9 @@ import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
 import { useSessionSkillsQuery } from "../../api/queries";
 
+const fileToken = /@"[^"\n]+"|@[^\s]+/u;
+const references = new RegExp("(^|\\s)(" + skillToken.source + "|" + fileToken.source + ")", "gu");
+
 export function UserReferenceText({ text, sessionId }: { text: string; sessionId?: string }) {
   if (sessionId && skillReference.test(text)) {
     return <SentSkillReferences text={text} sessionId={sessionId} />;
@@ -24,8 +27,6 @@ function SentSkillReferences({ text, sessionId }: { text: string; sessionId: str
 function ReferenceText({ text: source, skills = [] }: { text: string; skills?: string[] }) {
   const { quotes, text } = parseQuotedMessage(source);
   const panel = usePreviewSidebar(); const parts: ReactNode[] = []; let cursor = 0;
-  const fileToken = /@"[^"\n]+"|@[^\s]+/u;
-  const references = new RegExp("(^|\\s)(" + skillToken.source + "|" + fileToken.source + ")", "gu");
   for (const match of text.matchAll(references)) {
     const start = match.index! + match[1]!.length, raw = match[2]!;
     const token = raw.startsWith('@"') ? raw : raw.replace(/[.,;:!?，。；：！？]+$/u, "");

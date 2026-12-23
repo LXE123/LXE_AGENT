@@ -1,4 +1,5 @@
 import type { DesktopSkillType, SkillTask } from "@lxe/desktop-protocol";
+import { isInvocableSkillName } from "@lxe/protocol/skill-references";
 import type { SkillPayload } from "../../api/payloads";
 import type { UiText } from "../../shared/i18n";
 import { skillTypeDisplay } from "../../shared/format";
@@ -25,7 +26,7 @@ export function groupDirectoryTasks(
   const display = skillTypeDisplay(t, catalog);
   const groups = new Map<string, DirectoryTask[]>();
   for (const skill of skills) {
-    if (!skill.tasks?.length) continue;
+    if (!skill.tasks?.length || !isInvocableSkillName(skill.name)) continue;
     const type = skill.type?.trim() || "default";
     groups.set(type, [...(groups.get(type) ?? []), ...skill.tasks.map(task => ({ skill: skill.name, task }))]);
   }

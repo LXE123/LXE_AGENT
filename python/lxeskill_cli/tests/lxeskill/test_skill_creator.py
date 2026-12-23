@@ -14,6 +14,12 @@ CASES = json.loads((ROOT / "packages/agent/runtime/test/tooling/skill-manifests.
 TASK_CASES = json.loads((ROOT / "packages/foundation/desktop-protocol/test/skill-tasks.fixtures.json").read_text(encoding="utf-8"))
 
 
+@pytest.fixture(autouse=True)
+def script_imports(monkeypatch):
+    # Match Python's import path when the CLI scripts are run directly.
+    monkeypatch.syspath_prepend(str(SCRIPTS))
+
+
 def load_script(name):
     spec = importlib.util.spec_from_file_location(name, SCRIPTS / f"{name}.py")
     module = importlib.util.module_from_spec(spec)
@@ -126,6 +132,26 @@ def test_builtin_skills_with_tasks_validate():
     for path in files:
         result = validate(path.parents[1])
         assert result["valid"] and "tasks" in result, path
+
+
+@pytest.mark.parametrize("name", ["商品精修", "多件装主图生成-skill-v1-1", "图" * 64])
+def test_creator_and_validator_support_chinese_skill_names(tmp_path, name):
+    root = load_script("init_skill").initialize(name, tmp_path, [])
+    (root / "SKILL.md").write_text(f"---\nname: {name}\ndescription: 示例\n---\n生成主图。\n", encoding="utf-8")
+    assert load_script("quick_validate").validate(root)["name"] == name
+
+
+@pytest.mark.parametrize("name", ["ABC", "ab_cd", "abc def", "主图.v1", "旧--版", "-旧", "旧-", "图" * 65])
+def test_creator_rejects_names_that_cannot_be_invoked_but_does_not_block_legacy_reads(tmp_path, name):
+    with pytest.raises(ValueError, match="name"):
+        load_script("init_skill").initialize(name, tmp_path, [])
+    root = tmp_path / name
+    root.mkdir()
+    (root / "SKILL.md").write_text(f"---\nname: {name}\ndescription: 示例\n---\n说明\n", encoding="utf-8")
+    validate = load_script("quick_validate").validate
+    with pytest.raises(ValueError, match="name"):
+        validate(root)
+    assert validate(root, compatibility=True)["name"] == name
 
 
 def test_initializer_does_not_publish_placeholder_or_overwrite_existing_skill(tmp_path):

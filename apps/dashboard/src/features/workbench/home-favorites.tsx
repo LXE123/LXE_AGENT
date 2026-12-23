@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, FilePenLine, Pencil, Plus, Sparkles, X, type LucideIcon } from "lucide-react";
 import type { SkillPayload } from "@lxe/desktop-protocol";
+import { isInvocableSkillName } from "@lxe/protocol/skill-references";
 import { useUiText } from "../../shared/i18n";
 import { ICON } from "../../shared/icon-size";
 import { workbenchTaskView, type WorkbenchView } from "../../shared/navigation";
@@ -36,7 +37,9 @@ function makeCatalog(groups: DirectoryTaskGroup[], skills: SkillPayload[]) {
   }
   for (const group of groups) for (const item of group.tasks)
     add(taskFavorite(item), item.task.title, skillTaskIcon(item.task.icon));
-  for (const skill of skills) add({ kind: "skill", skill: skill.name }, skillLabel(skill), Sparkles);
+  for (const skill of skills) {
+    if (isInvocableSkillName(skill.name)) add({ kind: "skill", skill: skill.name }, skillLabel(skill), Sparkles);
+  }
   return catalog;
 }
 
