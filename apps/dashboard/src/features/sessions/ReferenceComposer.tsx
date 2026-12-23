@@ -6,6 +6,7 @@ import { registerHistory, createEmptyHistoryState } from "@lexical/history";
 import { registerLexicalTextEntity } from "@lexical/text";
 import { mergeRegister } from "@lexical/utils";
 import { activeAtToken, formatFileMention, rankSkills } from "@lxe/desktop-protocol/composer-references";
+import { activeSkillToken, skillReferences } from "@lxe/protocol/skill-references";
 import type { SkillPayload } from "@lxe/desktop-protocol";
 import { useComposerDiscovery } from "../../api/queries";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
@@ -54,7 +55,7 @@ function currentHit(): Hit | undefined {
   if (!$isRangeSelection(selection) || !selection.isCollapsed() || selection.anchor.type !== "text") return;
   const node = selection.anchor.getNode(); if (!$isTextNode(node)) return;
   const end = selection.anchor.offset, before = node.getTextContent().slice(0, end);
-  const at = activeAtToken(before, end), slash = /(?:^|\s)(\/([a-z0-9-]*))$/i.exec(before);
+  const at = activeAtToken(before, end), slash = activeSkillToken.exec(before);
   const prefix = at?.prefix ?? slash?.[1]; if (!prefix) return;
   return { key: node.getKey(), start: end - prefix.length, end, prefix, trigger: at ? "@" : "/", query: at?.query ?? slash![2]!, quoted: at?.quoted ?? false };
 }
@@ -155,8 +156,9 @@ export const ReferenceComposer = forwardRef<HTMLDivElement, {
         return true;
       }, COMMAND_PRIORITY_HIGH),
       ...registerLexicalTextEntity(editor, text => {
-        const match = /(^|\s)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=\s|$)/g;
-        for (const m of text.matchAll(match)) if (skillNames.current.includes(m[2]!)) return { start: m.index! + m[1]!.length, end: m.index! + m[0].length };
+        for (const { name, start, end } of skillReferences(text)) {
+          if (skillNames.current.includes(name)) return { start, end };
+        }
         return null;
       }, SkillReferenceNode, node => new SkillReferenceNode(node.getTextContent())),
     );

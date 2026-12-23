@@ -50,5 +50,6 @@ test("workspace traversal, absolute paths and symlinks never enter candidates", 
 });
 test("explicit skill grammar dedupes names and rejects paths and attached punctuation", () => {
   expect(invokedSkillNames("请使用 /office-xlsx 然后 /office-docx /office-xlsx")).toEqual(["office-xlsx", "office-docx"]);
+  expect(invokedSkillNames("/商品精修\n/关键词-分析2 /商品精修 /café")).toEqual(["商品精修", "关键词-分析2", "café"]);
   expect(invokedSkillNames("/office-xlsx/a /office-xlsx。 5/8 x/office-xlsx")).toEqual([]);
 });
