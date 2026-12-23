@@ -8,10 +8,6 @@
   background: var(--bg);
 }
 
-.runtime-status-host {
-  display: contents;
-}
-
 .sessions-focus .dashboard-query-notice {
   position: absolute;
   z-index: calc(var(--layer-raised) + 2);

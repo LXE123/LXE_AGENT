@@ -420,7 +420,6 @@ const dashboard = {
       case "models.current": return complete ? currentModel : unconfiguredModel;
       case "models.list": return { items: complete ? [currentModel] : [unconfiguredModel,
         alternativeAvailable ? modelRow("kimi_coding", "local", "Kimi", [modelOption("k3")]) : disabledCloudModel] };
-      case "channels.health": return { items: {}, total: 0 };
       case "channels.feishu.owner":
       case "channels.feishu.reconnect":
       case "channels.feishu.owner.pair": {

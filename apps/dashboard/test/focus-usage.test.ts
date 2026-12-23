@@ -18,8 +18,6 @@ const stateLayers = new Map([
   [".selection-quote:has(textarea:focus-visible)", "var(--shadow-md)"],
   [".sidebar-session-section .search-box:focus-within, .search-box:focus-within", "var(--shadow-sm)"],
   [".conversation-compose-box.conversation-chrome-theme:has(.reference-editor:focus)", "var(--composer-shadow)"],
-  [".runtime-status-trigger:focus-visible", "var(--shadow-md)"],
-  [":root .runtime-status-floating.runtime-status-theme .runtime-status-trigger:focus-visible", "var(--shadow-md)"],
 ]);
 
 test("dashboard focus indicators use the focus tokens and a forced-colors outline", () => {

@@ -491,18 +491,6 @@
   border: 0;
 }
 
-.sessions-focus .runtime-status-floating {
-  right: 18px;
-  bottom: 18px;
-}
-
-@media (max-width: 1060px) {
-  .sessions-focus .runtime-status-floating {
-    right: 12px;
-    bottom: 114px;
-  }
-}
-
 @media (max-width: 760px) {
   .conversation-header {
     padding-inline: var(--space-10);
@@ -527,11 +515,6 @@
 
   .conversation-composer-dock {
     padding: 0 var(--space-12) var(--space-12);
-  }
-
-  .sessions-focus .runtime-status-floating {
-    right: 12px;
-    bottom: 114px;
   }
 }
 

@@ -170,7 +170,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await screenshot("workbench-narrow-en");
     await win.setContentSize(1200, 900);
   });
-  await step("Miaoda stays open across Agent account changes, runtime status and tab navigation", async () => {
+  await step("Miaoda stays open across Agent account changes and tab navigation", async () => {
     await open("workbench");
     await js("behavior.ui.cloud({auth_mode:'account', account_role:'member'})");
     assert.deepEqual(await js("window.lxe.desktop.teamCatalogSession()"), { mode: "web", epoch: 0 });
@@ -238,18 +238,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await settle();
     }
     assert.ok(before[0] > before[1] && before[1] > before[2] + 35, `catalog sample ${before} at ${JSON.stringify(point)} in ${JSON.stringify(viewport)}`);
-    const trigger = await js("document.querySelector('.runtime-status-host .runtime-status-trigger').getBoundingClientRect().toJSON()");
-    assert.ok(trigger.top > 700 && trigger.left > 1000, "status remains in the bottom-right corner");
-    const mouseClick = (x, y) => {
-      for (const type of ["mouseDown", "mouseUp"]) win.webContents.sendInputEvent({ type, x, y, button: "left", clickCount: 1 });
-    };
-    mouseClick(Math.round(trigger.x + trigger.width / 2), Math.round(trigger.y + trigger.height / 2));
-    await waitFor("!!document.querySelector('.runtime-status-popover:popover-open')", "status opens over the guest");
-    assert.deepEqual(await sample(), before, "catalog remains visible behind the popover");
-    assert.equal(await guest.executeJavaScript("document.querySelector('input').value"), "filter in progress");
-    mouseClick(point.x, point.y);
-    await waitFor("!document.querySelector('.runtime-status-popover:popover-open')", "outside click dismisses the status");
-    assert.equal(await js("document.querySelector('.team-skills-viewport > iframe')?.contentDocument.querySelector('webview').getWebContentsId()"), guest.id);
+    assert.equal(await js(`document.elementFromPoint(${viewport.right - 44}, ${viewport.bottom - 44})?.matches('.team-skills-viewport > iframe')`),
+      true, "the catalog receives input in the bottom-right corner");
     await js("history.back()");
     await waitFor("Boolean(document.querySelector('.workbench-home'))", "back restores Home");
     assert.ok(!guest.isDestroyed(), "switching away keeps the catalog guest alive");

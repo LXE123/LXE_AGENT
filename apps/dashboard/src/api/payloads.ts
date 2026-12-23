@@ -1,8 +1,6 @@
 export type {
   ApiList,
   CapabilityPayload,
-  ChannelHealthList,
-  ChannelHealthPayload,
   CliCommandPayload,
   DesktopConversationActivityPayload,
   DesktopConversationEvent,

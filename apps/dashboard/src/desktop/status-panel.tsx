@@ -35,7 +35,7 @@ export function DesktopStatusPanel({
         ] as const).map(([label, value]) => (
           <div className={`desktop-health-card state-${value ?? "stopped"}`} key={label} data-setting={label} tabIndex={-1}>
             <span>{label}</span>
-            <strong><i aria-hidden="true" className="desktop-health-dot" />{t.home.componentStates[value ?? "stopped"]}</strong>
+            <strong><i aria-hidden="true" className="desktop-health-dot" />{t.desktop.status.componentStates[value ?? "stopped"]}</strong>
           </div>
         ))}
       </div>

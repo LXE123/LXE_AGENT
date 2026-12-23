@@ -115,7 +115,7 @@ test("choice visuals belong to choice.css and feature classes only position cont
 
 test("feature styles only size and place menus and popovers", () => {
   for (const name of ["conversation-model-menu", "permission-menu"]) expect(menuClasses.has(name)).toBe(true);
-  for (const name of ["conversation-thinking-menu", "conversation-context-panel", "runtime-status-popover",
+  for (const name of ["conversation-thinking-menu", "conversation-context-panel",
     "ui-picker-popup", "ui-calendar-popup"]) expect(popoverClasses.has(name)).toBe(true);
   const visual = (property: string) => !/^(?:(?:min-|max-)?(?:width|inline-size)|margin(?:-[\w-]+)?)$/.test(property);
   expect(classStyleErrors("shared/ui/menu.css", name => /^ui-menu(?:-|$)/.test(name) || menuClasses.has(name), visual)).toEqual([]);

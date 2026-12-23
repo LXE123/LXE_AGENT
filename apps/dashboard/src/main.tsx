@@ -44,7 +44,6 @@ import {
 } from "./shared/appearance";
 import type { DetailTarget } from "./shared/ui/detail-target";
 import { DetailModal } from "./features/details/view";
-import { RuntimeStatusPopover } from "./features/runtime-status/view";
 import { useInputAssetSlots } from "./features/workbench/input-assets-view";
 import { DesktopShell } from "./desktop/shell";
 import type { DesktopSettingsSection } from "./desktop/settings-model";
@@ -93,7 +92,6 @@ function App({
     ? { ...item, attention: { label: t.nav.sessionsWaiting(item.label, waitingCount) } }
     : item);
   const modelsQuery = useModelsQuery(dashboardRuntimeReady && activeSection === "sessions");
-  const currentModelQuery = useCurrentModelQuery(dashboardRuntimeReady);
   const sessionModelQuery = useCurrentModelQuery(dashboardRuntimeReady && Boolean(selectedSessionId), selectedSessionId || undefined);
   useConversationEvents();
 
@@ -136,18 +134,6 @@ function App({
       };
     },
   };
-  const runtimeStatusNavigationKey = `${activeSection}:${route.view ?? ""}:${selectedSessionId}`;
-  const runtimeStatusPopover = (
-    <RuntimeStatusPopover
-      currentModel={currentModelQuery.data ?? null}
-      desktopCloud={desktopCloud}
-      desktopHealth={desktopHealth}
-      enabled={dashboardRuntimeReady}
-      navigationKey={runtimeStatusNavigationKey}
-      onOpenModels={() => navigate("capabilities", "models")}
-      onOpenSettings={(section) => onOpenDesktopSettings?.(section)}
-    />
-  );
   const shellClassName = ["app-shell", home.className, activePage.focusClassName].filter(Boolean).join(" ");
   const status = <>
     {visibleError ? (
@@ -184,10 +170,6 @@ function App({
         target={detailTarget}
         onClose={() => setDetailTarget(null)}
       />
-
-      <div className={["runtime-status-host", activePage.focusClassName].filter(Boolean).join(" ")}>
-        {runtimeStatusPopover}
-      </div>
     </SkillTypeCatalogContext.Provider>
   );
 }
