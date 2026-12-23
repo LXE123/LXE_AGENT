@@ -7,9 +7,14 @@ type Rule = {
   enabled: boolean; includeChildren: boolean; departments: TeamDepartment[];
   level: "essential" | "recommended" | "advanced"; rank: number; scene: string; reason: string;
 };
+type Spotlight = {
+  kind: "pin" | "featured"; position: number; reason: string;
+  departments: string[] | null; expiresAt: number | null;
+};
 type Skill = {
+  spotlights?: Spotlight[];
   id: string; name: string; displayName: string | null;
-  source: "curated" | "manual" | "automatic"; rules: Rule[];
+  source: "curated" | "manual" | "automatic" | "none"; rules: Rule[];
 };
 type Index = { mine: string[]; departments: Department[]; skills: Skill[] };
 type Match = { skill: Skill; rule: Rule; member: string; distance: number; tier: number };
@@ -49,6 +54,7 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch =
     return allowLinkFox || !skill.name.startsWith("linkfox-");
   });
 
+  const now = Date.now();
   function preview(ids: string[], page: number) {
     const origins = new Map<string, { member: string; distance: number }>();
     for (const member of [...ids].sort()) {
@@ -59,6 +65,7 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch =
       }
     }
     const candidates: Match[][] = [];
+    const placements: Array<{ item: HomePick; position: number }> = [];
     for (const skill of skills) {
       const hits: Match[] = [];
       for (const rule of skill.rules) {
@@ -72,7 +79,35 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch =
         }
       }
       const best = hits.sort((a, b) => a.distance - b.distance || order(a, b))[0];
+      // The service sends only matching direct memberships, or null for company-wide.
+      // Recheck the active department locally before picking one pin across all teams.
+      check(skill.spotlights === undefined || Array.isArray(skill.spotlights));
+      for (const entry of skill.spotlights ?? []) {
+        check(entry && (entry.kind === "pin" || entry.kind === "featured") &&
+          Number.isFinite(entry.position) && typeof entry.reason === "string" &&
+          (entry.expiresAt === null || Number.isSafeInteger(entry.expiresAt)) &&
+          (entry.departments === null || (Array.isArray(entry.departments) && entry.departments.length > 0 &&
+            entry.departments.every(id => typeof id === "string" && id.length > 0))));
+        if (entry.expiresAt !== null && entry.expiresAt <= now) continue;
+        const member = entry.departments?.find(id => ids.includes(id));
+        if (entry.departments !== null && !member) continue;
+        placements.push({ position: entry.position, item: {
+          id: skill.id, title: skill.displayName || skill.name, scene: best?.rule.scene ?? "",
+          reason: entry.reason, department: member ? teams.get(member)!.name : "",
+          spotlight: entry.kind, ...(entry.expiresAt !== null && { expiresAt: entry.expiresAt }),
+        } });
+      }
       if (best) candidates.push(hits.filter(hit => hit.rule === best.rule && hit.distance === best.distance));
+    }
+
+    placements.sort((a,b) => a.position - b.position || a.item.id.localeCompare(b.item.id));
+    const pin = placements.find(p => p.item.spotlight === "pin")?.item;
+    const reserved = new Set(pin ? [pin.id] : []);
+    const featured: HomePick[] = [];
+    for (const { item } of placements) {
+      if (item.spotlight !== "featured" || reserved.has(item.id)) continue;
+      reserved.add(item.id);
+      featured.push(item);
     }
 
     // Assign shared skills after dedicated ones. Round-robin within each priority tier.
@@ -83,7 +118,7 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch =
       counts.set(hit.member + "/" + hit.tier, turn + 1);
       return turn;
     }
-    const picks = candidates.sort((a, b) => a.length - b.length || order(a[0]!, b[0]!)).map(options => {
+    const picks = candidates.filter(group => !reserved.has(group[0]!.skill.id)).sort((a, b) => a.length - b.length || order(a[0]!, b[0]!)).map(options => {
       const pick = options.reduce((best, hit) => count(hit) < count(best) ? hit : best);
       take(pick);
       return pick;
@@ -91,14 +126,18 @@ export function homeRecommendations(raw: unknown, allowLinkFox: boolean, batch =
     counts.clear();
     // Page only the already-authorized and balanced results. The renderer
     // cannot supply a department ID or extend the membership list.
-    const pages = Math.ceil(picks.length / 3);
-    const current = page < pages ? page : 0;
-    const items: HomePick[] = picks.sort(order).map(hit => ({ hit, turn: take(hit) }))
+    const regular: HomePick[] = picks.sort(order).map(hit => ({ hit, turn: take(hit) }))
       .sort((a, b) => a.hit.tier - b.hit.tier || a.turn - b.turn || order(a.hit, b.hit))
-      .slice(current * 3, current * 3 + 3).map(({ hit: { skill, rule, member } }) => ({
+      .map(({ hit: { skill, rule, member } }) => ({
         id: skill.id, title: skill.displayName || skill.name, scene: rule.scene,
         reason: rule.reason, department: teams.get(member)!.name,
       }));
+    const rotating = [...featured, ...regular];
+    const size = pin ? 2 : 3;
+    const pages = Math.ceil(rotating.length / size);
+    const current = page < pages ? page : 0;
+    const items = rotating.slice(current * size, (current + 1) * size);
+    if (pin) items.unshift(pin);
     return pages > 1 ? { picks: items, nextBatch: (current + 1) % pages } : { picks: items };
   }
   const departments = mine.map((id, i) => ({

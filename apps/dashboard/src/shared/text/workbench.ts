@@ -5,7 +5,7 @@ export const workbenchZh = {
     home: {
       picks: "为你推荐", allPicks: "全部推荐", allDepartments: "综合", department: "所属部门",
       tasks: "我的常用", allTasks: "全部任务", refresh: "刷新", next: "换一批", loading: "正在读取部门推荐…",
-      greeting: "今天想做点什么？",
+      greeting: "今天想做点什么？", pin: "置顶", featured: "精选",
       recent: "接着上次的工作", history: "全部记录", today: "今天", yesterday: "昨天",
       noHistory: "开始对话或运行技能任务后，可以在这里继续。",
       noResults: "没有找到匹配的技能或任务。",
@@ -134,7 +134,7 @@ export const workbenchEn: typeof workbenchZh = {
     home: {
       picks: "For you", allPicks: "All recommendations", allDepartments: "All", department: "Department",
       tasks: "Favorites", allTasks: "All tasks", refresh: "Refresh", next: "Show others", loading: "Loading recommendations…",
-      greeting: "What would you like to do?",
+      greeting: "What would you like to do?", pin: "Pinned", featured: "Featured",
       recent: "Pick up where you left off", history: "All history", today: "Today", yesterday: "Yesterday",
       noHistory: "Start a chat or run a task to see it here.",
       noResults: "No matching skills or tasks.",

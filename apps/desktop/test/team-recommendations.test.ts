@@ -151,3 +151,41 @@ test("only Miaoda CSRF failures refresh the cookie and retry once within the ori
     expect(result).not.toHaveProperty("token");
   }
 });
+
+test("one eligible pin survives rotation, department switches reselect it and featured picks never duplicate it", () => {
+  const place = (position: number, ids: string[] | null, kind = "pin", expiresAt: number | null = null) =>
+    ({ position, departments: ids, kind, expiresAt, reason: "Team pick" });
+  const future = Date.now() + 30_000;
+  const data = { departments, mine: ["a", "b"], skills: [
+    { ...skill(1, []), rules: [], name: "linkfox-report", spotlights: [place(0, null)] },
+    { ...skill(2, []), rules: [], spotlights: [place(1, ["a"], "pin", future), place(1, ["a"], "featured")] },
+    { ...skill(3, []), rules: [], spotlights: [place(2, ["b"])] },
+    { ...skill(4, ["a"]), spotlights: [place(3, null, "featured")] },
+    { ...skill(5, ["b"]), spotlights: [place(-1, ["sales"]), place(-2, ["b"], "pin", 1)] },
+    skill(6, ["a"]), skill(7, ["a"]),
+  ] };
+  const read = (batch: number, allowed = false) => {
+    const result = homeRecommendations(data, allowed, batch);
+    if (result.status !== "ready") throw new Error("Not ready");
+    return result;
+  };
+  const first = read(0);
+  expect(first.picks.map(p => p.title)).toEqual(["task2", "task4", "task5"]);
+  expect(first.picks[0]).toMatchObject({ spotlight: "pin", expiresAt: future, reason: "Team pick" });
+  expect(first.picks[1]?.spotlight).toBe("featured");
+  expect(first.picks[0]).not.toHaveProperty("departments");
+  expect(first.picks[0]).not.toHaveProperty("position");
+  expect(first.departments.map(d => d.picks[0]?.title)).toEqual(["task2", "task3"]);
+  expect(read(first.nextBatch!).picks.map(p => p.title)).toEqual(["task2", "task6", "task7"]);
+  expect(read(0, true).picks[0]?.title).toBe("linkfox-report");
+});
+
+test("company picks work without department rules, expired pins fall back and malformed placements fail closed", () => {
+  const entry = { kind: "pin", departments: null, position: 1, reason: "Start here", expiresAt: null };
+  const item = { ...skill(1, []), rules: [], spotlights: [entry] };
+  expect(preview([item], []).picks[0]?.spotlight).toBe("pin");
+  const former = { ...skill(5, ["a"]), spotlights: [{ ...entry, expiresAt: 1 }] };
+  expect(preview([former, skill(2, ["a"])]).picks.map(p => p.title)).toEqual(["task2", "task5"]);
+  expect(() => homeRecommendations({ departments, mine: [], skills: [{ ...item, spotlights: [{ ...entry, kind: "x" }] }] }, true))
+    .toThrow("Invalid team recommendations");
+});
