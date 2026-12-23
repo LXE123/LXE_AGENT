@@ -107,17 +107,20 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     ].map(([department, scene, title, reason], i) => ({
       id: "46970b8d-5689-4781-897c-faf06baccf3" + i, department, scene, title, reason,
     }));
+    picks[0].spotlight = "pin";
+    picks[1].spotlight = "featured";
     const fixture = { status: "ready", picks, nextBatch: 1, departments: ["亚马逊部", "Shopee部", "速卖通部", "Coupang部"].map(name =>
       ({ name, picks: picks.filter(item => item.department === name) })) };
     await js(`window.homeData = ${JSON.stringify(fixture)};
       window.lxe.desktop.teamRecommendations = async (batch, index) => batch === 1 && index === -1
-        ? { ...window.homeData, picks: [{...window.homeData.picks[0], scene:"库存盘点", title:"仓库盘点"}], nextBatch: 0 }
+        ? { ...window.homeData, picks: [window.homeData.picks[0], {...window.homeData.picks[2], id:"46970b8d-5689-4781-897c-faf06baccf39", scene:"库存盘点", title:"仓库盘点"}], nextBatch: 0 }
         : window.homeData; void 0`);
     await click(".workbench-index-header nav button:first-child");
     const count = n => "document.querySelectorAll('.home-pick').length === " + n;
     const artwork = () => js(`[...document.querySelectorAll('.home-pick .pick-art')].map(el =>
       [el.dataset.letter, el.dataset.prop, !!el.querySelector('.pick-prop > *')])`);
     await waitFor(count(3), "combined picks");
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('.home-pick .ui-badge'), b => b.textContent)"), ["置顶", "精选"]);
     assert.deepEqual(await artwork(), [["l", "lens", true], ["x", "parcel", true], ["e", "chart", true]]);
     await win.setContentSize(1180, 860); await settle();
     await themes("workbench-home");
@@ -133,8 +136,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
         && !document.querySelector(".workbench-home :is(textarea, [contenteditable=true])");
     })()`), true, "inline navigation and four shortcuts directly below the greeting");
     await click(".home-refresh");
-    await waitFor(count(1), "next batch");
-    assert.equal(await js("document.querySelector('.home-pick strong')?.textContent"), "仓库盘点");
+    await waitFor(count(2), "next batch");
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('.home-pick strong'), n => n.textContent)"), [picks[0].title, "仓库盘点"]);
     await click(".home-refresh");
     await waitFor(count(3), "wrap to first batch");
     await win.setContentSize(560, 1060); await settle();
@@ -212,9 +215,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
       await waitFor(`document.querySelector('.home-recommendations')?.innerText.includes('${message}')`, status);
       assert.equal(await js(count(0)), true);
     }
-    await js("window.homeData = window.savedData; void 0");
+    await js(`window.homeData = { status: "ready", departments: [], picks: [
+      { ...window.savedData.picks[0], title: "即将到期", expiresAt: Date.now() + 800 },
+    ] }; void 0`);
     await click(".home-refresh");
-    await waitFor(count(3), "refresh after request verification failure");
+    await waitFor(count(1), "pin after request verification failure");
+    await js("window.homeData = window.savedData; void 0");
+    await waitFor(count(3), "expired pin triggers a fresh first batch without another click");
     await click(".home-picks .home-pick-action");
     await waitFor("history.state.section === 'team-skills'", "team details route");
     assert.equal(await js("history.state.view"), "skill:" + picks[0].id);

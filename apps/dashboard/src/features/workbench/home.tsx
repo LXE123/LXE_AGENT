@@ -1,5 +1,6 @@
 import type { DesktopCloudState, SkillPayload, TeamDestination, TeamRecommendations } from "@lxe/desktop-protocol";
-import { ChevronRight } from "lucide-react";
+import { Badge } from "../../shared/ui/badge";
+import { ChevronRight, Pin, Star } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useUiText } from "../../shared/i18n";
 import { Card, CardLink } from "../../shared/ui/surface";
@@ -81,6 +82,23 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
   const index = selected === "" ? -1 : Number(selected);
   const preview = result?.status === "ready" ? teams[index] ?? result : undefined;
   const picks = preview?.picks ?? [];
+  const expiry = picks.find(pick => pick.spotlight === "pin")?.expiresAt;
+  const departmentName = teams[index]?.name;
+  useEffect(() => {
+    if (expiry === undefined || pending) return;
+    let timer: number;
+    const check = () => {
+      const delay = expiry - Date.now();
+      if (delay > 0) timer = window.setTimeout(check, Math.min(delay, 86_400_000));
+      else {
+        setPending(true);
+        setResult(undefined);
+        setRequest({ batch: 0, index, name: departmentName });
+      }
+    };
+    check();
+    return () => window.clearTimeout(timer);
+  }, [expiry, pending, index, departmentName]);
   const refresh = () => {
     setPending(true);
     setError("");
@@ -124,7 +142,11 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
               title={[pick.title, pick.department, pick.scene].filter(Boolean).join(" · ")}>
               <span className="home-pick">
                 <PickArtwork letter={letterAt(i, picks.length)} prop={propForPick(pick)} />
-                <strong>{pick.title}</strong>
+                <span className="home-pick-heading">
+                  <strong>{pick.title}</strong>
+                  {pick.spotlight && <Badge tone={pick.spotlight === "pin" ? "accent" : "warning"}
+                    icon={pick.spotlight === "pin" ? Pin : Star}>{copy[pick.spotlight]}</Badge>}
+                </span>
                 <span className="home-pick-reason">{pick.reason}</span>
               </span>
             </CardLink>
