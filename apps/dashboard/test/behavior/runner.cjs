@@ -1023,9 +1023,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       });
     } else if (suite === "readiness") {
       for (const [section, expected] of [
-        ["workbench", ["sessions.list", "models.current", "channels.health", "skills.list"]],
-        ["activity", ["sessions.list", "models.current", "stats.overview", "stats.skills.list", "stats.tools.list"]],
-        ["sessions", ["sessions.list", "models.current", "models.list", "channels.health", "sessions.create"]],
+        ["workbench", ["sessions.list", "skills.list"]],
+        ["activity", ["sessions.list", "stats.overview", "stats.skills.list", "stats.tools.list"]],
+        ["sessions", ["sessions.list", "models.current", "models.list", "sessions.create"]],
       ]) {
         await step(`${section}: both runtime processes gate requests and recovery loads data`, async () => {
           await load(`?app=1&section=${section}`);
@@ -1039,6 +1039,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           await js("behavior.setHealth({gateway:'ready',agent_cli:'ready'})");
           await waitFor(`${JSON.stringify(expected)}.every(operation => behavior.state().calls.some(call => call.operation === operation))`, "ready queries execute");
           await settle();
+          const calls = await rpc();
+          assert.ok(!calls.some(call => call.operation === "channels.health"), "no global channel polling after recovery");
+          assert.ok(!calls.some(call => call.operation === "models.current" && !call.input.session_id), "no global model lookup after recovery");
           assert.equal(await js("Boolean(document.querySelector('[data-lxe-root-state=fatal]'))"), false);
         });
       }

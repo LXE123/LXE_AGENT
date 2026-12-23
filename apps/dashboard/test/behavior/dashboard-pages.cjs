@@ -20,8 +20,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.querySelectorAll('.navigation-rail-button').length"), 5);
     assert.equal((await operations()).includes('models.list'), false);
     assert.equal((await operations()).includes('toolsets.list'), false);
-    assert.equal(await js("document.querySelectorAll('.runtime-status-trigger').length"), 1);
-    const expected = ['models.current'];
+    const expected = [];
     assert.deepEqual(await catalogReads(), expected);
     await click('.tab-capabilities');
     await waitFor("document.querySelectorAll('.workspace-view-header nav button').length===4", 'capability navigation');
@@ -43,7 +42,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await textClick('Models', '.workspace-view-header nav');
     await waitFor("Boolean(document.querySelector('.model-card'))", 'models loaded');
     assert.equal(await js("document.querySelector('.workspace-view-header nav [aria-current=page]').textContent"), 'Models');
-    expected.push('models.list');
+    expected.push('models.list', 'models.current');
     assert.deepEqual(await catalogReads(), expected.sort());
     await click('.tab-activity');
     await waitFor("!document.querySelector('.ui-view-nav, [role=tablist]')", 'activity opens statistics directly');
@@ -128,23 +127,20 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await click('.tab-sessions');
     await waitFor("document.querySelector('.reference-editor')?.textContent === 'Draft before Workbench'", 'returning Home restores the draft');
   });
-  await step('runtime status works in an existing conversation and restores focus on Escape', async () => {
+  await step('an existing conversation uses its session model and opens runtime diagnostics in settings', async () => {
     await open('sessions');
     await click('[data-session-id="Default chat"] .session-index-open');
-    const trigger = '.runtime-status-trigger', panel = '.runtime-status-popover:popover-open';
-    await realClick(trigger);
-    assert.equal(await js(`document.querySelectorAll('${panel} .runtime-status-item').length`), 5);
+    await waitFor("behavior.state().calls.some(c => c.operation === 'models.current' && c.input.session_id === 'Default chat')", 'session model requested');
+    assert.equal(await js("!!document.querySelector('.runtime-status-trigger, .runtime-status-popover')"), false);
+    assert.equal((await operations()).includes('channels.health'), false);
+    assert.equal((await catalogReads()).includes('models.current'), false, 'no global model request in chat');
+    await realClick('.sidebar-settings-button');
+    await textClick('Runtime status', '.desktop-settings-nav');
+    await waitFor("document.querySelectorAll('.desktop-status-panel .desktop-health-card').length === 3", 'service diagnostics');
+    assert.ok(await js("!!document.querySelector('.desktop-status-panel .desktop-restart-button')"));
     await key('Escape');
-    assert.equal(await js(`Boolean(document.querySelector('${panel}'))`), false);
-    assert.equal(await js("document.activeElement.matches('.runtime-status-trigger')"), true);
-    await realClick(trigger);
-    assert.ok(await js(`document.querySelector('${panel}') !== null`));
-    await realClick('.conversation-header');
-    assert.equal(await js(`Boolean(document.querySelector('${panel}'))`), false);
-    await realClick(trigger); await realClick(panel + ' .runtime-status-item[data-provider]');
-    await waitFor("Boolean(document.querySelector('.model-card'))", 'status opens model page');
-    assert.equal(await js(`Boolean(document.querySelector('${panel}'))`), false);
-    assert.ok((await operations()).includes('channels.health'));
+    await waitFor("!document.querySelector('.desktop-settings-modal')", 'diagnostics dismissed');
+    assert.equal(await js("document.activeElement.matches('.sidebar-settings-button')"), true);
   });
   await step('model gallery keeps exact accessible values, local marks and reduced-motion behavior', async () => {
     await open('sessions');

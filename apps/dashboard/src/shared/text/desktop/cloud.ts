@@ -137,6 +137,12 @@ export const desktopCloudZh = {
   },
   status: {
     description: "查看桌面核心组件、运行目录和当前后台状态。",
+    componentStates: {
+      ready: "运行中",
+      starting: "启动中",
+      stopped: "已停止",
+      error: "异常",
+    },
     maintenance: "运行维护",
     maintenanceHint: "查看目录或重新启动桌面后台。",
     restarting: "重启中…",
@@ -290,6 +296,12 @@ export const desktopCloudEn: typeof desktopCloudZh = {
   },
   status: {
     description: "View the desktop core components, runtime directories, and current background status.",
+    componentStates: {
+      ready: "Running",
+      starting: "Starting",
+      stopped: "Stopped",
+      error: "Error",
+    },
     maintenance: "Maintenance",
     maintenanceHint: "Open directories or restart the desktop background services.",
     restarting: "Restarting…",

@@ -6,7 +6,6 @@ import { conversationEn, conversationZh } from "./text/conversation";
 import { desktopCloudEn, desktopCloudZh } from "./text/desktop/cloud";
 import { desktopIntegrationsEn, desktopIntegrationsZh } from "./text/desktop/integrations";
 import { desktopSettingsEn, desktopSettingsZh } from "./text/desktop/settings";
-import { homeEn, homeZh } from "./text/home";
 import { modelsEn, modelsZh } from "./text/models";
 import { skillsEn, skillsZh } from "./text/skills";
 import { toolsEn, toolsZh } from "./text/tools";
@@ -27,7 +26,6 @@ export const ZH_TEXT = {
   ...modelsZh,
   ...toolsZh,
   ...usageZh,
-  ...homeZh,
   ...workspacesZh,
   ...automationsZh,
   desktop: {
@@ -49,7 +47,6 @@ export const UI_TEXT: Record<Language, UiText> = {
     ...modelsEn,
     ...toolsEn,
     ...usageEn,
-    ...homeEn,
     ...workspacesEn,
     ...automationsEn,
     desktop: {

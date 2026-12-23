@@ -22,7 +22,6 @@ import {
 } from "../features/sessions/model";
 import type {
   ApiList,
-  ChannelHealthList,
   CliCommandPayload,
   ModelPayload,
   SessionDetailPayload,
@@ -423,16 +422,6 @@ export function useFeishuOwnerAction(appId: string) {
     mutationFn: (operation: "channels.feishu.owner.pair" | "channels.feishu.reconnect") =>
       callDashboard({ operation, input: {} }),
     onSuccess: (next) => queryClient.setQueryData(dashboardQueryKeys.channelHealth.feishuOwner(appId), next),
-  });
-}
-
-export function useChannelHealthQuery(enabled = true) {
-  return useQuery({
-    queryKey: dashboardQueryKeys.channelHealth.all,
-    queryFn: () => callDashboard({ operation: "channels.health", input: {} }),
-    enabled,
-    refetchInterval: enabled ? 30_000 : false,
-    refetchIntervalInBackground: false,
   });
 }
 
