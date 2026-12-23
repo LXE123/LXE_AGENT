@@ -3502,6 +3502,28 @@ describe("skill loading", () => {
   });
 });
 
+test("a workbench request injects an enabled Chinese skill once and keeps its original name", async () => {
+  const name = "多件装主图生成-skill-v1-1";
+  const input = "/" + name + "\n请生成主图";
+  const store = new MemoryStore();
+  const runtime = new TypeScriptAgentRuntime({ permissionPolicy, store, tools: new ToolRegistry(), systemPrompt: "test",
+    emitter: { emit: async () => {}, typing: async () => {} },
+    resolveInvokedSkill: async key => key === name ? { name, root: "/skills/" + name, content: "产品图指引" } : undefined,
+    provider: { summarize, turn: async request => {
+      const user = request.messages.find(m => m.role === "user" && m.message_id === "m1");
+      expect(user?.content).toContain('<skill_content name="' + name + '">');
+      expect(user?.content).toContain("产品图指引");
+      expect(user?.content).toContain("</skill_content>\n\n" + input);
+      return messageFixture({ stopReason: "stop", content: [{ type: "text", text: "done" }] });
+    } },
+  });
+  await runtime.start();
+  try {
+    expect((await runtime.runTurn(job({ user_input: input }), handle())).status).toBe("completed");
+    expect(store.metrics[0]?.uses).toEqual([{ skill: name, module: "", source: "explicit" }]);
+  } finally { await runtime.stop(); }
+});
+
 test("explicit skills deduplicate a steering batch and never scan tool output", async () => {
   const store = new MemoryStore(), tools = new ToolRegistry(), looked: string[] = [];
   const queue: ReturnType<RuntimeHandle["drainSteering"]> = [];

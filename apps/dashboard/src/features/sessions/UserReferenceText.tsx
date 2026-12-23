@@ -1,5 +1,6 @@
 // Sent-message projection adapted from DeepSeek Harness ui-primitives/user-text (MIT).
 import type { ReactNode } from "react";
+import { skillReference, skillToken } from "@lxe/protocol/skill-references";
 import { ICON } from "../../shared/icon-size";
 import { parseQuotedMessage } from "./message-quotes";
 import { SentMessageQuote } from "./MessageQuoteRow";
@@ -9,7 +10,7 @@ import { usePreviewSidebar } from "../file-preview/Sidebar";
 import { useSessionSkillsQuery } from "../../api/queries";
 
 export function UserReferenceText({ text, sessionId }: { text: string; sessionId?: string }) {
-  if (sessionId && /(?:^|\s)\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)/.test(text)) {
+  if (sessionId && skillReference.test(text)) {
     return <SentSkillReferences text={text} sessionId={sessionId} />;
   }
   return <ReferenceText text={text} />;
@@ -23,7 +24,9 @@ function SentSkillReferences({ text, sessionId }: { text: string; sessionId: str
 function ReferenceText({ text: source, skills = [] }: { text: string; skills?: string[] }) {
   const { quotes, text } = parseQuotedMessage(source);
   const panel = usePreviewSidebar(); const parts: ReactNode[] = []; let cursor = 0;
-  for (const match of text.matchAll(/(^|\s)(\/[a-z0-9]+(?:-[a-z0-9]+)*(?=\s|$)|@"[^"\n]+"|@[^\s]+)/g)) {
+  const fileToken = /@"[^"\n]+"|@[^\s]+/u;
+  const references = new RegExp("(^|\\s)(" + skillToken.source + "|" + fileToken.source + ")", "gu");
+  for (const match of text.matchAll(references)) {
     const start = match.index! + match[1]!.length, raw = match[2]!;
     const token = raw.startsWith('@"') ? raw : raw.replace(/[.,;:!?，。；：！？]+$/u, "");
     const skill = token.startsWith("/"); if (token.length < 2 || skill && !skills.includes(token.slice(1))) continue;

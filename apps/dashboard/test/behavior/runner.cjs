@@ -893,6 +893,11 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await mount(); await type("请使用 /office-xlsx 做表");
         await waitFor("Boolean(document.querySelector('[data-skill-reference]'))", "manual skill decorated");
         await key("Enter"); assert.equal((await state()).sends[0].text, "请使用 /office-xlsx 做表");
+        await mount(); await type("/商品"); await options(); await key("Enter");
+        assert.equal(await draft(), "/商品主图-v1 ");
+        assert.equal(await js("document.querySelector('[data-skill-reference]')?.textContent"), "/商品主图-v1");
+        assert.equal(await js("document.querySelector('.message-reference[title=商品主图-v1]')?.textContent"), "/商品主图-v1");
+        await key("Enter"); assert.equal((await state()).sends[0].text.trim(), "/商品主图-v1");
       });
       await step("file and skill chips open the existing sidebar without changing the draft", async () => {
         await mount(); await type("@销售"); await options(); await key("Enter");

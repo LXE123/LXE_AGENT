@@ -1,8 +1,9 @@
+import { skillReferences } from "@lxe/protocol/skill-references";
 import type { RuntimeMessage } from "../engine/types";
 
 // Gesture grammar adapted from DeepSeek Harness tool-skill (MIT).
 export function invokedSkillNames(text: string): string[] {
-  return [...new Set([...text.matchAll(/(^|\s)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=\s|$)/g)].map(match => match[2]!))];
+  return [...new Set(Array.from(skillReferences(text), ref => ref.name))];
 }
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 export function renderInvokedSkill(skill: { name: string; root: string; content: string }): string {
