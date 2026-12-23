@@ -6,7 +6,7 @@ import { registerHistory, createEmptyHistoryState } from "@lexical/history";
 import { registerLexicalTextEntity } from "@lexical/text";
 import { mergeRegister } from "@lexical/utils";
 import { activeAtToken, formatFileMention, rankSkills } from "@lxe/desktop-protocol/composer-references";
-import { activeSkillToken, skillReferences } from "@lxe/protocol/skill-references";
+import { activeSkillToken, isInvocableSkillName, skillReferences } from "@lxe/protocol/skill-references";
 import type { SkillPayload } from "@lxe/desktop-protocol";
 import { useComposerDiscovery } from "../../api/queries";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
@@ -176,7 +176,8 @@ export const ReferenceComposer = forwardRef<HTMLDivElement, {
       try {
         const result = await fetchSkills(referenceSession);
         if (!active || rev !== catalogGeneration.current) return;
-        skillNames.current = result.items.map(s => s.name); setSkills(result.items);
+        const candidates = result.items.filter(skill => isInvocableSkillName(skill.name));
+        skillNames.current = candidates.map(s => s.name); setSkills(candidates);
         editor.update(() => { for (const node of $getRoot().getAllTextNodes()) node.markDirty(); });
       } catch (error) { if (active) console.error("Skill candidates:", error); }
     };

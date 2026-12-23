@@ -28,6 +28,11 @@ test("home shortcuts prefer recent available tasks and fill across skill types",
 });
 
 describe("groupDirectoryTasks", () => {
+  test("does not offer tasks that would send a different slash command", () => {
+    const names = ["abc", "abc def", "ABC", "old_skill", "主图-v1"];
+    const groups = groupDirectoryTasks(names.map(name => ({ name, type: "default", tasks: [task("demo", name)] })), t);
+    expect(groups.flatMap(group => group.tasks.map(item => item.skill))).toEqual(["abc", "主图-v1"]);
+  });
   test("uses catalog order and names, retaining each unregistered code", () => {
     const groups = groupDirectoryTasks(skills, t, [
       { id: "default", name_zh: "日常", name_en: "Daily", sort_order: 0, description: "" },

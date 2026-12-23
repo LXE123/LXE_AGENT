@@ -7,6 +7,7 @@ import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import type { SkillPayload } from "../../api/payloads";
+import { isInvocableSkillName } from "@lxe/protocol/skill-references";
 import { copyTextToClipboard } from "../content";
 import { skillTypeDisplay } from "../format";
 import { useUiText } from "../i18n";
@@ -81,6 +82,7 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
     footer={footer}>
     <div className="modal-content">
       {notice}
+      {!isInvocableSkillName(skill.name) ? <p role="status">{t.userSkills.renameHint}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {copyResult.error ? <p role="alert">{copyResult.error}</p> : null}
       {copyResult.copied ? <p role="status">{t.common.copied}</p> : null}

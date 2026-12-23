@@ -824,6 +824,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("document.activeElement.classList.contains('reference-editor')"), true);
         await mount(); await type("/"); await options();
         assert.equal(await js("document.querySelectorAll('.composer-candidate').length"), 3);
+        assert.doesNotMatch(await js("document.querySelector('.composer-candidates').textContent"), /Legacy_Skill|office-xlsx old/);
         assert.equal(await js("document.querySelectorAll('.composer-candidate svg').length"), 0);
         assert.equal(await js("[...document.querySelectorAll('.composer-candidate')].every(el=>{const a=el.querySelector('.composer-candidate-name').getBoundingClientRect(),b=el.querySelector('.composer-candidate-description').getBoundingClientRect();return Math.abs(a.y+a.height/2-b.y-b.height/2)<1})"), true);
         await captureMenu("skill-menu-fixture-light.png");
@@ -896,7 +897,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await mount(); await type("/商品"); await options(); await key("Enter");
         assert.equal(await draft(), "/商品主图-v1 ");
         assert.equal(await js("document.querySelector('[data-skill-reference]')?.textContent"), "/商品主图-v1");
-        assert.equal(await js("document.querySelector('.message-reference[title=商品主图-v1]')?.textContent"), "/商品主图-v1");
+        assert.equal(await js("document.querySelector('.message-reference[title=\"商品主图-v1\"]')?.textContent"), "/商品主图-v1");
         await key("Enter"); assert.equal((await state()).sends[0].text.trim(), "/商品主图-v1");
       });
       await step("file and skill chips open the existing sidebar without changing the draft", async () => {

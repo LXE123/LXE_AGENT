@@ -2,14 +2,14 @@
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
+from skill_name import validate_skill_name
+
 
 def initialize(name: str, parent: Path, resources: list[str]) -> Path:
-    if len(name) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
-        raise ValueError("name must use lowercase letters, numbers and single hyphens, at most 64 characters")
+    validate_skill_name(name)
     if any(resource not in {"scripts", "references", "assets"} for resource in resources):
         raise ValueError("resources must be scripts, references or assets")
     parent.mkdir(parents=True, exist_ok=True)

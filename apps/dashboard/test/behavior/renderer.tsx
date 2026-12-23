@@ -63,7 +63,7 @@ let referenceMode = false;
 let slowCandidates = false;
 let candidateOverride: { path: string; kind: "file" | "directory" }[] | undefined;
 const pendingCandidates: (() => void)[] = [];
-const referenceSkills = ["office-xlsx", "office-docx", "商品主图-v1"].map(name => ({ name, description: "Office fixture skill", type: "default", references: [], location: "/skills/" + name + "/SKILL.md" }));
+const referenceSkills = ["office-xlsx", "office-docx", "商品主图-v1", "office-xlsx old", "Legacy_Skill"].map(name => ({ name, description: "Office fixture skill", type: "default", references: [], location: "/skills/" + name + "/SKILL.md" }));
 let chosenFile = "";
 let chosenDirectory: string | null = "/fixture/chosen";
 let sendFailure = false;
@@ -362,7 +362,7 @@ const dashboard = {
       const result = contractFixture.rpc(call);
       if (result !== undefined) return result;
     }
-    if (call.operation === "skills.list") return { items: referenceMode ? referenceSkills : [], total: referenceMode ? 3 : 0 };
+    if (call.operation === "skills.list") return { items: referenceMode ? referenceSkills : [], total: referenceMode ? referenceSkills.length : 0 };
     if (call.operation === "sessions.files.candidates" && referenceMode) {
       if (slowCandidates) await new Promise<void>(resolve => pendingCandidates.push(resolve));
       if (candidateOverride) return { items: candidateOverride };

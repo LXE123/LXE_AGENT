@@ -11,6 +11,8 @@ from pathlib import Path
 
 import yaml
 
+from skill_name import validate_skill_name
+
 
 class SkillLoader(yaml.SafeLoader):
     """Use YAML 1.2 string/boolean rules and reject duplicate mapping keys."""
@@ -387,8 +389,7 @@ def validate(root: Path, *, compatibility: bool = False) -> dict:
     if not isinstance(name, str) or not name.strip():
         raise ValueError(f"skill name is required: {manifest}")
     if not compatibility:
-        if len(name) > 64 or not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name):
-            raise ValueError("name must use lowercase letters, numbers and single hyphens, at most 64 characters")
+        validate_skill_name(name)
         if root.name != name:
             raise ValueError("skill folder must match name")
         description = metadata.get("description")
