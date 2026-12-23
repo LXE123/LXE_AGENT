@@ -31,8 +31,13 @@ test("desktop exec resolves a fresh environment over the private pipe and masks 
     execShell: new ExecShellAdapter({ environment }),
     execCredentials: resolve, execEnv: () => ({ LXE_TEST_STATIC: "kept" }),
   });
-  const run = async () => String((await tools.execute("exec", {
-    command: "python -c \"import os, sys; k = os.environ.get('LINKFOX_AGENT_API_KEY', 'missing'); print('a'*2000); print('static',os.environ['LXE_TEST_STATIC']); print('pipe', 'LXE_EXEC_ENV_TOKEN' in os.environ); print('out', k); print('err', k, file=sys.stderr)\"",
+  // The two pipes can interleave even in the middle of a line. Exercise each
+  // stream separately so both its preview and its spill file can be checked.
+  const run = async (stream: "stdout" | "stderr") => String((await tools.execute("exec", {
+    command: `python -c "import os, sys; target = sys.${stream}; ` +
+      `print('a'*2000, file=target); print('static', os.environ['LXE_TEST_STATIC'], file=target); ` +
+      `print('pipe', 'LXE_EXEC_ENV_TOKEN' in os.environ, file=target); ` +
+      `print('${stream}', os.environ.get('LINKFOX_AGENT_API_KEY', 'missing'), file=target)"`,
   }, {
     handle: new AgentRunHandle(), workspace: testWorkspace, executionPolicy: policyFor(testWorkspace.directory),
     session_id: "s1", turn_id: "turn", tool_call_id: "exec", response_route_id: "route",
@@ -41,19 +46,20 @@ test("desktop exec resolves a fresh environment over the private pipe and masks 
     expect(environment[EXEC_ENV_PIPE]).toBeUndefined();
     expect(environment[EXEC_ENV_TOKEN]).toBeUndefined();
     expect(await resolve(new AbortController().signal)).toEqual({ LINKFOX_AGENT_API_KEY: secret });
-    const result = await run();
-    expect(result).toContain("status: completed");
-    expect(result).toContain("static kept");
-    expect(result).toContain("pipe False");
-    expect(result).toContain("out [REDACTED]");
-    expect(result).toContain("err [REDACTED]");
-    const spill = result.match(/^output_path: (.+)$/mu)?.[1];
-    expect(spill).toBeDefined();
-    const written = readFileSync(spill!, "utf8");
-    expect(written).toContain("[REDACTED]");
-    expect(JSON.stringify([result, written, processes.snapshots()])).not.toContain(secret);
+    for (const stream of ["stdout", "stderr"] as const) {
+      const result = await run(stream);
+      expect(result).toContain("status: completed");
+      expect(result).toContain("static kept");
+      expect(result).toContain("pipe False");
+      expect(result).toContain(`${stream} [REDACTED]`);
+      const spill = result.match(/^output_path: (.+)$/mu)?.[1];
+      expect(spill).toBeDefined();
+      const written = readFileSync(spill!, "utf8");
+      expect(written).toContain(`${stream} [REDACTED]`);
+      expect(JSON.stringify([result, written, processes.snapshots()])).not.toContain(secret);
+    }
     granted = false;
-    expect(await run()).toContain("out missing");
+    expect(await run("stdout")).toContain("stdout missing");
   } finally {
     await processes.stop();
     await pipe.close();
