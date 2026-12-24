@@ -20,6 +20,21 @@ test("pinned installer stages before shutdown and promotes before registration",
  expect(adapter.installUtil(util)).not.toContain('ExecWait');
  expect(()=>adapter.installUtil(util.replace('Function GetInQuotes','Function changed'))).toThrow('template changed');
 });
+test("the shared installer removes only the staged VC++ setup after Office prerequisites pass",()=>{
+ const prerequisites=readFileSync("apps/desktop/resources/office-prerequisites.nsh","utf8");
+ expect(prerequisites).toContain('!define LXE_VC_REDIST_FILE "resources\\runtime\\office\\vc_redist.x64.exe"');
+ const source=readFileSync("apps/desktop/resources/update-installer.nsh","utf8");
+ const stage=source.match(/!macro LxeStageApplication\b([\s\S]*?)!macroend/)![1];
+ const extracted=stage.indexOf("!insertmacro installApplicationFiles");
+ const checked=stage.indexOf("Call LxeOfficePrerequisites");
+ const cleanup=stage.indexOf('DeleteFileW(w "$LxeStage\\${LXE_VC_REDIST_FILE}")');
+ expect(extracted).toBeGreaterThan(0);
+ expect(checked).toBeGreaterThan(extracted);
+ expect(cleanup).toBeGreaterThan(checked);
+ expect(cleanup).toBeLessThan(stage.indexOf("StrCpy $INSTDIR $LxeFinal"));
+ expect(stage.slice(cleanup)).not.toMatch(/\b(?:Abort|Quit|SetRebootFlag)\b/);
+});
+
 test("manual installations retain the directory page and update skips it without replacing /D",()=>{
  const result=adapter.assisted(readFileSync(join(templates,"assistedInstaller.nsh"),"utf8"));
  expect(result).toContain("MUI_PAGE_DIRECTORY");expect(result).toContain("Function LxeDirectoryPagePre");

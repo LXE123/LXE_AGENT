@@ -4,6 +4,7 @@ $q = Get-Content -LiteralPath $Qualification -Raw -Encoding UTF8 | ConvertFrom-J
 if (-not $q.appId.StartsWith('com.lxe.agent.updatequalification.') -or -not $q.cache.StartsWith('lxe-update-qualification-')) { throw 'Isolated qualification identity required' }
 $install = [string]$q.installRoot
 $cache = Join-Path $env:LOCALAPPDATA $q.cache
+$vcSetup = 'resources\runtime\office\vc_redist.x64.exe'
 function Assert([bool]$condition,[string]$message) { if (-not $condition) { throw $message } }
 function Wait-Removed([string]$path) {
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
@@ -18,6 +19,10 @@ function Install([string]$file,[bool]$update=$false,[string]$root=$install,[stri
     $arguments += ' "/D=' + $root + '"'
     $process = Start-Process -FilePath $file -ArgumentList $arguments -Wait -PassThru
     Assert ($process.ExitCode -eq 0) "Installer exit code: $($process.ExitCode)"
+    if ($file -ne $q.artifacts[0]) {
+        Assert (-not (Test-Path -LiteralPath (Join-Path $root $vcSetup))) "VC++ setup left in $root (update=$update)"
+        Assert (Test-Path -LiteralPath (Join-Path $root 'resources\runtime\office\node_modules\@deepseek-ai\libreoffice-kit\lib\cli.js')) "Office CLI missing in $root"
+    }
     Write-Host "Installed $file"
 }
 # The old template's Shell CopyFiles can prompt when reinstalling over its cache.
@@ -25,6 +30,8 @@ function Install([string]$file,[bool]$update=$false,[string]$root=$install,[stri
 if (Test-Path -LiteralPath $cache) { Remove-Item -LiteralPath $cache -Recurse -Force }
 Install $q.artifacts[0]
 Assert (Test-Path -LiteralPath (Join-Path $install ($q.productName + '.exe'))) 'Isolated application was not installed'
+# All three installers use the same payload. The legacy template keeps the offline setup.
+$oldSetup = (Get-FileHash -LiteralPath (Join-Path $install $vcSetup) -Algorithm SHA256).Hash
 [IO.Directory]::CreateDirectory((Join-Path $install 'var\db')) | Out-Null
 [IO.Directory]::CreateDirectory((Join-Path $install 'var\workspace')) | Out-Null
 [IO.File]::WriteAllText((Join-Path $install 'var\settings.json'), '{"qualification":true}')
@@ -98,6 +105,7 @@ try {
 }
 Assert ((Get-FileHash -LiteralPath $appFile -Algorithm SHA512).Hash -eq $oldProgram) 'Staged lock changed the old program'
 Assert ((Get-FileHash -LiteralPath $asarFile -Algorithm SHA512).Hash -eq $oldAsar) 'Staged lock changed the old application payload'
+Assert ((Get-FileHash -LiteralPath (Join-Path $install $vcSetup) -Algorithm SHA256).Hash -eq $oldSetup) 'Failed upgrade changed the old VC++ setup'
 Assert ((Data-Hashes) -eq $before) 'Staged lock changed var'
 $leftovers = @(Transaction-Leftovers $install)
 Assert ($leftovers.Count -eq 1 -and $leftovers[0] -eq $stage.Name) "Expected only the stage to remain: $($leftovers -join ', ')"
