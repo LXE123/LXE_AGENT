@@ -65,7 +65,10 @@ async def execute(arguments):
                   'time_scope': '当前快照' if r == 'inventory_sales_snapshot' else REPORTS[r]+'（平台页面快捷筛选，不推断为签收日期）',
                   'completed_batches':0,'exported_document_count':0} for r in reports]
         async with asyncio.timeout(TIME_BUDGET):
-            context = await get_auth_context(purpose='brazil_overseas_export')
+            context = await get_auth_context(
+                purpose='brazil_overseas_export',
+                require_member_cookie=any(report != 'inventory_sales_snapshot' for report in reports),
+            )
             client = BrazilClient(context)
             with warehouse_export_lock(context.account):
                 folder = dataset_dir("mabang_brazil_exports", account_digest(context.account)[:12], uuid.uuid4().hex[:12])

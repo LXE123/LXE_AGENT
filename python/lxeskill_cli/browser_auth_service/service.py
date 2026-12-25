@@ -18,7 +18,10 @@ from playwright.sync_api import sync_playwright
 from shared.logging import get_logger
 from shared.process_lock import interprocess_lock
 from shared.repository import state_root
-from services.mabang.auth_constants import MABANG_MEMCACHE_COOKIE_NAME, PRIVATE_AMZ_HOST, PRIVATE_AMZ_REQUIRED_COOKIE_NAMES
+from services.mabang.auth_constants import (
+    COOKIE_EXPIRY_SKEW_SECONDS, MABANG_MEMCACHE_COOKIE_NAME, PRIVATE_AMZ_HOST, PRIVATE_AMZ_REQUIRED_COOKIE_NAMES,
+)
+from services.mabang.cookies import member_cookie_value
 from services.mabang import config as mabang_settings
 
 from . import config as auth_settings
@@ -28,7 +31,7 @@ logger = get_logger(__name__)
 
 PHPSESSID_COOKIE_NAME = "PHPSESSID"
 PHPSESSID_HOST = "private.mabangerp.com"
-PHPSESSID_EXPIRY_SKEW_SECONDS = 300
+PHPSESSID_EXPIRY_SKEW_SECONDS = COOKIE_EXPIRY_SKEW_SECONDS
 LOGIN_URL = "https://private.mabangerp.com/index.htm"
 FBA_HOME_URL = "https://private.mabangerp.com/"
 FBA_LOGISTICS_TOKEN_TARGET_URL = "https://private.mabangerp.com/index.php?mod=main.fbaCargo&platform=amazon&version=1"
@@ -197,7 +200,7 @@ def refresh_auth(account: str = "") -> dict[str, Any]:
         raise _refresh_error(stage="browser", current_url="", cause=exc) from exc
 
 
-def ensure_auth(account: str = "") -> dict[str, Any]:
+def ensure_auth(account: str = "", *, require_member_cookie: bool = False) -> dict[str, Any]:
     """Refresh incomplete auth once while coalescing concurrent callers."""
     try:
         resolved_account = _resolve_account(account)
@@ -222,6 +225,8 @@ def ensure_auth(account: str = "") -> dict[str, Any]:
                 if not payload:
                     raise RuntimeError("本地认证状态不存在")
                 _require_complete_auth_material(payload)
+                if require_member_cookie and not member_cookie_value(_parse_cookies_by_domain(payload)):
+                    raise RuntimeError(f"主站缺少有效的 {MABANG_MEMCACHE_COOKIE_NAME}")
             except Exception as state_error:
                 logger.info(
                     f"[BrowserAuth] ensure status=refresh account={_mask_account(resolved_account)} "

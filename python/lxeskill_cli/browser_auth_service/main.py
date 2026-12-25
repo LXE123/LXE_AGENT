@@ -31,6 +31,7 @@ def main() -> int:
     refresh_parser.add_argument("--account", default="")
     ensure_parser = subparsers.add_parser("ensure")
     ensure_parser.add_argument("--account", default="")
+    ensure_parser.add_argument("--require-member-cookie", action="store_true")
 
     args = parser.parse_args()
 
@@ -38,7 +39,7 @@ def main() -> int:
         if args.command == "refresh":
             result = refresh_auth(account=args.account)
         elif args.command == "ensure":
-            result = ensure_auth(account=args.account)
+            result = ensure_auth(account=args.account, require_member_cookie=args.require_member_cookie)
         else:
             raise ValueError(f"未知命令: {args.command}")
         json.dump(result, sys.stdout, ensure_ascii=False)

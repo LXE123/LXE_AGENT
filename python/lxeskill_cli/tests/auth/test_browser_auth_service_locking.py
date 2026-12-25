@@ -110,6 +110,32 @@ def test_consecutive_refreshes_are_never_coalesced(tmp_path, monkeypatch) -> Non
     assert calls == 2
 
 
+def test_member_ensure_rechecks_main_host_under_lock_without_changing_basic_auth(tmp_path, monkeypatch):
+    state = tmp_path / "state.json"
+    payload = _complete_payload()
+    member = service.MABANG_MEMCACHE_COOKIE_NAME
+    payload["cookies"].extend([
+        {"name": member, "domain": service.PRIVATE_AMZ_HOST, "value": "sibling", "expires": -1},
+        {"name": member, "domain": service.PHPSESSID_HOST, "value": "old", "expires": time.time() + 60},
+    ])
+    service._write_storage_state_payload(state, payload)
+    calls = []
+
+    def refresh(**kwargs):
+        calls.append("refresh")
+        payload["cookies"].append({"name": member, "domain": ".mabangerp.com", "value": "fresh", "expires": -1})
+        service._write_storage_state_payload(state, payload)
+        return {"success": True, "source": "refresh"}
+
+    monkeypatch.setattr(service, "_state_file", lambda account: state)
+    monkeypatch.setattr(service, "_resolve_password", lambda: "test-password")
+    monkeypatch.setattr(service, "_refresh_auth", refresh)
+    assert service.ensure_auth("test")["source"] == "coalesced"
+    assert service.ensure_auth("test", require_member_cookie=True)["source"] == "refresh"
+    assert service.ensure_auth("test", require_member_cookie=True)["source"] == "coalesced"
+    assert calls == ["refresh"]
+
+
 def test_consecutive_ensure_calls_refresh_once_then_coalesce(tmp_path, monkeypatch) -> None:
     state_file = tmp_path / "account-a" / "state.json"
     state_file.parent.mkdir(parents=True)

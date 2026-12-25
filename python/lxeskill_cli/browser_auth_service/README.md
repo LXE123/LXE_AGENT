@@ -78,9 +78,14 @@ BROWSER_AUTH_HEADLESS=0 uv run --frozen python -m browser_auth_service.main refr
 库存 SKU 页面加载后每 250 毫秒检查一次，最多等待 12 秒。主站会话有效且 `private-amz` 的
 `PHPSESSID`、`signed`、`route` 齐全时就继续。会员 Cookie 可能只在主站下发，
 `private-amz` 上的 `MABANG_ERP_PRO_MEMBERINFO_LOGIN_COOKIE` 和 `MABANG_ERP_PRO_MEMBERINFO_LOGIN_PLUS`
-有就保留，缺少时不阻断认证。需要 `memcacheKey` 的导出仍单独检查它。
+有就保留，缺少时不阻断认证。
 FBA 仍等待目标域的 `freeToken`，WMS 跳转和最后 1 秒等待保持原样。
 遇到验证码、短信验证或登录失败，保留脱敏后的真实响应，不自动重复提交。
+
+需要 `memcacheKey` 或 `cMKey` 的业务（MSKU 明细、店铺 MSKU、店铺列表、库存 SKU 导出及巴西调拨）
+优先使用 `private.mabangerp.com` 上的有效会员 Cookie，也接受匹配主站的父域 Cookie。
+缺失、过期或将在 5 分钟内过期时，业务在提交前调用一次内部 `ensure --require-member-cookie`，
+再读取并校验新状态。仍不可用时停止。单独导出巴西库存动销、深圳仓库存和 WMS 装箱单无需这项检查。
 
 业务请求发现本地状态缺失、过期或不完整时，通过内部 `ensure` 命令自动恢复。`ensure` 会在账户锁内
 重新读取状态：第一个调用者执行完整刷新，并发等待者复用它写入的新状态，不再重复启动浏览器。

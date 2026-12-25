@@ -68,7 +68,9 @@ def format_auth_failure(payload: dict[str, Any], *, operation: str) -> str:
     return result
 
 
-def _run_auth_command(command_name: str, account: str, *, failure_operation: str) -> dict[str, Any]:
+def _run_auth_command(
+    command_name: str, account: str, *, failure_operation: str, require_member_cookie: bool = False,
+) -> dict[str, Any]:
     command = [
         sys.executable,
         "-m",
@@ -77,6 +79,8 @@ def _run_auth_command(command_name: str, account: str, *, failure_operation: str
     ]
     if str(account or "").strip():
         command.extend(["--account", str(account).strip()])
+    if require_member_cookie:
+        command.append("--require-member-cookie")
 
     completed = subprocess.run(
         command,
@@ -115,12 +119,14 @@ def refresh_auth_sync(account: str = "") -> dict[str, Any]:
     return payload
 
 
-def ensure_auth_sync(account: str = "") -> dict[str, Any]:
+def ensure_auth_sync(account: str = "", *, require_member_cookie: bool = False) -> dict[str, Any]:
     masked_account = _mask_account(account)
     logger.info(
         f"[BrowserAuthClient] 调用 browser_auth_service 自动认证: account={masked_account}"
     )
-    payload = _run_auth_command("ensure", account, failure_operation="自动认证")
+    payload = _run_auth_command(
+        "ensure", account, failure_operation="自动认证", require_member_cookie=require_member_cookie,
+    )
     logger.info(
         f"[BrowserAuthClient] browser_auth_service 自动认证成功: "
         f"account={masked_account} source={payload.get('source')} "
@@ -156,10 +162,11 @@ async def refresh_auth(account: str = "") -> dict[str, Any]:
     )
 
 
-async def ensure_auth(account: str = "") -> dict[str, Any]:
+async def ensure_auth(account: str = "", *, require_member_cookie: bool = False) -> dict[str, Any]:
     return await asyncio.to_thread(
         ensure_auth_sync,
         account,
+        require_member_cookie=require_member_cookie,
     )
 
 

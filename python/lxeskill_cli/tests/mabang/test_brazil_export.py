@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 from openpyxl import Workbook
 from services.mabang.auth import MabangAuthContext
+from services.mabang.auth_constants import MABANG_MEMCACHE_COOKIE_NAME, PRIVATE_HOST, PRIVATE_AMZ_HOST
 from services.mabang.brazil_overseas import workflow, parsing, workbooks, client
 from services.mabang.brazil_overseas.contracts import ALLOCATION_EXPORT_FIELDS
 from services.mabang.brazil_overseas.errors import BrazilError, diagnostic
@@ -150,6 +151,19 @@ def test_inventory_total_change_not_published(monkeypatch,tmp_path):
     assert result['error']['code']=='total_changed' and not result['artifacts']
 
 
+def test_nonempty_inventory_without_search_token_stops_before_download(monkeypatch, tmp_path):
+    fake = setup_client(monkeypatch, tmp_path)
+    del fake.inventory_search.return_value['searchToken']
+    # Exercise the real download guard, replacing only the HTTP transport.
+    real, session = http_client(monkeypatch, [])
+    fake.inventory_download = real.inventory_download
+    result = workflow.run({'params': {'reports': [INVENTORY]}})
+    assert not result['success'] and result['error']['code'] == 'invalid_search_token'
+    assert result['tasks'][0]['status'] == 'failed' and not result['artifacts']
+    session.get.assert_not_called()
+    assert not any(p.is_file() for p in (tmp_path / 'artifacts').rglob('*'))
+
+
 def test_empty_inventory_does_not_require_token_or_download(monkeypatch, tmp_path):
     fake = setup_client(monkeypatch, tmp_path)
     fake.inventory_search.return_value = {'message': ''}
@@ -289,7 +303,9 @@ def test_missing_auth_is_restored_before_export(monkeypatch, tmp_path):
     from services.mabang import auth
     from browser_auth_service.client import BrowserAuthClientError
     fake = setup_client(monkeypatch, tmp_path)
-    context = MabangAuthContext('test', 'file', {}, '', '')
+    context = MabangAuthContext('test', 'file', {
+        PRIVATE_HOST: [{'name': MABANG_MEMCACHE_COOKIE_NAME, 'value': 'fresh', 'expires': -1}],
+    }, '', '')
     read = AsyncMock(side_effect=[BrowserAuthClientError('state expired'), context])
     ensure = AsyncMock()
     monkeypatch.setattr(auth, '_read_auth_context', read)
@@ -304,7 +320,36 @@ def test_missing_auth_is_restored_before_export(monkeypatch, tmp_path):
     fake.allocation_search.side_effect = search
     result = workflow.run({'params': {'reports': [PENDING]}})
     assert result['success']
-    ensure.assert_awaited_once_with(account='test', purpose='brazil_overseas_export')
+    ensure.assert_awaited_once_with(account='test', purpose='brazil_overseas_export', require_member_cookie=True)
+
+
+@pytest.mark.parametrize('restored', [True, False])
+def test_allocation_recovers_member_cookie_once_before_any_submission(monkeypatch, tmp_path, restored):
+    from services.mabang import auth
+    fake = setup_client(monkeypatch, tmp_path)
+    amz_only = MabangAuthContext('test', 'file', {
+        PRIVATE_AMZ_HOST: [{'name': MABANG_MEMCACHE_COOKIE_NAME, 'value': 'other', 'expires': -1}],
+    }, '', '')
+    fresh = MabangAuthContext('test', 'file', {
+        PRIVATE_HOST: [{'name': MABANG_MEMCACHE_COOKIE_NAME, 'value': 'fresh', 'expires': -1}],
+    }, '', '')
+    read = AsyncMock(side_effect=[amz_only, fresh if restored else amz_only])
+    ensure = AsyncMock()
+    monkeypatch.setattr(auth, '_read_auth_context', read)
+    monkeypatch.setattr(auth, 'ensure_auth', ensure)
+    monkeypatch.setattr(auth.mabang_settings, 'MABANG_ACCOUNT', 'test')
+    monkeypatch.setattr(workflow, 'get_auth_context', auth.get_auth_context)
+    fake.allocation_search.side_effect = lambda kind, page: listing(1, page)
+    result = workflow.run({'params': {'reports': [PENDING]}})
+    ensure.assert_awaited_once_with(account='test', require_member_cookie=True)
+    assert read.await_count == 2
+    if restored:
+        assert result['success'], result
+        fake.allocation_download.assert_awaited_once_with(['1'])
+    else:
+        assert result['error']['code'] == 'login_required' and not result['artifacts']
+        fake.allocation_search.assert_not_awaited()
+        fake.allocation_download.assert_not_awaited()
 
 
 def test_auth_failure_stops_before_any_business_request(monkeypatch, tmp_path):

@@ -5,8 +5,8 @@ import time
 from urllib.parse import urlsplit
 import aiohttp
 from shared.infra.net import erp_http_session, external_http_session
-from services.mabang.cookies import build_cookie_header, extract_named_cookies
-from services.mabang.auth_constants import MABANG_MEMCACHE_COOKIE_NAME
+from services.mabang.cookies import build_cookie_header, member_cookie_value
+from services.mabang.auth_constants import PRIVATE_AMZ_HOST, PRIVATE_HOST
 from services.mabang.export_common import request_headers
 from .contracts import inventory_form, allocation_form, _export_form_data
 from .errors import BrazilError, diagnostic
@@ -19,9 +19,9 @@ MAX_BYTES = 100_000_000
 class BrazilClient:
     def __init__(self, context):
         self.context = context
-        self.cookie = build_cookie_header(context.cookies_by_domain, request_host='private-amz.mabangerp.com')
-        self.private_cookie = build_cookie_header(context.cookies_by_domain, request_host='private.mabangerp.com', extra_cookies={'exportv2': '2'})
-        self.memcache = extract_named_cookies(context.cookies_by_domain, (MABANG_MEMCACHE_COOKIE_NAME,)).get(MABANG_MEMCACHE_COOKIE_NAME, '')
+        self.cookie = build_cookie_header(context.cookies_by_domain, request_host=PRIVATE_AMZ_HOST)
+        self.private_cookie = build_cookie_header(context.cookies_by_domain, request_host=PRIVATE_HOST, extra_cookies={'exportv2': '2'})
+        self.memcache = member_cookie_value(context.cookies_by_domain)
         self.secrets = [context.account, context.free_token, context.wms_cookie_header, self.cookie, self.private_cookie, self.memcache]
         self.secrets.extend(str(c.get('value', '')) for items in context.cookies_by_domain.values() for c in items)
         self.last_request = 0.0

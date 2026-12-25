@@ -25,7 +25,7 @@ from shared.filesystem import (
 from shared.datasets import dataset_dir
 
 from .auth import get_auth_context, refresh_mabang_auth
-from .cookies import build_cookie_header, extract_named_cookies
+from .cookies import build_cookie_header, member_cookie_value
 from .errors import MabangAuthError, MabangBusinessError, MabangRequestError
 
 DEFAULT_STOCK_EXPORT_URL = "https://private.mabangerp.com/index.php?mod=export.doStockExportFile"
@@ -183,7 +183,7 @@ async def _read_stock_export_json(resp: Any, *, action: str) -> dict[str, Any]:
 
 
 async def _resolve_private_auth() -> tuple[str, str]:
-    context = await get_auth_context()
+    context = await get_auth_context(purpose="stock_sku_export", require_member_cookie=True)
     cookie_header = build_cookie_header(
         context.cookies_by_domain,
         request_host=PRIVATE_HOST,
@@ -192,8 +192,7 @@ async def _resolve_private_auth() -> tuple[str, str]:
     if not cookie_header:
         raise StockSkuExportAuthError("未获取到 private.mabangerp.com Cookie")
 
-    values = extract_named_cookies(context.cookies_by_domain, (MEMCACHE_COOKIE_NAME,))
-    memcache_key = str(values.get(MEMCACHE_COOKIE_NAME) or "").strip()
+    memcache_key = member_cookie_value(context.cookies_by_domain)
     if not memcache_key:
         raise StockSkuExportAuthError(f"缺少关键 Cookie: {MEMCACHE_COOKIE_NAME}")
     return cookie_header, memcache_key

@@ -1,6 +1,10 @@
 from __future__ import annotations
 
-from typing import Any
+import math
+import time
+
+from .auth_constants import COOKIE_EXPIRY_SKEW_SECONDS, MABANG_MEMCACHE_COOKIE_NAME, PRIVATE_HOST
+
 
 def _normalize_domain(value: str) -> str:
     return str(value or "").strip().lstrip(".").lower()
@@ -21,60 +25,61 @@ def _specificity_score(host: str, domain: str) -> tuple[int, int]:
     )
 
 
-def build_cookie_header(
+def _usable_cookie(cookie: dict, name: str, now: float) -> bool:
+    # Browser sessions use -1 for session cookies. Older in-memory callers omit expires.
+    try:
+        expires = float(cookie.get("expires", -1))
+    except (TypeError, ValueError, OverflowError):
+        return False
+    skew = COOKIE_EXPIRY_SKEW_SECONDS if name == MABANG_MEMCACHE_COOKIE_NAME else 0
+    return expires == -1 or (math.isfinite(expires) and expires > now + skew)
+
+
+def _selected_cookies(
     cookies_by_domain: dict[str, list] | None,
-    request_host: str | None = None,
-    extra_cookies: dict[str, str] | None = None,
-) -> str:
+    request_host: str | None,
+) -> dict[str, str]:
     host = _normalize_domain(request_host or "")
-    candidates = []
-    seq = 0
+    now = time.time()
+    selected: dict[str, str] = {}
+    scores: dict[str, tuple[int, int]] = {}
     for domain_key, items in (cookies_by_domain or {}).items():
         for cookie in items or []:
             if not isinstance(cookie, dict):
                 continue
             name = str(cookie.get("name") or "").strip()
             value = cookie.get("value")
-            if not name or value is None:
+            if not name or value is None or not str(value).strip() or not _usable_cookie(cookie, name, now):
                 continue
             domain = _normalize_domain(cookie.get("domain") or domain_key)
             if host and not _domain_matches_host(host, domain):
                 continue
-            candidates.append(
-                {
-                    "name": name,
-                    "value": str(value),
-                    "domain": domain,
-                    "score": _specificity_score(host, domain) if host else (0, 0),
-                    "seq": seq,
-                }
-            )
-            seq += 1
-
-    picked: dict[str, dict[str, Any]] = {}
-    for item in candidates:
-        current = picked.get(item["name"])
-        if current is None or item["score"] > current["score"]:
-            picked[item["name"]] = item
-
-    ordered = sorted(picked.values(), key=lambda item: item["seq"])
-    if extra_cookies:
-        existing_names = {item["name"] for item in ordered}
-        for name, value in extra_cookies.items():
-            cookie_name = str(name or "").strip()
-            if not cookie_name:
+            score = _specificity_score(host, domain) if host else (0, 0)
+            if name in scores and score <= scores[name]:
                 continue
-            cookie_value = str(value or "")
-            if cookie_name in existing_names:
-                for item in ordered:
-                    if item["name"] == cookie_name:
-                        item["value"] = cookie_value
-                        break
-            else:
-                ordered.append({"name": cookie_name, "value": cookie_value, "seq": len(ordered)})
-                existing_names.add(cookie_name)
+            scores[name] = score
+            # Preserve the order of the winning cookies in the browser snapshot.
+            selected.pop(name, None)
+            selected[name] = str(value)
+    return selected
 
-    return "; ".join(f"{item['name']}={item['value']}" for item in ordered)
+
+def _request_cookies(cookies_by_domain, request_host, extra_cookies) -> dict[str, str]:
+    selected = _selected_cookies(cookies_by_domain, request_host)
+    for name, value in (extra_cookies or {}).items():
+        name = str(name or "").strip()
+        if name:
+            selected[name] = str(value or "")
+    return selected
+
+
+def build_cookie_header(
+    cookies_by_domain: dict[str, list] | None,
+    request_host: str | None = None,
+    extra_cookies: dict[str, str] | None = None,
+) -> str:
+    selected = _request_cookies(cookies_by_domain, request_host, extra_cookies)
+    return "; ".join(f"{name}={value}" for name, value in selected.items())
 
 
 def list_cookie_names(
@@ -82,40 +87,23 @@ def list_cookie_names(
     request_host: str | None = None,
     extra_cookies: dict[str, str] | None = None,
 ) -> list[str]:
-    header = build_cookie_header(
-        cookies_by_domain=cookies_by_domain,
-        request_host=request_host,
-        extra_cookies=extra_cookies,
-    )
-    result: list[str] = []
-    seen = set()
-    for part in header.split(";"):
-        token = part.strip()
-        if "=" not in token:
-            continue
-        name = token.split("=", 1)[0].strip()
-        if not name or name in seen:
-            continue
-        seen.add(name)
-        result.append(name)
-    return result
+    return list(_request_cookies(cookies_by_domain, request_host, extra_cookies))
 
 
 def extract_named_cookies(
     cookies_by_domain: dict[str, list] | None,
     names: tuple[str, ...] | list[str],
+    *,
+    request_host: str | None = None,
 ) -> dict[str, str]:
     wanted = {str(name or "").strip() for name in names if str(name or "").strip()}
-    found: dict[str, str] = {}
-    if not wanted:
-        return found
+    selected = _selected_cookies(cookies_by_domain, request_host)
+    return {name: value.strip() for name, value in selected.items() if name in wanted}
 
-    for items in (cookies_by_domain or {}).values():
-        for cookie in items or []:
-            if not isinstance(cookie, dict):
-                continue
-            name = str(cookie.get("name") or "").strip()
-            value = str(cookie.get("value") or "").strip()
-            if name in wanted and value and name not in found:
-                found[name] = value
-    return found
+
+def member_cookie_value(
+    cookies_by_domain: dict[str, list] | None,
+    name: str = MABANG_MEMCACHE_COOKIE_NAME,
+) -> str:
+    """Both memcacheKey and cMKey come from the ERP main host."""
+    return extract_named_cookies(cookies_by_domain, (name,), request_host=PRIVATE_HOST).get(name, "")

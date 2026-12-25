@@ -30,21 +30,25 @@ def test_browser_auth_main_writes_only_one_final_json_line_to_stdout(monkeypatch
     assert json.loads(lines[0])["source"] == "refresh"
 
 
-def test_browser_auth_main_ensure_writes_secret_free_summary(monkeypatch, capsys) -> None:
-    monkeypatch.setattr(
-        browser_auth_service,
-        "ensure_auth",
-        lambda account="": {
-            "success": True,
-            "account": account,
-            "source": "coalesced",
-            "final_url": "",
-            "state_written": False,
-        },
-    )
-    monkeypatch.setattr(browser_auth_main.sys, "argv", ["browser_auth_service", "ensure", "--account", "account-a"])
+@pytest.mark.parametrize("require_member", [False, True])
+def test_browser_auth_main_ensure_writes_secret_free_summary(monkeypatch, capsys, require_member) -> None:
+    from unittest.mock import Mock
+
+    ensure = Mock(return_value={
+        "success": True,
+        "account": "account-a",
+        "source": "coalesced",
+        "final_url": "",
+        "state_written": False,
+    })
+    monkeypatch.setattr(browser_auth_service, "ensure_auth", ensure)
+    argv = ["browser_auth_service", "ensure", "--account", "account-a"]
+    if require_member:
+        argv.append("--require-member-cookie")
+    monkeypatch.setattr(browser_auth_main.sys, "argv", argv)
 
     assert browser_auth_main.main() == 0
+    ensure.assert_called_once_with(account="account-a", require_member_cookie=require_member)
     lines = [line for line in capsys.readouterr().out.splitlines() if line.strip()]
     assert len(lines) == 1
     payload = json.loads(lines[0])
@@ -61,7 +65,7 @@ def test_browser_auth_main_ensure_writes_secret_free_summary(monkeypatch, capsys
 
 
 def test_unexpected_auth_error_preserves_redacted_cause_without_guessing_browser(monkeypatch, capsys):
-    def failed_ensure(account=""):
+    def failed_ensure(account="", *, require_member_cookie=False):
         raise OSError("Cannot open auth state directory; ticket=private-ticket")
 
     monkeypatch.setattr(browser_auth_service, "ensure_auth", failed_ensure)
@@ -101,7 +105,8 @@ def test_refresh_auth_sync_uses_single_refresh_command_and_inherits_stderr(monke
     assert result["state_written"] is True
 
 
-def test_ensure_auth_sync_uses_internal_ensure_command(monkeypatch) -> None:
+@pytest.mark.parametrize("require_member", [False, True])
+def test_ensure_auth_sync_uses_internal_ensure_command(monkeypatch, require_member) -> None:
     calls: list[tuple[list[str], dict]] = []
 
     def fake_run(command: list[str], **kwargs):
@@ -117,10 +122,10 @@ def test_ensure_auth_sync_uses_internal_ensure_command(monkeypatch) -> None:
 
     monkeypatch.setattr(browser_auth_client.subprocess, "run", fake_run)
 
-    result = browser_auth_client.ensure_auth_sync("account-a")
+    result = browser_auth_client.ensure_auth_sync("account-a", require_member_cookie=require_member)
 
     command, kwargs = calls[0]
-    assert command[-3:] == ["ensure", "--account", "account-a"]
+    assert command[3:] == ["ensure", "--account", "account-a"] + (["--require-member-cookie"] if require_member else [])
     assert "refresh" not in command
     assert "stderr" not in kwargs
     assert kwargs["stdout"] is browser_auth_client.subprocess.PIPE
