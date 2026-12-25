@@ -73,7 +73,7 @@ def setup_client(monkeypatch,tmp_path):
     fake.diagnostic=diagnostic
     fake.allocation_search=AsyncMock(side_effect=lambda kind,page: listing(23,page))
     fake.allocation_download=AsyncMock(return_value=b'original-xls')
-    fake.inventory_search=AsyncMock(return_value={'message':'<ul><a class="shopStock" data-id="1">SKU</a><li class="warehouseIds" data-id="1072376">巴西海外仓</li></ul>'})
+    fake.inventory_search=AsyncMock(return_value={'searchToken':'current-search','message':'<ul><a class="shopStock" data-id="1">SKU</a><li class="warehouseIds" data-id="1072376">巴西海外仓</li></ul>'})
     fake.inventory_page=AsyncMock(return_value={'pageHtml':paged(1,1,50)})
     fake.inventory_download=AsyncMock(return_value=b'original-xlsx')
     monkeypatch.setattr(workflow,'get_auth_context',AsyncMock(return_value=MabangAuthContext('test','test',{},'', '')))
@@ -101,6 +101,8 @@ def test_inventory_workbook_published_at_long_display_path(monkeypatch, long_dir
     fake.inventory_download.return_value = body
     result = workflow.run({"params": {"reports": [INVENTORY]}})
     assert result["success"], result
+    fake.inventory_download.assert_awaited_once_with(search_token="current-search")
+    assert "current-search" not in json.dumps(result)
     artifact, = result["artifacts"]
     folder = Path(artifact["path"]).parent
     digest = workflow.account_digest("test")
@@ -146,6 +148,15 @@ def test_inventory_total_change_not_published(monkeypatch,tmp_path):
     fake.inventory_page.side_effect=[{'pageHtml':paged(1,1,50)},{'pageHtml':paged(2,1,50)}]
     result=workflow.run({'params':{'reports':[INVENTORY]}})
     assert result['error']['code']=='total_changed' and not result['artifacts']
+
+
+def test_empty_inventory_does_not_require_token_or_download(monkeypatch, tmp_path):
+    fake = setup_client(monkeypatch, tmp_path)
+    fake.inventory_search.return_value = {'message': ''}
+    fake.inventory_page.return_value = {'pageHtml': paged(0, size=50)}
+    result = workflow.run({'params': {'reports': [INVENTORY]}})
+    assert result['success'] and not result['artifacts']
+    fake.inventory_download.assert_not_awaited()
 
 
 def test_real_xlsx_parser_warehouse_total_sample_and_bytes(tmp_path):
@@ -211,6 +222,32 @@ def http_client(monkeypatch,responses):
     monkeypatch.setattr(client.asyncio,'sleep',AsyncMock())
     context=MabangAuthContext('test','test',{'.mabangerp.com':[{'name':'PHPSESSID','value':'secret-value','domain':'.mabangerp.com'}]},'token-secret','')
     return client.BrazilClient(context),session
+
+
+def test_inventory_export_forwards_search_token_as_query_parameter(monkeypatch):
+    token = 'current+/&=?token'
+    c, session = http_client(monkeypatch, [Response(200, b'original-xlsx')])
+    assert asyncio.run(c.inventory_download(search_token=token)) == b'original-xlsx'
+    args, kwargs = session.get.call_args
+    assert args == (client.AMZ + '/index.php?mod=warehouse.doexportwarehousestock',)
+    assert kwargs['params'] == {'flag': '1', 'showRmbColumn': '0', 'searchToken': token}
+    assert not kwargs['allow_redirects']
+
+
+@pytest.mark.parametrize('token', [None, '', '  ', 123])
+def test_invalid_inventory_token_stops_before_export(monkeypatch, token):
+    c, session = http_client(monkeypatch, [])
+    with pytest.raises(BrazilError, match='searchToken'):
+        asyncio.run(c.inventory_download(search_token=token))
+    session.get.assert_not_called()
+
+
+def test_inventory_download_redacts_token_and_preserves_server_error(monkeypatch):
+    c, session = http_client(monkeypatch, [Response(403, b'actual denied for current-secret')])
+    with pytest.raises(BrazilError, match='actual denied') as error:
+        asyncio.run(c.inventory_download(search_token='current-secret'))
+    assert 'current-secret' not in str(error.value)
+    session.get.assert_called_once()
 
 
 @pytest.mark.parametrize('status,code',[(401,'login_required'),(403,'forbidden'),(429,'rate_limited'),(302,'http_error'),(500,'http_error')])

@@ -31,7 +31,7 @@ class BrazilClient:
     def diagnostic(self, value):
         return diagnostic(value, self.secrets)
 
-    async def request(self, base, mod, *, data=None, json_result=True, query=False, external_url=None):
+    async def request(self, base, mod, *, data=None, params=None, json_result=True, query=False, external_url=None):
         url = external_url or f'{base}/index.php?mod={mod}'
         headers = {} if external_url else request_headers(self.private_cookie if base == PRIVATE else self.cookie, origin=base, referer=base+'/')
         session = external_http_session if external_url else erp_http_session
@@ -42,6 +42,8 @@ class BrazilClient:
             try:
                 method = session.get if data is None else session.post
                 kwargs = {'headers': headers, 'allow_redirects': False, 'timeout': aiohttp.ClientTimeout(total=60)}
+                if params is not None:
+                    kwargs['params'] = params
                 if data is not None:
                     kwargs['data'] = data
                 async with method(url, **kwargs) as response:
@@ -78,8 +80,15 @@ class BrazilClient:
     async def inventory_page(self):
         return await self.request(AMZ, 'warehouse.getSearchWarehouseStockPage', data={'page':'1','rowsPerPage':'50'}, query=True)
 
-    async def inventory_download(self):
-        return await self.request(AMZ, 'warehouse.doexportwarehousestock&flag=1&showRmbColumn=0', json_result=False)
+    async def inventory_download(self, *, search_token):
+        if not isinstance(search_token, str) or not search_token.strip():
+            raise BrazilError('invalid_search_token', '库存查询未返回有效的 searchToken，已停止导出')
+        self.secrets.append(search_token)
+        return await self.request(
+            AMZ, 'warehouse.doexportwarehousestock',
+            params={'flag': '1', 'showRmbColumn': '0', 'searchToken': search_token},
+            json_result=False,
+        )
 
     async def allocation_search(self, kind, page):
         form = [(k, str(page) if k == 'page' else v) for k,v in allocation_form(kind)]

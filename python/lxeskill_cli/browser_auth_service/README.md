@@ -75,7 +75,10 @@ BROWSER_AUTH_HEADLESS=0 uv run --frozen python -m browser_auth_service.main refr
 登录提交后等待真实登录响应成功、页面离开登录流程且 ERP 会话 Cookie 有效，最多等待 40 秒。
 若 Chromium 返回已实测的 `Network.getResponseBody: No resource with given identifier found` 错误，
 保留原始诊断，并额外要求有效的 ERP 会员 Cookie 才继续；其他响应读取错误直接报错。
-库存 SKU 页面加载后每 250 毫秒检查关键 Cookie，齐全就继续，最多等待 12 秒；不再等待全页网络空闲。
+库存 SKU 页面加载后每 250 毫秒检查一次，最多等待 12 秒。主站会话有效且 `private-amz` 的
+`PHPSESSID`、`signed`、`route` 齐全时就继续。会员 Cookie 可能只在主站下发，
+`private-amz` 上的 `MABANG_ERP_PRO_MEMBERINFO_LOGIN_COOKIE` 和 `MABANG_ERP_PRO_MEMBERINFO_LOGIN_PLUS`
+有就保留，缺少时不阻断认证。需要 `memcacheKey` 的导出仍单独检查它。
 FBA 仍等待目标域的 `freeToken`，WMS 跳转和最后 1 秒等待保持原样。
 遇到验证码、短信验证或登录失败，保留脱敏后的真实响应，不自动重复提交。
 
