@@ -256,6 +256,20 @@ FunctionEnd
   # Any prerequisite failure occurs before touching the installed program.
   !insertmacro LxeStatus "$(LxeStatusPrerequisites)"
   Call LxeOfficePrerequisites
+  # Both the already-installed and newly-verified paths reach here. Keep the
+  # original installer intact for offline setup and future differential updates.
+  System::Call 'kernel32::DeleteFileW(w "$LxeStage\${LXE_VC_REDIST_FILE}")i.r0 ?e'
+  Pop $1
+  ${If} $0 == 0
+    FileOpen $R2 "$LxeResult" a
+    ${If} $R2 != ""
+      FileSeek $R2 0 END
+      StrCpy $R1 "$\r$\nCould not remove $LxeStage\${LXE_VC_REDIST_FILE} (Win32=$1)$\r$\n"
+      Call LxeWriteLogUTF8
+      FileClose $R2
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
   StrCpy $INSTDIR $LxeFinal
   SetOutPath $PLUGINSDIR
 !macroend

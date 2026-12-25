@@ -3,6 +3,7 @@
 
 # Kept in sync with config/desktop-runtime/office/vc-redist.lock.json.
 !define LXE_VC_REDIST_VERSION "14.51.36247.0"
+!define LXE_VC_REDIST_FILE "resources\runtime\office\vc_redist.x64.exe"
 
 # ExecShellWait in the bundled NSIS waits but does not return the child exit code.
 # Use ShellExecuteEx so both UAC launch errors and MSI restart codes stay visible.
@@ -53,9 +54,9 @@ Function LxeOfficePrerequisites
       Return
     ${EndIf}
   ${EndIf}
-  IfFileExists "$INSTDIR\resources\runtime\office\vc_redist.x64.exe" +2 0
-    Abort "Missing bundled VC++ x64 installer: $INSTDIR\resources\runtime\office\vc_redist.x64.exe"
-  !insertmacro LxeExecElevated "$INSTDIR\resources\runtime\office\vc_redist.x64.exe" '/install /quiet /norestart /log "$TEMP\lxe-vc-redist.log"' $0 $1
+  IfFileExists "$INSTDIR\${LXE_VC_REDIST_FILE}" +2 0
+    Abort "Missing bundled VC++ x64 installer: $INSTDIR\${LXE_VC_REDIST_FILE}"
+  !insertmacro LxeExecElevated "$INSTDIR\${LXE_VC_REDIST_FILE}" '/install /quiet /norestart /log "$TEMP\lxe-vc-redist.log"' $0 $1
   ${If} $1 != 0
     Abort "VC++ x64 setup launch/wait failed (Win32=$1). Log: $TEMP\lxe-vc-redist.log"
   ${EndIf}
