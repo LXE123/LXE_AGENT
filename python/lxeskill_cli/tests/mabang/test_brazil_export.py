@@ -200,6 +200,50 @@ def test_atomic_publish_failure_leaves_no_file(monkeypatch,tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+def allocation_xlsx(*, warehouse='巴西海外仓', merge=True):
+    stream = io.BytesIO()
+    wb = Workbook()
+    ws = wb.active
+    headers = [name for name, _ in ALLOCATION_EXPORT_FIELDS]
+    ws.append(headers)
+    for row in [{'批次编号': 'TEST-1', '目标仓库': warehouse, '库存SKU': 'A'}, {'库存SKU': 'B'}]:
+        ws.append([row.get(h) for h in headers])
+    if merge:
+        for name in ['批次编号', '目标仓库']:
+            col = headers.index(name) + 1
+            ws.merge_cells(start_row=2, end_row=3, start_column=col, end_column=col)
+    wb.save(stream)
+    wb.close()
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize('kind', [PENDING, SIGNED])
+def test_allocation_xlsx_keeps_original_bytes_and_counts_detail_rows(monkeypatch, tmp_path, kind):
+    fake = setup_client(monkeypatch, tmp_path)
+    monkeypatch.setattr(workflow, 'validate', workbooks.validate)
+    fake.allocation_search.side_effect = lambda kind, page: listing(1, page)
+    body = allocation_xlsx()
+    fake.allocation_download.return_value = body
+    result = workflow.run({'params': {'reports': [kind]}})
+    assert result['success'], result['error']['code']
+    artifact, = result['artifacts']
+    assert artifact['row_count'] == 2 and artifact['warehouses'] == ['巴西海外仓']
+    assert result['tasks'][0]['exported_document_count'] == 1
+    path = Path(artifact['path'])
+    assert path.suffix == '.xlsx' and path.read_bytes() == body
+
+
+@pytest.mark.parametrize('options,codes,error', [
+    ({'warehouse': 'other'}, {'TEST-1'}, 'warehouse_mismatch'),
+    ({'merge': False}, {'TEST-1'}, 'warehouse_mismatch'),
+    ({}, {'TEST-2'}, 'coverage_mismatch'),
+])
+def test_allocation_xlsx_rejects_wrong_or_unmerged_data(options, codes, error):
+    with pytest.raises(BrazilError) as exc:
+        workbooks.validate(allocation_xlsx(**options), PENDING, expected_codes=codes)
+    assert exc.value.code == error
+
+
 @pytest.mark.parametrize('bad_mini_tail',[False,True])
 def test_real_biff_parser_preserves_merged_group_semantics(bad_mini_tail):
     from brazil_xls_fixture import synthetic_xls

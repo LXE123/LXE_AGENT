@@ -81,8 +81,8 @@ lxeskill mabang-tms products export --warehouse VN1
 | 报表 | 内容与格式 |
 | --- | --- |
 | `inventory-sales` | 当前库存动销及 7/28/42 天累计销量，原始 XLSX。 |
-| `pending-transfers-within-3-months` | 平台默认三个月内待签收调拨明细，分批原始 XLS。 |
-| `received-transfers-before-3-months` | 平台三个月前已签收调拨明细，分批原始 XLS。 |
+| `pending-transfers-within-3-months` | 平台默认三个月内待签收调拨明细，按批保留原始 XLS 或 XLSX。 |
+| `received-transfers-before-3-months` | 平台三个月前已签收调拨明细，按批保留原始 XLS 或 XLSX。 |
 
 ```bash
 lxeskill mabang brazil reports export --report inventory-sales
