@@ -7,6 +7,8 @@ from browser_auth_service.client import BrowserAuthClientError, ensure_auth, rea
 from services.mabang import config as mabang_settings
 
 from . import auth_audit
+from .auth_constants import MABANG_MEMCACHE_COOKIE_NAME
+from .cookies import member_cookie_value
 from .errors import MabangAuthUnavailableError
 
 
@@ -55,9 +57,10 @@ async def _ensure_mabang_auth(
     *,
     account: str,
     purpose: str,
+    require_member_cookie: bool = False,
 ) -> dict[str, Any]:
     try:
-        return await ensure_auth(account=account)
+        return await ensure_auth(account=account, require_member_cookie=require_member_cookie)
     except Exception as exc:
         purpose_label = str(purpose or "").strip() or "-"
         raise MabangAuthUnavailableError(
@@ -97,17 +100,27 @@ async def _read_auth_context(
 async def get_auth_context(
     account: str = "",
     purpose: str = "",
+    *,
+    require_member_cookie: bool = False,
 ) -> MabangAuthContext:
     resolved_account = _resolve_account(account)
     try:
         try:
-            return await _read_auth_context(account=resolved_account, purpose=purpose)
+            context = await _read_auth_context(account=resolved_account, purpose=purpose)
         except BrowserAuthClientError:
-            await _ensure_mabang_auth(
-                account=resolved_account,
-                purpose=str(purpose or "").strip() or "missing_or_incomplete_state",
-            )
-            return await _read_auth_context(account=resolved_account, purpose=purpose)
+            context = None
+        if context is not None and (not require_member_cookie or member_cookie_value(context.cookies_by_domain)):
+            return context
+
+        await _ensure_mabang_auth(
+            account=resolved_account,
+            purpose=str(purpose or "").strip() or "missing_or_incomplete_state",
+            require_member_cookie=require_member_cookie,
+        )
+        context = await _read_auth_context(account=resolved_account, purpose=purpose)
+        if require_member_cookie and not member_cookie_value(context.cookies_by_domain):
+            raise MabangAuthUnavailableError(f"认证恢复后主站仍缺少有效的 {MABANG_MEMCACHE_COOKIE_NAME}")
+        return context
     except MabangAuthUnavailableError:
         raise
     except Exception as exc:

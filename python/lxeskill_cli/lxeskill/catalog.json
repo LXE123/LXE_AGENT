@@ -325,7 +325,7 @@
   "datasets": {
     "philippines_reports": {"dir": "philippines/reports", "holds": "菲律宾库存动销和库存列表两份合并 XLSX；每份含雅仓原表与合并表，按本次运行隔离并在整对校验成功后发布。"},
     "vietnam_reports": {"dir": "vietnam/reports", "holds": "越南库存动销和库存列表两份合并 XLSX；每份含雅仓原表与合并表，按本次运行隔离并在整对校验成功后发布。"},
-    "mabang_brazil_exports": {"dir": "mabang/brazil/exports", "holds": "巴西库存 XLSX 及调拨原始分批 XLS，按账号与运行隔离。"},
+    "mabang_brazil_exports": {"dir": "mabang/brazil/exports", "holds": "巴西库存 XLSX 及调拨原始分批 XLS 或 XLSX，按账号与运行隔离。"},
     "mabang_brazil_order_import": {"dir": "mabang/brazil/order_import", "holds": "根据巴西备货清单生成的马帮订单导入模板，每次运行独立保存。"},
     "mabang_indonesia_order_import": {"dir": "mabang/indonesia/order_import", "holds": "根据印尼备货清单中全表最近日期的运输列生成的马帮订单导入模板，每次运行独立保存。"},
     "mabang_malaysia_order_import": {"dir": "mabang/malaysia/order_import", "holds": "根据马来西亚备货清单全表最近日期的运输列生成的马帮订单导入模板，每次运行独立保存。"},

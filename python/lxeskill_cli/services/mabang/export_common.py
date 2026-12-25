@@ -12,8 +12,8 @@ from services.mabang.errors import MabangAuthError, MabangAuthUnavailableError
 from services.mabang.auth_constants import PRIVATE_AMZ_HOST, PRIVATE_HOST
 from services.mabang.cookies import (
     build_cookie_header,
-    extract_named_cookies,
     list_cookie_names,
+    member_cookie_value,
 )
 
 FileT = TypeVar("FileT")
@@ -127,8 +127,7 @@ def build_private_amz_headers(
     if not private_cookie_header:
         raise error_type("未获取到 private.mabangerp.com Cookie")
 
-    values = extract_named_cookies(context.cookies_by_domain, (memcache_cookie_name,))
-    memcache_key = clean_text(values.get(memcache_cookie_name))
+    memcache_key = member_cookie_value(context.cookies_by_domain, memcache_cookie_name)
     if not memcache_key:
         raise error_type(f"缺少关键 Cookie: {memcache_cookie_name}")
 

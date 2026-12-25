@@ -5,8 +5,8 @@ import time
 from urllib.parse import urlsplit
 import aiohttp
 from shared.infra.net import erp_http_session, external_http_session
-from services.mabang.cookies import build_cookie_header, extract_named_cookies
-from services.mabang.auth_constants import MABANG_MEMCACHE_COOKIE_NAME
+from services.mabang.cookies import build_cookie_header, member_cookie_value
+from services.mabang.auth_constants import PRIVATE_AMZ_HOST, PRIVATE_HOST
 from services.mabang.export_common import request_headers
 from .contracts import inventory_form, allocation_form, _export_form_data
 from .errors import BrazilError, diagnostic
@@ -19,9 +19,9 @@ MAX_BYTES = 100_000_000
 class BrazilClient:
     def __init__(self, context):
         self.context = context
-        self.cookie = build_cookie_header(context.cookies_by_domain, request_host='private-amz.mabangerp.com')
-        self.private_cookie = build_cookie_header(context.cookies_by_domain, request_host='private.mabangerp.com', extra_cookies={'exportv2': '2'})
-        self.memcache = extract_named_cookies(context.cookies_by_domain, (MABANG_MEMCACHE_COOKIE_NAME,)).get(MABANG_MEMCACHE_COOKIE_NAME, '')
+        self.cookie = build_cookie_header(context.cookies_by_domain, request_host=PRIVATE_AMZ_HOST)
+        self.private_cookie = build_cookie_header(context.cookies_by_domain, request_host=PRIVATE_HOST, extra_cookies={'exportv2': '2'})
+        self.memcache = member_cookie_value(context.cookies_by_domain)
         self.secrets = [context.account, context.free_token, context.wms_cookie_header, self.cookie, self.private_cookie, self.memcache]
         self.secrets.extend(str(c.get('value', '')) for items in context.cookies_by_domain.values() for c in items)
         self.last_request = 0.0
@@ -31,7 +31,7 @@ class BrazilClient:
     def diagnostic(self, value):
         return diagnostic(value, self.secrets)
 
-    async def request(self, base, mod, *, data=None, json_result=True, query=False, external_url=None):
+    async def request(self, base, mod, *, data=None, params=None, json_result=True, query=False, external_url=None):
         url = external_url or f'{base}/index.php?mod={mod}'
         headers = {} if external_url else request_headers(self.private_cookie if base == PRIVATE else self.cookie, origin=base, referer=base+'/')
         session = external_http_session if external_url else erp_http_session
@@ -42,6 +42,8 @@ class BrazilClient:
             try:
                 method = session.get if data is None else session.post
                 kwargs = {'headers': headers, 'allow_redirects': False, 'timeout': aiohttp.ClientTimeout(total=60)}
+                if params is not None:
+                    kwargs['params'] = params
                 if data is not None:
                     kwargs['data'] = data
                 async with method(url, **kwargs) as response:
@@ -78,8 +80,15 @@ class BrazilClient:
     async def inventory_page(self):
         return await self.request(AMZ, 'warehouse.getSearchWarehouseStockPage', data={'page':'1','rowsPerPage':'50'}, query=True)
 
-    async def inventory_download(self):
-        return await self.request(AMZ, 'warehouse.doexportwarehousestock&flag=1&showRmbColumn=0', json_result=False)
+    async def inventory_download(self, *, search_token):
+        if not isinstance(search_token, str) or not search_token.strip():
+            raise BrazilError('invalid_search_token', '库存查询未返回有效的 searchToken，已停止导出')
+        self.secrets.append(search_token)
+        return await self.request(
+            AMZ, 'warehouse.doexportwarehousestock',
+            params={'flag': '1', 'showRmbColumn': '0', 'searchToken': search_token},
+            json_result=False,
+        )
 
     async def allocation_search(self, kind, page):
         form = [(k, str(page) if k == 'page' else v) for k,v in allocation_form(kind)]

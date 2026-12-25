@@ -13,7 +13,17 @@ INVENTORY_HEADERS = {'库存SKU编号', '仓库', '仓位', '销量(7)', '销量
 XLS_SIGNATURE = b'\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1'
 
 
-def read_workbook(body, extension):
+def _expand_merges(rows, ranges):
+    # Both readers use zero-based, half-open ranges here. Only the validation view changes.
+    for r0, r1, c0, c1 in ranges:
+        if not (1 <= r0 < r1 <= len(rows) and 0 <= c0 < c1 <= len(rows[0])):
+            raise BrazilError('invalid_merge', '原表合并单元格范围异常')
+        for ri in range(r0, r1):
+            for ci in range(c0, c1):
+                rows[ri][ci] = rows[r0][c0]
+
+
+def read_workbook(body, extension, *, allocation=False):
     notices = []
     if extension == 'xls' and body.startswith(XLS_SIGNATURE):
         try:
@@ -32,21 +42,18 @@ def read_workbook(body, extension):
             for row in range(sheet.nrows):
                 if any(c.ctype == xlrd.XL_CELL_ERROR for c in sheet.row(row)):
                     raise BrazilError('invalid_cell',f'XLS 第 {row+1} 行包含错误单元格')
-            # Expand only actual merge ranges in the validation view, never in the file.
-            for r0,r1,c0,c1 in sheet.merged_cells:
-                if r0 < 1 or r1 > len(rows) or c1 > sheet.ncols:
-                    raise BrazilError('invalid_merge','原表合并单元格范围异常')
-                for ri in range(r0,r1):
-                    for ci in range(c0,c1):
-                        rows[ri][ci] = rows[r0][c0]
+            _expand_merges(rows, sheet.merged_cells)
             name = sheet.name
         finally:
             wb.release_resources()
     elif extension == 'xlsx' and is_zipfile(io.BytesIO(body)):
         with ZipFile(io.BytesIO(body)) as archive:
+            if not {'[Content_Types].xml', 'xl/workbook.xml'}.issubset(archive.namelist()):
+                raise BrazilError('invalid_workbook', 'XLSX 缺少工作簿结构')
             if sum(i.file_size for i in archive.infolist()) > 250_000_000 or archive.testzip():
                 raise BrazilError('invalid_workbook', 'XLSX 解压大小超限或 ZIP 校验失败')
-        wb = load_workbook(io.BytesIO(body), read_only=True, data_only=False)
+        # openpyxl only exposes merged ranges in normal mode. Keep inventory streaming.
+        wb = load_workbook(io.BytesIO(body), read_only=not allocation, data_only=False)
         try:
             if len(wb.sheetnames) != 1:
                 raise BrazilError('invalid_sheets', f'实际工作表数 {len(wb.sheetnames)}，预期 1')
@@ -55,6 +62,11 @@ def read_workbook(body, extension):
                 if any(c.data_type in {'f','e'} for c in row):
                     raise BrazilError('invalid_cell', '原表含公式或错误，无法核对源值')
                 rows.append([c.value for c in row])
+            if allocation:
+                _expand_merges(rows, (
+                    (m.min_row - 1, m.max_row, m.min_col - 1, m.max_col)
+                    for m in wb.active.merged_cells.ranges
+                ))
             name = wb.active.title
         finally:
             wb.close()
@@ -70,15 +82,16 @@ def read_workbook(body, extension):
 
 
 def validate(body, report, *, expected_total=None, expected_codes=None, sample_skus=()):
-    extension = 'xlsx' if report == 'inventory_sales_snapshot' else 'xls'
-    headers, rows, sheet, notices = read_workbook(body, extension)
-    required = INVENTORY_HEADERS if extension == 'xlsx' else {n for n,_ in ALLOCATION_EXPORT_FIELDS}
+    inventory = report == 'inventory_sales_snapshot'
+    extension = 'xlsx' if inventory or is_zipfile(io.BytesIO(body)) else 'xls'
+    headers, rows, sheet, notices = read_workbook(body, extension, allocation=not inventory)
+    required = INVENTORY_HEADERS if inventory else {n for n,_ in ALLOCATION_EXPORT_FIELDS}
     if not required.issubset(headers):
         raise BrazilError('missing_headers', f'实际表头 {headers}; 缺少 {sorted(required-set(headers))}')
-    warehouse_column = '仓库' if extension == 'xlsx' else '目标仓库'
+    warehouse_column = '仓库' if inventory else '目标仓库'
     if any(str(row[warehouse_column]).strip() != WAREHOUSE_NAME for row in rows):
         raise BrazilError('warehouse_mismatch', '导出包含非巴西海外仓或空白仓库')
-    if extension == 'xlsx':
+    if inventory:
         if len(rows) != expected_total:
             raise BrazilError('coverage_mismatch', f'库存列表 {expected_total} 条，原表 {len(rows)} 行，无法确认完整覆盖')
         if not set(sample_skus).issubset({str(r['库存SKU编号']).strip() for r in rows}):

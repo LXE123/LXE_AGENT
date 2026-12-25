@@ -22,7 +22,7 @@ from shared.infra.net import erp_http_session
 from shared.datasets import dataset_dir
 
 from ...auth import get_auth_context, refresh_mabang_auth
-from ...cookies import build_cookie_header, extract_named_cookies, list_cookie_names
+from ...cookies import build_cookie_header, list_cookie_names, member_cookie_value
 from ...errors import (
     MabangAuthError,
     MabangBusinessError,
@@ -355,7 +355,7 @@ def match_fba_store(query: str, stores: list[FbaStore]) -> FbaStoreResolveResult
 
 
 async def resolve_fba_store_auth() -> FbaStoreResolverAuth:
-    context = await get_auth_context(purpose="fba_store_resolver")
+    context = await get_auth_context(purpose="fba_store_resolver", require_member_cookie=True)
     cookie_header = build_cookie_header(
         context.cookies_by_domain,
         request_host=PRIVATE_AMZ_HOST,
@@ -375,8 +375,7 @@ async def resolve_fba_store_auth() -> FbaStoreResolverAuth:
     if missing:
         raise FbaStoreResolverAuthError(f"缺少 private-amz 关键 Cookie: {', '.join(missing)}")
 
-    values = extract_named_cookies(context.cookies_by_domain, (MEMCACHE_COOKIE_NAME,))
-    c_m_key = _clean_text(values.get(MEMCACHE_COOKIE_NAME))
+    c_m_key = member_cookie_value(context.cookies_by_domain)
     if not c_m_key:
         raise FbaStoreResolverAuthError(f"缺少关键 Cookie: {MEMCACHE_COOKIE_NAME}")
 

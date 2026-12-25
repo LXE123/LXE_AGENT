@@ -111,7 +111,10 @@ async def _fake_auth_without_memcache(*args, **kwargs) -> MabangAuthContext:
     return MabangAuthContext(
         account="",
         source="test",
-        cookies_by_domain={".mabangerp.com": [{"name": "PHPSESSID", "value": "sid", "domain": ".mabangerp.com"}]},
+        cookies_by_domain={".mabangerp.com": [
+            {"name": name, "value": "value", "domain": ".mabangerp.com"}
+            for name in ("PHPSESSID", "signed", "route")
+        ]},
         free_token="",
         wms_cookie_header="",
     )
@@ -280,6 +283,23 @@ def test_resolve_delivery_file_downloads_when_local_file_missing(monkeypatch, tm
     assert calls == ["SP260414001"]
     assert resolved_path == delivery_path.resolve()
     assert source == "downloaded"
+
+
+def test_resolve_auth_allows_member_cookie_on_main_host_only(monkeypatch):
+    async def auth_context(**kwargs):
+        context = await _fake_auth_without_memcache()
+        context.cookies_by_domain["private.mabangerp.com"] = [{
+            "name": "MABANG_ERP_PRO_MEMBERINFO_LOGIN_COOKIE",
+            "value": "main-only",
+            "domain": "private.mabangerp.com",
+        }]
+        return context
+
+    monkeypatch.setattr(msku, "get_auth_context", auth_context)
+    auth = asyncio.run(msku.resolve_msku_detail_auth())
+    assert auth.memcache_key == "main-only"
+    assert "main-only" in auth.private_cookie_header
+    assert "main-only" not in auth.private_amz_cookie_header
 
 
 def test_resolve_auth_requires_memcache_cookie(monkeypatch):

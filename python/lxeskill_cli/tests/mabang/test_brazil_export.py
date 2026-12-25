@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 from openpyxl import Workbook
 from services.mabang.auth import MabangAuthContext
+from services.mabang.auth_constants import MABANG_MEMCACHE_COOKIE_NAME, PRIVATE_HOST, PRIVATE_AMZ_HOST
 from services.mabang.brazil_overseas import workflow, parsing, workbooks, client
 from services.mabang.brazil_overseas.contracts import ALLOCATION_EXPORT_FIELDS
 from services.mabang.brazil_overseas.errors import BrazilError, diagnostic
@@ -73,7 +74,7 @@ def setup_client(monkeypatch,tmp_path):
     fake.diagnostic=diagnostic
     fake.allocation_search=AsyncMock(side_effect=lambda kind,page: listing(23,page))
     fake.allocation_download=AsyncMock(return_value=b'original-xls')
-    fake.inventory_search=AsyncMock(return_value={'message':'<ul><a class="shopStock" data-id="1">SKU</a><li class="warehouseIds" data-id="1072376">巴西海外仓</li></ul>'})
+    fake.inventory_search=AsyncMock(return_value={'searchToken':'current-search','message':'<ul><a class="shopStock" data-id="1">SKU</a><li class="warehouseIds" data-id="1072376">巴西海外仓</li></ul>'})
     fake.inventory_page=AsyncMock(return_value={'pageHtml':paged(1,1,50)})
     fake.inventory_download=AsyncMock(return_value=b'original-xlsx')
     monkeypatch.setattr(workflow,'get_auth_context',AsyncMock(return_value=MabangAuthContext('test','test',{},'', '')))
@@ -101,6 +102,8 @@ def test_inventory_workbook_published_at_long_display_path(monkeypatch, long_dir
     fake.inventory_download.return_value = body
     result = workflow.run({"params": {"reports": [INVENTORY]}})
     assert result["success"], result
+    fake.inventory_download.assert_awaited_once_with(search_token="current-search")
+    assert "current-search" not in json.dumps(result)
     artifact, = result["artifacts"]
     folder = Path(artifact["path"]).parent
     digest = workflow.account_digest("test")
@@ -148,6 +151,28 @@ def test_inventory_total_change_not_published(monkeypatch,tmp_path):
     assert result['error']['code']=='total_changed' and not result['artifacts']
 
 
+def test_nonempty_inventory_without_search_token_stops_before_download(monkeypatch, tmp_path):
+    fake = setup_client(monkeypatch, tmp_path)
+    del fake.inventory_search.return_value['searchToken']
+    # Exercise the real download guard, replacing only the HTTP transport.
+    real, session = http_client(monkeypatch, [])
+    fake.inventory_download = real.inventory_download
+    result = workflow.run({'params': {'reports': [INVENTORY]}})
+    assert not result['success'] and result['error']['code'] == 'invalid_search_token'
+    assert result['tasks'][0]['status'] == 'failed' and not result['artifacts']
+    session.get.assert_not_called()
+    assert not any(p.is_file() for p in (tmp_path / 'artifacts').rglob('*'))
+
+
+def test_empty_inventory_does_not_require_token_or_download(monkeypatch, tmp_path):
+    fake = setup_client(monkeypatch, tmp_path)
+    fake.inventory_search.return_value = {'message': ''}
+    fake.inventory_page.return_value = {'pageHtml': paged(0, size=50)}
+    result = workflow.run({'params': {'reports': [INVENTORY]}})
+    assert result['success'] and not result['artifacts']
+    fake.inventory_download.assert_not_awaited()
+
+
 def test_real_xlsx_parser_warehouse_total_sample_and_bytes(tmp_path):
     row={'库存SKU编号':'SKU','仓库':'巴西海外仓','仓位库存':-1,'可用库存量':0,'销量(7)':'1/2'}
     body=xlsx([row]);meta=workbooks.validate(body,INVENTORY,expected_total=1,sample_skus={'SKU'})
@@ -173,6 +198,50 @@ def test_atomic_publish_failure_leaves_no_file(monkeypatch,tmp_path):
     monkeypatch.setattr(os,'replace',lambda *args: (_ for _ in ()).throw(OSError('disk failed')))
     with pytest.raises(OSError):workbooks.publish(tmp_path/'a.xls',b'bytes')
     assert not list(tmp_path.iterdir())
+
+
+def allocation_xlsx(*, warehouse='巴西海外仓', merge=True):
+    stream = io.BytesIO()
+    wb = Workbook()
+    ws = wb.active
+    headers = [name for name, _ in ALLOCATION_EXPORT_FIELDS]
+    ws.append(headers)
+    for row in [{'批次编号': 'TEST-1', '目标仓库': warehouse, '库存SKU': 'A'}, {'库存SKU': 'B'}]:
+        ws.append([row.get(h) for h in headers])
+    if merge:
+        for name in ['批次编号', '目标仓库']:
+            col = headers.index(name) + 1
+            ws.merge_cells(start_row=2, end_row=3, start_column=col, end_column=col)
+    wb.save(stream)
+    wb.close()
+    return stream.getvalue()
+
+
+@pytest.mark.parametrize('kind', [PENDING, SIGNED])
+def test_allocation_xlsx_keeps_original_bytes_and_counts_detail_rows(monkeypatch, tmp_path, kind):
+    fake = setup_client(monkeypatch, tmp_path)
+    monkeypatch.setattr(workflow, 'validate', workbooks.validate)
+    fake.allocation_search.side_effect = lambda kind, page: listing(1, page)
+    body = allocation_xlsx()
+    fake.allocation_download.return_value = body
+    result = workflow.run({'params': {'reports': [kind]}})
+    assert result['success'], result['error']['code']
+    artifact, = result['artifacts']
+    assert artifact['row_count'] == 2 and artifact['warehouses'] == ['巴西海外仓']
+    assert result['tasks'][0]['exported_document_count'] == 1
+    path = Path(artifact['path'])
+    assert path.suffix == '.xlsx' and path.read_bytes() == body
+
+
+@pytest.mark.parametrize('options,codes,error', [
+    ({'warehouse': 'other'}, {'TEST-1'}, 'warehouse_mismatch'),
+    ({'merge': False}, {'TEST-1'}, 'warehouse_mismatch'),
+    ({}, {'TEST-2'}, 'coverage_mismatch'),
+])
+def test_allocation_xlsx_rejects_wrong_or_unmerged_data(options, codes, error):
+    with pytest.raises(BrazilError) as exc:
+        workbooks.validate(allocation_xlsx(**options), PENDING, expected_codes=codes)
+    assert exc.value.code == error
 
 
 @pytest.mark.parametrize('bad_mini_tail',[False,True])
@@ -211,6 +280,32 @@ def http_client(monkeypatch,responses):
     monkeypatch.setattr(client.asyncio,'sleep',AsyncMock())
     context=MabangAuthContext('test','test',{'.mabangerp.com':[{'name':'PHPSESSID','value':'secret-value','domain':'.mabangerp.com'}]},'token-secret','')
     return client.BrazilClient(context),session
+
+
+def test_inventory_export_forwards_search_token_as_query_parameter(monkeypatch):
+    token = 'current+/&=?token'
+    c, session = http_client(monkeypatch, [Response(200, b'original-xlsx')])
+    assert asyncio.run(c.inventory_download(search_token=token)) == b'original-xlsx'
+    args, kwargs = session.get.call_args
+    assert args == (client.AMZ + '/index.php?mod=warehouse.doexportwarehousestock',)
+    assert kwargs['params'] == {'flag': '1', 'showRmbColumn': '0', 'searchToken': token}
+    assert not kwargs['allow_redirects']
+
+
+@pytest.mark.parametrize('token', [None, '', '  ', 123])
+def test_invalid_inventory_token_stops_before_export(monkeypatch, token):
+    c, session = http_client(monkeypatch, [])
+    with pytest.raises(BrazilError, match='searchToken'):
+        asyncio.run(c.inventory_download(search_token=token))
+    session.get.assert_not_called()
+
+
+def test_inventory_download_redacts_token_and_preserves_server_error(monkeypatch):
+    c, session = http_client(monkeypatch, [Response(403, b'actual denied for current-secret')])
+    with pytest.raises(BrazilError, match='actual denied') as error:
+        asyncio.run(c.inventory_download(search_token='current-secret'))
+    assert 'current-secret' not in str(error.value)
+    session.get.assert_called_once()
 
 
 @pytest.mark.parametrize('status,code',[(401,'login_required'),(403,'forbidden'),(429,'rate_limited'),(302,'http_error'),(500,'http_error')])
@@ -252,7 +347,9 @@ def test_missing_auth_is_restored_before_export(monkeypatch, tmp_path):
     from services.mabang import auth
     from browser_auth_service.client import BrowserAuthClientError
     fake = setup_client(monkeypatch, tmp_path)
-    context = MabangAuthContext('test', 'file', {}, '', '')
+    context = MabangAuthContext('test', 'file', {
+        PRIVATE_HOST: [{'name': MABANG_MEMCACHE_COOKIE_NAME, 'value': 'fresh', 'expires': -1}],
+    }, '', '')
     read = AsyncMock(side_effect=[BrowserAuthClientError('state expired'), context])
     ensure = AsyncMock()
     monkeypatch.setattr(auth, '_read_auth_context', read)
@@ -267,7 +364,36 @@ def test_missing_auth_is_restored_before_export(monkeypatch, tmp_path):
     fake.allocation_search.side_effect = search
     result = workflow.run({'params': {'reports': [PENDING]}})
     assert result['success']
-    ensure.assert_awaited_once_with(account='test', purpose='brazil_overseas_export')
+    ensure.assert_awaited_once_with(account='test', purpose='brazil_overseas_export', require_member_cookie=True)
+
+
+@pytest.mark.parametrize('restored', [True, False])
+def test_allocation_recovers_member_cookie_once_before_any_submission(monkeypatch, tmp_path, restored):
+    from services.mabang import auth
+    fake = setup_client(monkeypatch, tmp_path)
+    amz_only = MabangAuthContext('test', 'file', {
+        PRIVATE_AMZ_HOST: [{'name': MABANG_MEMCACHE_COOKIE_NAME, 'value': 'other', 'expires': -1}],
+    }, '', '')
+    fresh = MabangAuthContext('test', 'file', {
+        PRIVATE_HOST: [{'name': MABANG_MEMCACHE_COOKIE_NAME, 'value': 'fresh', 'expires': -1}],
+    }, '', '')
+    read = AsyncMock(side_effect=[amz_only, fresh if restored else amz_only])
+    ensure = AsyncMock()
+    monkeypatch.setattr(auth, '_read_auth_context', read)
+    monkeypatch.setattr(auth, 'ensure_auth', ensure)
+    monkeypatch.setattr(auth.mabang_settings, 'MABANG_ACCOUNT', 'test')
+    monkeypatch.setattr(workflow, 'get_auth_context', auth.get_auth_context)
+    fake.allocation_search.side_effect = lambda kind, page: listing(1, page)
+    result = workflow.run({'params': {'reports': [PENDING]}})
+    ensure.assert_awaited_once_with(account='test', require_member_cookie=True)
+    assert read.await_count == 2
+    if restored:
+        assert result['success'], result
+        fake.allocation_download.assert_awaited_once_with(['1'])
+    else:
+        assert result['error']['code'] == 'login_required' and not result['artifacts']
+        fake.allocation_search.assert_not_awaited()
+        fake.allocation_download.assert_not_awaited()
 
 
 def test_auth_failure_stops_before_any_business_request(monkeypatch, tmp_path):
