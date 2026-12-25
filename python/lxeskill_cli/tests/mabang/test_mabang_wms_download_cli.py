@@ -138,6 +138,15 @@ def _wms_login_html() -> bytes:
     ).encode("utf-8")
 
 
+def _mock_wms_request(monkeypatch, fake_request) -> SimpleNamespace:
+    # The auth audit reads the session's cookie jar before calling _request_once.
+    jar = SimpleNamespace(filter_cookies=lambda url: {})
+    session = SimpleNamespace(cookie_jar=jar)
+    monkeypatch.setattr(wms_module, "erp_http_session", session)
+    monkeypatch.setattr(wms_module, "_request_once", fake_request)
+    return session
+
+
 def test_wms_uses_shared_auth_material_consumption_audit(monkeypatch, tmp_path: Path) -> None:
     audit_calls: list[dict] = []
 
@@ -151,7 +160,7 @@ def test_wms_uses_shared_auth_material_consumption_audit(monkeypatch, tmp_path: 
         audit_calls.append(kwargs)
 
     monkeypatch.setattr(wms_module, "get_fba_wms_cookie_header", fake_get_cookie)
-    monkeypatch.setattr(wms_module, "_request_once", fake_request)
+    session = _mock_wms_request(monkeypatch, fake_request)
     monkeypatch.setattr(wms_module, "_resolve_excel_dir", lambda: tmp_path)
     monkeypatch.setattr(wms_module.auth_audit, "log_auth_material_consumed", fake_audit)
     monkeypatch.setattr(wms_module.wms_settings, "FBA_LOGISTICS_WMS_EXPORT_RETRY", 0)
@@ -162,6 +171,7 @@ def test_wms_uses_shared_auth_material_consumption_audit(monkeypatch, tmp_path: 
     assert audit_calls
     assert audit_calls[0]["purpose"] == "wms_consignment_excel_export"
     assert audit_calls[0]["auth_kind"] == "wms_cookie_header"
+    assert audit_calls[0]["session"] is session
     assert "force_refresh" not in audit_calls[0]
 
 
@@ -191,7 +201,7 @@ def test_wms_login_page_html_triggers_one_refresh_and_retry(monkeypatch, tmp_pat
 
     monkeypatch.setattr(wms_module, "get_fba_wms_cookie_header", fake_get_cookie)
     monkeypatch.setattr(wms_module, "refresh_mabang_auth", fake_refresh)
-    monkeypatch.setattr(wms_module, "_request_once", fake_request)
+    _mock_wms_request(monkeypatch, fake_request)
     monkeypatch.setattr(wms_module, "_resolve_excel_dir", lambda: tmp_path)
     monkeypatch.setattr(wms_module.wms_settings, "FBA_LOGISTICS_WMS_EXPORT_RETRY", 0)
 
@@ -228,7 +238,7 @@ def test_wms_http_auth_failure_triggers_one_refresh_and_retry(monkeypatch, tmp_p
 
     monkeypatch.setattr(wms_module, "get_fba_wms_cookie_header", fake_get_cookie)
     monkeypatch.setattr(wms_module, "refresh_mabang_auth", fake_refresh)
-    monkeypatch.setattr(wms_module, "_request_once", fake_request)
+    _mock_wms_request(monkeypatch, fake_request)
     monkeypatch.setattr(wms_module, "_resolve_excel_dir", lambda: tmp_path)
     monkeypatch.setattr(wms_module.wms_settings, "FBA_LOGISTICS_WMS_EXPORT_RETRY", 0)
 
@@ -260,7 +270,7 @@ def test_wms_second_auth_failure_after_refresh_does_not_loop(monkeypatch, tmp_pa
 
     monkeypatch.setattr(wms_module, "get_fba_wms_cookie_header", fake_get_cookie)
     monkeypatch.setattr(wms_module, "refresh_mabang_auth", fake_refresh)
-    monkeypatch.setattr(wms_module, "_request_once", fake_request)
+    _mock_wms_request(monkeypatch, fake_request)
     monkeypatch.setattr(wms_module, "_resolve_excel_dir", lambda: tmp_path)
     monkeypatch.setattr(wms_module.wms_settings, "FBA_LOGISTICS_WMS_EXPORT_RETRY", 0)
 
@@ -286,7 +296,7 @@ def test_non_login_html_does_not_refresh_auth(monkeypatch, tmp_path: Path) -> No
 
     monkeypatch.setattr(wms_module, "get_fba_wms_cookie_header", fake_get_cookie)
     monkeypatch.setattr(wms_module, "refresh_mabang_auth", fail_refresh)
-    monkeypatch.setattr(wms_module, "_request_once", fake_request)
+    _mock_wms_request(monkeypatch, fake_request)
     monkeypatch.setattr(wms_module, "_resolve_excel_dir", lambda: tmp_path)
     monkeypatch.setattr(wms_module.wms_settings, "FBA_LOGISTICS_WMS_EXPORT_RETRY", 0)
 
@@ -314,7 +324,7 @@ def test_wms_network_error_keeps_existing_retry_without_auth_refresh(monkeypatch
 
     monkeypatch.setattr(wms_module, "get_fba_wms_cookie_header", fake_get_cookie)
     monkeypatch.setattr(wms_module, "refresh_mabang_auth", fail_refresh)
-    monkeypatch.setattr(wms_module, "_request_once", fake_request)
+    _mock_wms_request(monkeypatch, fake_request)
     monkeypatch.setattr(wms_module, "_resolve_excel_dir", lambda: tmp_path)
     monkeypatch.setattr(wms_module.wms_settings, "FBA_LOGISTICS_WMS_EXPORT_RETRY", 1)
 
