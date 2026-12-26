@@ -1,8 +1,20 @@
-import type { BrowserWindow } from "electron";
+import type { BrowserWindow, WebContents } from "electron";
 import assert from "node:assert/strict";
+import { setTimeout as delay } from "node:timers/promises";
 import type { ManualToolsService } from "../../src/main/manual-tools/service";
 
 type Call = (name: string, args?: Record<string, unknown>) => Promise<any>;
+
+// Input dispatch waits for mousedown. The page receives click after the asynchronous mouseup.
+async function assertClicks(guest: WebContents, expected: number) {
+  const deadline = performance.now() + 2000;
+  let hits = await guest.executeJavaScript("hits");
+  while (hits < expected && performance.now() < deadline) {
+    await delay(15);
+    hits = await guest.executeJavaScript("hits");
+  }
+  assert.equal(hits, expected);
+}
 
 export async function checkResize(win: BrowserWindow, service: ManualToolsService, local: Call, remote: Call, tabId: string, url: string) {
   const { browsers } = service;
@@ -38,7 +50,7 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   await computer({ action: "left_click", coordinate: target(shot) });
   const ref = /\[(ref_[^\]]+)\]/.exec((await local("find", { tabId, query: "Target" })).content)![1];
   await computer({ action: "left_click", ref });
-  assert.equal(await js("hits"), 2);
+  await assertClicks(wc, 2);
   await computer({ action: "scroll", ref, scroll_direction: "down" });
   assert(await js("wheels>0"));
   await resize({ preset: "mobile" });
@@ -55,7 +67,7 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
     assert.match(phone.meta.viewportContext.message, new RegExp(phone.meta.frameWidth + "x" + phone.meta.frameHeight));
   }
   await computer({ action: "left_click", coordinate: target(phone) });
-  assert.equal(await js("hits"), 3);
+  await assertClicks(wc, 3);
   await local("navigate", { tabId, url: "reload" });
   assert.equal(await js("screen.width"), 375);
   // Without viewport meta, Chromium scales a wider CSS layout to fit.
@@ -68,7 +80,7 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   assert.equal(read.viewport.width, layoutInfo[0]);
   assert.equal(read.viewportContext.width, 375);
   await computer({ action: "left_click", coordinate: target(legacy) });
-  assert.equal(await js("hits"), 1);
+  await assertClicks(wc, 1);
   await resize({ preset: "desktop" });
   await local("navigate", { tabId, url });
   assert.deepEqual(await js("[navigator.maxTouchPoints, navigator.userAgent]"), baseline);
@@ -150,13 +162,13 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   assert.equal(picture.meta.mask, "boxes");
   assert(picture.meta.frameWidth >= 375);
   await remote("computer", { action: "left_click", coordinate: target(picture) });
-  assert.equal(await guest.executeJavaScript("hits"), 1);
+  await assertClicks(guest, 1);
   assert(!win.isVisible() && !bg.view!.getVisible());
   await remote("resize_window", { width: 1440, height: 900 });
   const wide = await remote("computer", { action: "screenshot" });
   assert(wide.meta.frameWidth >= 1440, JSON.stringify(wide.meta));
   await remote("computer", { action: "left_click", coordinate: target(wide) });
-  assert.equal(await guest.executeJavaScript("hits"), 2);
+  await assertClicks(guest, 2);
   const interrupted = assert.rejects(browsers.capture(bg, new AbortController().signal), /layout changed/);
   assert(!win.contentView.children.includes(bg.view!));
   await browsers.chooseSize("resize", hidden.tabId, { width: 768, height: 1024 });
