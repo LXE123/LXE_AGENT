@@ -2,7 +2,7 @@ import { Notice } from "../../shared/ui/notice";
 import { LoadingState, InlineError } from "../../shared/ui/feedback";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Badge } from "../../shared/ui/badge";
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { ChevronDown, FolderOpen, FolderPlus, MoreHorizontal, Plus } from "lucide-react";
 import { Menu, MenuItem, MenuItemRadio, MenuSeparator, useMenu } from "../../shared/ui/menu";
 import { ICON } from "../../shared/icon-size";
@@ -103,10 +103,18 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
   const [menu, setMenu] = useState<WorkspaceMenu | null>(null);
   const [renaming, setRenaming] = useState<SessionWorkspace | null>(null);
   const [deleting, setDeleting] = useState<{ workspace: SessionWorkspace; label: string } | null>(null);
+  const focusAfterDelete = useRef(false);
   const closeDelete = useCallback((deleted = false) => {
+    focusAfterDelete.current = deleted;
     setDeleting(null);
-    if (deleted) requestAnimationFrame(() => newButton.current?.focus());
   }, []);
+  // A frame can run before React removes the modal. Focus its replacement
+  // only after the dialog has closed and the sidebar is no longer inert.
+  useLayoutEffect(() => {
+    if (deleting || !focusAfterDelete.current) return;
+    focusAfterDelete.current = false;
+    newButton.current?.focus();
+  }, [deleting]);
   useEffect(() => { if (!visible || searchOpen) setMenu(null); }, [visible, searchOpen]);
   useEffect(() => {
     if (!menu && !renaming && !deleting) return;
