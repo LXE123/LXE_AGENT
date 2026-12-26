@@ -83,6 +83,9 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
       await textClick('Continue thinking');
       await waitFor(`!document.querySelector('${live}') && ${tools} === 0`, 'settled thought folded with tools');
       await textClick('Toggle narrow column');
+      // Measure the resting layout. A rotating chevron temporarily has a wider bounding box.
+      await waitFor(`document.querySelector('#root > div')?.clientWidth === 390
+        && ${header}.querySelector('svg')?.getAnimations().length === 0`, 'narrow column and disclosure settled');
       assert.ok(await js(`(() => {
         const button = ${header}, line = button.querySelector('.tool-batch-copy');
         const icon = button.querySelector('svg'), error = button.querySelector('.tool-batch-failures');
