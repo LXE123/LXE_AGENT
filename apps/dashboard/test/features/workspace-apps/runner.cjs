@@ -26,7 +26,7 @@ app.whenReady().then(async()=>{
    win.webContents.sendInputEvent({type:'keyUp',keyCode});
    await delay(100);
  };
- const step=async(name,fn)=>{await fn();passed.push(name);console.log('PASS '+name);};
+ const step=async(name,fn)=>{console.log('RUN '+name);await fn();passed.push(name);console.log('PASS '+name);};
  let other;
  try{
   await win.loadURL('app://lxe/test/features/workspace-apps/renderer.html');
@@ -129,4 +129,4 @@ app.whenReady().then(async()=>{
   console.log('LXE_WORKSPACE_RESULT='+JSON.stringify({passed}));
  }catch(error){console.error(error);process.exitCode=1;}
  finally{page.close();dispose();await tools.stop();other?.destroy();win.destroy();app.exit(process.exitCode||0);}
-});
+}).catch(error=>{console.error(error);app.exit(1);});

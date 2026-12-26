@@ -5,12 +5,14 @@ const { resolve } = require("node:path");
 // Exercise the same open layer against each theme's resolved shadow.
 async function checkBorderlessLayer(win, selector, name) {
   const js = code => win.webContents.executeJavaScript(code);
+  const captureDir = process.env.LXE_BORDERLESS_CAPTURE_DIR;
   const originalTheme = await js("document.documentElement.getAttribute('data-theme')");
   try {
     for (const theme of ["light", "dark"]) {
       const layer = await js(`(async () => {
         document.documentElement.dataset.theme = ${JSON.stringify(theme)};
-        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        // Computed styles and bounds force layout. Occluded windows may never paint a frame.
+        if (${Boolean(captureDir)}) await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const el = document.querySelector(${JSON.stringify(selector)});
         const style = getComputedStyle(el);
         const probe = el.appendChild(document.createElement("span"));
@@ -29,10 +31,10 @@ async function checkBorderlessLayer(win, selector, name) {
       assert.equal(layer.border, "0px", label);
       assert.notEqual(layer.expected, "none", label + " --shadow-md");
       assert.equal(layer.shadow, layer.expected, label);
-      if (process.env.LXE_BORDERLESS_CAPTURE_DIR) {
+      if (captureDir) {
         const image = await win.webContents.capturePage(layer.clip);
         assert.ok(!image.isEmpty(), label);
-        const dir = resolve(process.env.LXE_BORDERLESS_CAPTURE_DIR, theme);
+        const dir = resolve(captureDir, theme);
         mkdirSync(dir, { recursive: true });
         writeFileSync(resolve(dir, name + ".png"), image.toPNG());
       }

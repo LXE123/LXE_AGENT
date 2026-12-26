@@ -944,21 +944,23 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     assert.equal(await js("document.activeElement.matches('.conversation-compose-trailing .conversation-model-trigger')"),true);
     await realClick(modelTrigger);
     assert.equal(await js(`[...document.querySelectorAll('${menu} [role=menuitemradio]')].find(e=>e.textContent.includes('unavailable-model')).disabled`),true);
-    const list = "document.querySelector('.conversation-model-options')";
-    assert.ok(await js(`${list}.scrollHeight > ${list}.clientHeight`), 'long model list needs a scroll viewport');
-    const point = await js(`(() => { const r=${list}.getBoundingClientRect();return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
-    // A wheel sent while the popover is still settling can be dropped on slow machines.
-    for (let i = 0; i < 20 && !await js(`${list}.scrollTop > 0`); i++) {
-      win.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaY: -1800, canScroll: true });
-      await settle();
-    }
-    assert.ok(await js(`${list}.scrollTop > 0`), 'native wheel scrolls the model list');
+    const list = `document.querySelector('${menu} .conversation-model-options')`;
+    // Reopening reverses the exit transition. Hit-test the open list after the menu has settled.
+    await waitFor(`document.querySelector('${menu}')?.getAnimations().length === 0`, 'model menu settled');
+    const { x, y, height, scrollable, hit } = await js(`(() => {
+      const options = ${list}, r = options.getBoundingClientRect();
+      const x = Math.round(r.x + r.width / 2), y = Math.round(r.y + r.height / 2);
+      return { x, y, height: options.scrollHeight, scrollable: options.scrollHeight > options.clientHeight,
+        hit: options.contains(document.elementFromPoint(x, y)) };
+    })()`);
+    assert.ok(scrollable, 'long model list needs a scroll viewport');
+    assert.ok(hit, 'wheel lands inside model options');
     const atEnd = `${list}.lastElementChild.getBoundingClientRect().bottom <= ${list}.getBoundingClientRect().bottom + 1`;
-    for (let i = 0; i < 20 && !await js(atEnd); i++) {
-      win.webContents.sendInputEvent({ type: 'mouseWheel', ...point, deltaY: -500, canScroll: true });
-      await settle();
-    }
-    assert.ok(await js(atEnd), 'last model is reachable with the wheel');
+    assert.equal(await js(atEnd), false, 'last model starts outside the viewport');
+    await win.webContents.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseWheel', x, y, deltaX: 0, deltaY: height,
+    });
+    await waitFor(`${list}.scrollTop > 0 && ${atEnd}`, 'native wheel reaches the last model');
     await js("behavior.ui.hold('models.update');behavior.ui.fail('models.update',true)");
     await realClick(menu + ' .ui-menu-item-text', 'next-model');
     assert.equal(await js(`!!document.querySelector('${menu}')`), false);
