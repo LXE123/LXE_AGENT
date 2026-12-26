@@ -25,9 +25,6 @@ class PreviewBoundary extends Component<{ children: ReactNode; failed(error: unk
   componentDidCatch(error: unknown) { this.props.failed(error); }
   render() { return this.state.error ? null : this.props.children; }
 }
-export function decodeDocument(bytes: Uint8Array): string {
-  return new TextDecoder(bytes[0] === 255 && bytes[1] === 254 ? "utf-16le" : bytes[0] === 254 && bytes[1] === 255 ? "utf-16be" : "utf-8", { fatal: true }).decode(bytes);
-}
 export function viewModes(name: string): ViewMode[] {
   const ext = name.split(".").pop()?.toLowerCase();
   if (["md", "markdown"].includes(ext ?? "")) return ["rendered", "plain"];

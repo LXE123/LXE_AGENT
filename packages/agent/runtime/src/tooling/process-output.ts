@@ -115,10 +115,6 @@ const coalesceRuns = (chunks: readonly OutputChunk[]): OutputRun[] => {
   return runs;
 };
 
-export function chunksAreStdoutOnly(chunks: readonly OutputChunk[]): boolean {
-  return chunks.every((chunk) => chunk.stream === "stdout" || chunk.bytes.byteLength === 0);
-}
-
 /**
  * Renders chunks in arrival order so the model sees the real interleaving of the two
  * streams. Stream markers only appear once stderr is actually involved, keeping the

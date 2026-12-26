@@ -10,7 +10,6 @@ import {
   AnthropicRuntimeProvider,
   AtomicRuntimeProviderManager,
   buildProviderRequest,
-  buildSummaryThinkingPayload,
   buildSystemPayload,
   buildThinkingPayload,
   loadProviderDescriptor,
@@ -161,10 +160,6 @@ describe("Anthropic-compatible provider", () => {
     expect(buildThinkingPayload({ ...kimi, thinkingEffort: "wild" })).toEqual({
       thinking: { type: "enabled", budget_tokens: 16_000 },
     });
-    expect(buildSummaryThinkingPayload(kimi)).toEqual({
-      thinking: { type: "enabled", budget_tokens: 16_000 },
-    });
-
     const k3 = loadProviderDescriptor(projectRoot, {
       AGENT_LLM_PROVIDER: "kimi_coding",
       AGENT_LLM_MODEL: "k3",
@@ -183,7 +178,6 @@ describe("Anthropic-compatible provider", () => {
       thinkingEffort: "high",
     }));
     expect(buildThinkingPayload(k3)).toEqual({ output_config: { effort: "high" } });
-    expect(buildSummaryThinkingPayload(k3)).toEqual({ output_config: { effort: "high" } });
 
     for (const effort of ["low", "high", "max"] as const) {
       const payload = buildThinkingPayload({ ...k3, thinkingEffort: effort });
@@ -244,11 +238,6 @@ describe("Anthropic-compatible provider", () => {
       });
     }
     expect(buildThinkingPayload({ ...deepseek, thinkingEffort: "off" })).toEqual({ thinking: { type: "disabled" } });
-    expect(buildSummaryThinkingPayload({
-      ...deepseek,
-      thinkingEnabled: false,
-      thinkingEffort: "off",
-    }, 16_000)).toEqual({ thinking: { type: "disabled" } });
     expect(buildThinkingPayload({ ...deepseekFlash, thinkingEffort: "low" })).toEqual({
       thinking: { type: "enabled" },
       output_config: { effort: "low" },
@@ -352,85 +341,47 @@ describe("Anthropic-compatible provider", () => {
     })).not.toHaveProperty("metadata");
   });
 
-  test("uses the active K3 output effort and requested budget during summaries", async () => {
-    const configured = loadProviderDescriptor(repositoryRoot(import.meta.dir), {
-      AGENT_LLM_PROVIDER: "kimi_coding",
-      AGENT_LLM_MODEL: "k3",
-      AGENT_LLM_THINKING_EFFORT: "low",
-      KIMI_CODE_API_KEY: "secret-key",
-    });
-    const descriptor = { ...configured, thinkingEffort: "low" };
-    let captured: Record<string, unknown> = {};
-    const provider = new AnthropicRuntimeProvider(descriptor, {
-      messages: {
-        stream: (parameters) => {
-          captured = parameters;
-          return {
-            finalMessage: async () => ({
-              content: [{ type: "text", text: "summary" }],
-              stop_reason: "end_turn",
-              usage: { input_tokens: 3, output_tokens: 4 },
-            }),
-          };
+  for (const [model, effort, limit, expected] of [
+    ["k3", "low", 16_000, { output_config: { effort: "low" } }],
+    ["k3", "high", 16_000, { output_config: { effort: "high" } }],
+    ["kimi-for-coding", "max", 10_000, { thinking: { type: "enabled", budget_tokens: 8_976 } }],
+    ["kimi-for-coding", "max", 32_768, { thinking: { type: "enabled", budget_tokens: 16_000 } }],
+    ["deepseek-v4-pro", "off", 16_000, { thinking: { type: "disabled" } }],
+  ] as const) {
+    test(`summaries use ${model} ${effort} controls within ${limit} output tokens`, async () => {
+      const descriptor = loadProviderDescriptor(repositoryRoot(import.meta.dir), {
+        AGENT_LLM_PROVIDER: model === "deepseek-v4-pro" ? "deepseek" : "kimi_coding",
+        AGENT_LLM_MODEL: model,
+        AGENT_LLM_THINKING_EFFORT: effort,
+        KIMI_CODE_API_KEY: "secret-key",
+        DEEPSEEK_API: "secret-key",
+      });
+      let captured: Record<string, unknown> = {};
+      const provider = new AnthropicRuntimeProvider(descriptor, {
+        messages: {
+          stream: (parameters) => {
+            captured = parameters;
+            return {
+              finalMessage: async () => ({
+                content: [{ type: "text", text: "summary" }],
+                stop_reason: "end_turn",
+                usage: { input_tokens: 3, output_tokens: 4 },
+              }),
+            };
+          },
         },
-      },
+      });
+      await provider.summarize({
+        messages: [{ role: "user", content: "summarize" }],
+        signal: new AbortController().signal,
+        kind: model === "kimi-for-coding" ? "midturn" : "history",
+        maxOutputTokens: limit,
+      });
+      expect(captured).toMatchObject({ model, max_tokens: limit, system: SUMMARY_SYSTEM_PROMPT, ...expected });
+      expect(captured).not.toHaveProperty("thinking" in expected ? "output_config" : "thinking");
+      expect(captured).not.toHaveProperty("temperature");
     });
-
-    await provider.summarize({
-      messages: [{ role: "user", content: "summarize" }],
-      signal: new AbortController().signal,
-      kind: "history",
-      maxOutputTokens: 16_000,
-    });
-
-    expect(captured).toEqual(expect.objectContaining({
-      model: "k3",
-      max_tokens: 16_000,
-      output_config: { effort: "low" },
-      system: SUMMARY_SYSTEM_PROMPT,
-    }));
-    expect(captured).not.toHaveProperty("thinking");
-    expect(captured).not.toHaveProperty("temperature");
-  });
-
-  test("clamps the fixed K2.7 thinking budget below the summary output budget", async () => {
-    const descriptor = loadProviderDescriptor(repositoryRoot(import.meta.dir), {
-      AGENT_LLM_PROVIDER: "kimi_coding",
-      AGENT_LLM_MODEL: "kimi-for-coding",
-      AGENT_LLM_THINKING_EFFORT: "max",
-      KIMI_CODE_API_KEY: "secret-key",
-    });
-    let captured: Record<string, unknown> = {};
-    const provider = new AnthropicRuntimeProvider(descriptor, {
-      messages: {
-        stream: (parameters) => {
-          captured = parameters;
-          return {
-            finalMessage: async () => ({
-              content: [{ type: "text", text: "summary" }],
-              stop_reason: "end_turn",
-              usage: { input_tokens: 3, output_tokens: 4 },
-            }),
-          };
-        },
-      },
-    });
-
-    await provider.summarize({
-      messages: [{ role: "user", content: "summarize" }],
-      signal: new AbortController().signal,
-      kind: "midturn",
-      maxOutputTokens: 10_000,
-    });
-
-    expect(captured).toEqual(expect.objectContaining({
-      model: "kimi-for-coding",
-      max_tokens: 10_000,
-      thinking: { type: "enabled", budget_tokens: 8_976 },
-    }));
-    expect(captured).not.toHaveProperty("output_config");
-    expect(captured).not.toHaveProperty("temperature");
-  });
+  }
 
   test("restores provider preferences and ignores an invalid remembered model", () => {
     const projectRoot = repositoryRoot(import.meta.dir);

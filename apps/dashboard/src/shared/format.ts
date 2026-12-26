@@ -41,15 +41,6 @@ export function formatCompactNumber(value: number): string {
   return `${new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 }).format(scaled)}${suffix}`;
 }
 
-export function formatDuration(value: number | null | undefined): string {
-  const duration = Number(value);
-  if (!Number.isFinite(duration) || duration < 0) {
-    return "-";
-  }
-  return `${duration.toFixed(duration >= 10 ? 0 : 1)}s`;
-}
-
-
 export function formatDurationMs(value: number): string {
   const ms = Math.max(0, Number(value) || 0);
   if (ms <= 0) {

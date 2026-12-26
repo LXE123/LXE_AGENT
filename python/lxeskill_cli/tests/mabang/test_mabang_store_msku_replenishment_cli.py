@@ -88,13 +88,14 @@ def test_shipments_outside_source_warn_without_affecting_calculation(tmp_path, v
 
 
 @pytest.mark.parametrize("version", ["v1","v2"])
-@pytest.mark.parametrize("problem,message", [("file","不存在"),("source","发生变化"),("batch","批次"),("day","日期"),("store","店铺不一致")])
+@pytest.mark.parametrize("problem,message", [("file","不存在"),("source","发生变化"),("batch","批次"),("fingerprint","批次"),("day","日期"),("store","店铺不一致")])
 def test_shared_input_validation_never_publishes(tmp_path, version, problem, message):
     inputs = list(batch(tmp_path / "chosen", snapshot_time="202610121100" if problem == "day" else "202610131100"))
     options = []
     if problem == "file": inputs[0] = tmp_path / "missing.xlsx"
     if problem == "source": edit_cell(inputs[0], "7天销量", 999)
     if problem == "batch": inputs[1] = batch(tmp_path / "other")[1]
+    if problem == "fingerprint": inputs[1] = batch(tmp_path / "other", rows=[product(**{"7天销量": 8})])[1]
     if problem == "store": options = ["--store-name","Other"]
     result = generate(inputs, *options, version=version, expected=4)
     assert message in result["error"]["message"] and result["files"] == []
@@ -119,6 +120,27 @@ def test_missing_explicit_inputs_are_rejected(tmp_path, missing):
     flags = [value for key, value in arguments.items() for value in ("--" + key, value)]
     result = cli("replenish", "calculate", *flags, expected=4)
     assert not result["ok"] and result["files"] == []
+
+
+@pytest.mark.parametrize("index", [0, 1], ids=["source", "inventory"])
+def test_missing_verification_sheet_stops_calculation(tmp_path, index):
+    from services.mabang.amazon.fba.source_verification import SHEET
+
+    inputs = batch(tmp_path)
+    workbook = load_workbook(inputs[index])
+    try:
+        del workbook[SHEET]
+        workbook.save(inputs[index])
+    finally:
+        workbook.close()
+    result = generate(inputs, version="v1", expected=4)
+    assert "重新下载" in result["error"]["message"] and result["files"] == []
+
+
+def test_v1_no_verified_skus_cannot_publish_replenishment(tmp_path):
+    inputs = batch(tmp_path, rows=[product(**{"本地SKU": "unknown"})])
+    result = generate(inputs, version="v1", expected=4)
+    assert "无可计算记录" in result["error"]["message"] and result["files"] == []
 
 
 def test_failure_preserves_previous_v1_output(tmp_path):

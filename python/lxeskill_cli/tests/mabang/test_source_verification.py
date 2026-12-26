@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import asyncio
 from decimal import Decimal
-from pathlib import Path
 
 import pytest
 from openpyxl import Workbook, load_workbook
 
 from services.mabang.amazon.fba import source_verification as active
-from services.mabang.amazon.fba import combo_sku as combo
+from services.mabang.amazon.fba import combo_sku as combo, sku_catalog
+from services.mabang.amazon.fba.replenishment_inputs import load_replenishment_inputs
 from services.mabang.amazon.fba.sku_catalog import LocalSkuDefinition, SkuCatalogSnapshot
 from services.mabang.amazon.fba import store_msku as download
 from services.mabang.amazon.fba import store_msku_actual_inventory as inventory
@@ -84,21 +84,6 @@ def test_snapshot_rejects_tampering(tmp_path, mutation):
         active.load_verified_source(path, store_name='other' if mutation == 'store' else 'shop')
 
 
-def test_legacy_zero_active_and_report_mix_are_blocked(tmp_path):
-    path = source(tmp_path/'legacy.xlsx', [row()], None)
-    with pytest.raises(active.SourceVerificationError, match='重新下载'):
-        active.load_verified_source(path, store_name='shop')
-    path = source(tmp_path/'zero.xlsx', [row()], (binding(kind=None),))
-    assert len(active.load_verified_source(path, store_name='shop').records) == 1
-    with pytest.raises(active.SourceVerificationError, match='无可计算记录'):
-        active.require_matching_reports(path, path, store_name='shop')
-    a = source(tmp_path/'a.xlsx', [row()]); b = source(tmp_path/'b.xlsx', [row(**{'7天销量': 8})])
-    with pytest.raises(active.SourceVerificationError, match='指纹不一致'):
-        active.require_matching_reports(a, b, store_name='shop')
-    with pytest.raises(active.SourceVerificationError, match='重新下载'):
-        active.require_matching_reports(a, tmp_path/'legacy.xlsx', store_name='shop')
-
-
 def test_full_source_sales_and_verified_inventory_reuse(monkeypatch, tmp_path):
     common = {'父ASIN': 'P', '商品链接': 'https://example.test/A', '7天销量': 7, '14天销量': 14, '30天销量': 30, '90天销量': 90, '可售': 2}
     records = [row(**common), row('COMBO', sku='C', **common), row('no-local', sku='', **common), row('inactive', sku='U', **{**common, '7天销量': 9000}), row('Amazon.Found.A', sku='U', **common)]
@@ -116,6 +101,7 @@ def test_full_source_sales_and_verified_inventory_reuse(monkeypatch, tmp_path):
     async def warehouse(**kwargs):
         return tmp_path/'stock.xlsx'
     monkeypatch.setattr(combo, 'post_json', post)
+    monkeypatch.setattr(sku_catalog, 'post_json', post)
     monkeypatch.setattr(inventory, 'search_warehouse_stock', search)
     monkeypatch.setattr(inventory, 'download_warehouse_stock_xlsx', warehouse)
     monkeypatch.setattr(inventory, 'parse_stock_inventory_xlsx', lambda path: {'S': Decimal(100)})
@@ -138,8 +124,9 @@ def test_full_source_sales_and_verified_inventory_reuse(monkeypatch, tmp_path):
         workbook.close()
     inputs = replenishment.load_inventory_rows(result.shenzhen_warehouse_inventory_report_xlsx_path)
     assert {item.msku for item in inputs} == {'M', 'COMBO'}
-    active.require_matching_reports(Path(analysis.report_xlsx_path), Path(result.shenzhen_warehouse_inventory_report_xlsx_path), store_name='shop')
-    # Replaying fixed source/warehouse yields identical rows and no extra Listing request.
+    assert active.read_report_metadata(analysis.report_xlsx_path) == snapshot.metadata
+    assert active.read_report_metadata(result.shenzhen_warehouse_inventory_report_xlsx_path) == snapshot.metadata
+    # Replaying fixed source/warehouse yields identical rows and no extra catalog request.
     again = asyncio.run(inventory.export_store_msku_actual_inventory('shop', input_dir=tmp_path/'source', output_dir=tmp_path/'inventory2'))
     assert replenishment.load_inventory_rows(again.shenzhen_warehouse_inventory_report_xlsx_path) == inputs
 
@@ -171,17 +158,6 @@ def test_download_publication_and_group_scope(monkeypatch, tmp_path, group):
             asyncio.run(download.download_store_msku_excel('1', 'fbaWarehouseIds[]', store_name='shop', output_dir=tmp_path))
         assert not list(tmp_path.glob('*.xlsx'))
     assert not list(tmp_path.glob('.verified-msku-*'))
-
-
-@pytest.mark.parametrize('status', ['Active', '在售', 'Inactive', '停售', 'delete', 'Incomplete', None])
-def test_listing_accepts_all_statuses_without_filter(monkeypatch, status):
-    async def post(endpoint, body, **kwargs):
-        if endpoint == 'shops/list':
-            return {'code': 200, 'data': {'profile': {'name': 'shop', 'sid': 10, 'amazonsite': 'us'}}}
-        assert 'pStatus' not in body
-        return {'code': 200, 'data': {'list': [{'platformSku': 'M', 'asin': 'A', 'stockSku': 'S', 'stockType': 1, 'shopIds': '10', 'amazonsite': 'us', 'pStatus': status}], 'total': 1, 'totalPage': 1, 'nowPage': 1}}
-    monkeypatch.setattr(combo, 'post_json', post)
-    assert asyncio.run(combo.fetch_listing_snapshot('shop')).bindings == (combo.ListingSkuBinding('M', 'A', 'S', 1),)
 
 
 @pytest.mark.parametrize('labels', [
@@ -234,7 +210,7 @@ def test_source_region_label_is_preserved_without_country_comparison(tmp_path, l
         active.load_verified_source(path, store_name='shop')
 
 
-def test_download_listing_deadline_cancels_without_publication(monkeypatch, tmp_path):
+def test_download_catalog_deadline_cancels_without_publication(monkeypatch, tmp_path):
     cancelled = []
     async def stores():
         return [FbaStore('shop', '1')]
@@ -276,17 +252,24 @@ def test_invalid_metadata_is_rejected_before_calculation(tmp_path, field, value)
     workbook[active.SHEET].cell(2, 2, json.dumps(metadata))
     workbook.save(path); workbook.close()
     with pytest.raises(active.SourceVerificationError, match="核验信息无效"):
-        active.require_matching_reports(path, path, store_name="shop")
+        active.read_report_metadata(path)
 
 
 def test_version_three_catalog_files_remain_readable_but_cannot_mix_with_new_round(tmp_path):
     """The identity change does not invalidate already verified catalog inputs."""
     import json
     import shutil
-    path = source(tmp_path/'v3.xlsx', [row()])
-    new_path = tmp_path/'v4.xlsx'
-    shutil.copyfile(path, new_path)
-    new = active.load_verified_source(path, store_name='shop')
+    from replenishment_cases import STORE, batch
+
+    path, inventory_path, shipments = batch(tmp_path)
+
+    def load_inputs():
+        return load_replenishment_inputs(
+            STORE, msku_source_xlsx_path=path, shenzhen_inventory_report_xlsx_path=inventory_path,
+            unlinked_shipments_snapshot_path=shipments,
+        )
+
+    new = load_inputs().source
     metadata = dict(new.metadata, version=3, shop_id='official-sid', site='us')
     del metadata['store_id'], metadata['id_type'], metadata['snapshot_id']
     metadata['snapshot_id'] = active._digest([metadata, [item.to_record() for item in new.skus]])
@@ -294,11 +277,12 @@ def test_version_three_catalog_files_remain_readable_but_cannot_mix_with_new_rou
     workbook[active.SHEET].cell(2, 1, "metadata")
     workbook[active.SHEET].cell(2, 2, json.dumps(metadata))
     workbook.save(path); workbook.close()
-    old = active.load_verified_source(path, store_name='shop')
+    with pytest.raises(ValueError, match='核验批次不一致'):
+        load_inputs()
+    active.stamp_report(inventory_path, metadata)
+    old = load_inputs().source
+    assert old.metadata == metadata
     assert old.records == new.records and old.skus == new.skus and old.counts == new.counts
-    assert active.require_matching_reports(path, path, store_name='shop') == metadata
-    with pytest.raises(active.SourceVerificationError, match='指纹不一致'):
-        active.require_matching_reports(path, new_path, store_name='shop')
     with pytest.raises(active.SourceVerificationError, match='店铺不一致'):
         active.load_verified_source(path, store_name='other')
     for field in ('shop_id', 'site'):

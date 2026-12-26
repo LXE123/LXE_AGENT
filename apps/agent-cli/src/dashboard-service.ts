@@ -204,8 +204,6 @@ const safeChild = (root: string, rawPath: string, extension?: string): string | 
   return candidate;
 };
 
-const loadJson = (path: string): Record<string, unknown> => object(JSON.parse(readFileSync(path, "utf8")));
-
 function rpcError(code: ConstructorParameters<typeof DashboardRpcError>[0], message: string): never {
   throw new DashboardRpcError(code, message);
 }
