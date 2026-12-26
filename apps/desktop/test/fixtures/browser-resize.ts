@@ -25,7 +25,7 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   const resize = (args: object) => local("resize_window", { tabId, ...args });
   const computer = (args: object) => local("computer", { tabId, ...args });
   const content = `document.body.innerHTML = '<button style="position:fixed;left:60vw;top:60vh;width:10vw;height:10vh;background:red" onclick="window.hits++">Target</button><input type=password value=test style="position:fixed;left:10vw;top:10vh;width:10vw;height:10vh">';
-    window.hits=0; window.wheels=0; window.addEventListener("wheel",()=>wheels++); scrollTo(0,0)`;
+    window.hits=0; window.wheels=0; window.addEventListener("wheel",e=>{if(e.isTrusted) wheels++}); scrollTo(0,0)`;
   const fixture = `document.head.insertAdjacentHTML("beforeend", '<meta name="viewport" content="width=device-width,initial-scale=1">'); ${content}`;
   await js(fixture);
   const big = await resize({ width: 1440.2, height: 900, colorScheme: "dark" });
@@ -52,7 +52,7 @@ export async function checkResize(win: BrowserWindow, service: ManualToolsServic
   await computer({ action: "left_click", ref });
   await assertClicks(wc, 2);
   await computer({ action: "scroll", ref, scroll_direction: "down" });
-  assert(await js("wheels>0"));
+  assert.equal(await js("wheels"), 1, "a delayed paint must not cause the scroll to be replayed");
   await resize({ preset: "mobile" });
   await assert.rejects(computer({ action: "left_click", coordinate: [20, 20] }), /new screenshot/);
   assert.deepEqual(await js("[innerWidth,innerHeight,devicePixelRatio,navigator.maxTouchPoints]"), [375, 812, 2, 5]);
