@@ -43,10 +43,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       return true;
     })()`, `focus target: ${selector}`);
   };
-  const click = async selector => {
+  const click = async (selector, { waitForScroll = true } = {}) => {
     await focus(selector);
     // Focus may scroll an offscreen sidebar row; finish that scroll before opening its menu.
-    await settle();
+    if (waitForScroll) await settle();
     await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
     await settle();
   };
@@ -93,6 +93,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     assert.equal(await js("(sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || '')"), text, "native input reached the controlled textarea");
   };
   const step = async (name, run) => {
+    // A worker killed at the suite deadline cannot return its completed steps.
+    if (mode === "--worker") console.log("Running scenario:", name);
     try { await run(); assert.deepEqual(errors, [], "renderer console/network errors"); passed.push(name); }
     catch (error) { console.error("Failed scenario:", name); throw error; }
   };
@@ -167,7 +169,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     } else if (suite === "start-page") {
       await require("./start-page.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
     } else if (suite === "workbench-details") {
-      await require("./workbench-details.cjs")({win, js, step, load, waitFor, click, key, focus, settle, state});
+      // These controls use DOM activation, not a menu anchored to a scrolling row.
+      // Keep focus and the post-click render, but don't wait two extra frames per control.
+      const activate = selector => click(selector, { waitForScroll: false });
+      await require("./workbench-details.cjs")({win, js, step, load, waitFor, click: activate, key, focus, settle, state});
     } else if (suite === "session-workspace") {
       await require("./session-workspace.cjs")({js, step, settle, load, state, waitFor});
     } else if (suite === "app-actions" || suite === "conversation-events") {

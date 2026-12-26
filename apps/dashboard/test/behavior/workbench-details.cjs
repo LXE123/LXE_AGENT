@@ -215,12 +215,24 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
       await waitFor(`document.querySelector('.home-recommendations')?.innerText.includes('${message}')`, status);
       assert.equal(await js(count(0)), true);
     }
-    await js(`window.homeData = { status: "ready", departments: [], picks: [
-      { ...window.savedData.picks[0], title: "即将到期", expiresAt: Date.now() + 800 },
-    ] }; void 0`);
-    await click(".home-refresh");
-    await waitFor(count(1), "pin after request verification failure");
-    await js("window.homeData = window.savedData; void 0");
+    // A slow paint must not let the pin expire before the fixture can serve the next batch.
+    // Freeze only the page clock. Home still has to schedule and run its own refresh timer.
+    await js(`(() => {
+      const now = Date.now, start = now();
+      Date.now = () => start;
+      window.resumeClock = () => { Date.now = now; };
+      window.homeData = { status: "ready", departments: [], picks: [
+        { ...window.savedData.picks[0], title: "即将到期", expiresAt: start + 100 },
+      ] };
+    })()`);
+    try {
+      await click(".home-refresh");
+      await waitFor(count(1), "pin after request verification failure");
+      assert.equal(await js("document.querySelector('.home-pick strong').textContent"), "即将到期");
+      await js("window.homeData = window.savedData; void 0");
+    } finally {
+      await js("window.resumeClock(); delete window.resumeClock");
+    }
     await waitFor(count(3), "expired pin triggers a fresh first batch without another click");
     await click(".home-picks .home-pick-action");
     await waitFor("history.state.section === 'team-skills'", "team details route");
