@@ -1221,9 +1221,12 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await waitFor("document.querySelector('.lxe-update-button.is-ready:hover')?.getAnimations().length === 0", "update button hovered");
         assert.ok((await rect(".lxe-update-button")).right <= rail.right, "update control fits the rail on hover");
         assert.equal(await js("getComputedStyle(document.querySelector('.lxe-update-label')).display"), "none");
-        await click(".lxe-update-button");
-        assert.equal(await js("Boolean(document.querySelector('.lxe-update-dialog'))"), true);
+        // Pointerdown dismisses the rail tooltip. A synthetic click alone leaves its
+        // hover timer armed, so the next Escape can dismiss the tooltip instead.
+        await realClick(".lxe-update-button");
+        await waitFor("document.querySelector('.lxe-update-dialog:modal')?.contains(document.activeElement)", "rail update focused");
         await key("Escape");
+        await waitFor("!document.querySelector('dialog:modal')", "rail update closed");
         await click(".sidebar-settings-button");
         await click(".desktop-settings-nav-item[data-section=about]");
         await waitFor("document.querySelector('.desktop-settings-modal .lxe-update-manual-button')?.textContent", "settings update control");
