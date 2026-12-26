@@ -296,6 +296,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
     await load("?app=1&workspaces=1&contracts=1&section=sessions&platform=darwin&language=zh");
     await waitFor("Boolean(document.querySelector('.reference-editor'))", "conversation ready");
     if (await js("document.querySelector('.app-sidebar').inert")) await click(".sidebar-toggle-button");
+    // A physical mouse move with no buttons down cancels Chromium's pointer
+    // capture mid-gesture. This last scenario only needs webContents input.
+    win.hide();
     await waitForSidebar("expanded");
     const rail = await rect(".app-navigation");
     const input = async (type, x) => {

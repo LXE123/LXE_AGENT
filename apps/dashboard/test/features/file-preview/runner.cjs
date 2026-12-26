@@ -318,6 +318,8 @@ app.whenReady().then(async () => {
       assert.equal(await js("document.querySelectorAll('[role=tab][aria-label=\"doc.pdf\"]').length"), 1);
     });
     await step("Missing first-open tabs, permissions and history have distinct states", async () => {
+      // Keep the desktop cursor from moving off the close button during its tooltip delay.
+      win.hide();
       const imageTab = ".file-tab:has([role=tab][aria-label='图.png'])";
       const imageClose = imageTab + " .file-tab-close";
       const hover = async selector => {
@@ -336,6 +338,7 @@ app.whenReady().then(async () => {
       win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
       win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
       await wait(`!document.querySelector(${JSON.stringify(imageClose)})`, "mouse closes image tab");
+      win.show();
       await js("previewFixture.fault('图.png','not_found')"); await click("#open-4");
       await wait("!!document.querySelector('.file-failure-panel')", "first-open missing tab");
       assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));
