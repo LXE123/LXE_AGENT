@@ -9,17 +9,6 @@ from services.browser.tools import client as browser_client
 from services.browser.tools.models import ToolExecutionResult
 
 
-def test_browser_commands_after_page_removal(capsys) -> None:
-    assert lxeskill.main(["list"]) == 0
-    entries = json.loads(capsys.readouterr().out)["data"]["commands"]
-    commands = {entry["command"] for entry in entries if entry["command"].startswith("browser ")}
-    assert commands == {"browser store", "browser script run"}
-
-    for path in (["browser", "page"], ["ziniao_page"]):
-        assert lxeskill.main([*path, "--action", "browser_snapshot"]) == lxeskill.EXIT_USAGE
-        assert json.loads(capsys.readouterr().out)["error"]["code"] == "unknown_command"
-
-
 def test_browser_command_runs_on_a_fresh_db_without_agent_sessions(tmp_path, monkeypatch) -> None:
     # Regression: agent_sessions is a Bun-runtime table in agent.sqlite3; the
     # Python browser CLI must not touch it. A fresh lxeskill.sqlite3 without

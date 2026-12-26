@@ -1542,11 +1542,9 @@ describe("TypeScriptAgentRuntime", () => {
     const outcome = await runtime.runTurn(job(), handle());
     expect(outcome.status).toBe("completed");
     expect(events.slice(0, 2)).toEqual(["start:a", "start:b"]);
-    expect(events.indexOf("start:read")).toBeGreaterThan(events.indexOf("end:a"));
-    expect(events.indexOf("start:read")).toBeGreaterThan(events.indexOf("end:b"));
-    expect(events.indexOf("start:c")).toBeGreaterThan(events.indexOf("end:read"));
-    expect(events.indexOf("start:d")).toBeGreaterThan(events.indexOf("end:read"));
-    expect(events.indexOf("start:d")).toBeLessThan(events.indexOf("end:c"));
+    expect(events.slice(2, 4).sort()).toEqual(["end:a", "end:b"]);
+    expect(events.slice(4, 8)).toEqual(["start:read", "end:read", "start:c", "start:d"]);
+    expect(events.slice(8).sort()).toEqual(["end:c", "end:d"]);
     const toolMessages = store.messages.filter(message => message.role === "tool");
     expect(toolMessages.map(message => Array.isArray(message.content) ? message.content.length : 0)).toEqual([1, 1, 1, 1, 1]);
     const blocks = toolMessages.flatMap(message => Array.isArray(message.content) ? message.content : []);
@@ -2405,46 +2403,13 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
   });
 
-  test("fails explicitly without replacing history when summaries stay empty over the hard limit", async () => {
+  // Retry exhaustion (including empty summaries) is covered with the injected wait in context.test.ts.
+  test.each(["hard", "soft"])("preserves history when summarization fails at the %s threshold", async threshold => {
     const store = new MemoryStore();
-    store.messages = ["old-1", "old-2", "old-3"].flatMap((label): RuntimeMessage[] => [
+    store.messages = threshold === "hard" ? ["old-1", "old-2", "old-3"].flatMap((label): RuntimeMessage[] => [
       { role: "user", content: `${label} request ${"x".repeat(24_000)}` },
       { role: "assistant", content: [{ type: "text", text: `${label} answer ${"y".repeat(24_000)}` }] },
-    ]);
-    let providerCalls = 0;
-    let summaryCalls = 0;
-    const original = structuredClone(store.messages);
-    const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
-      store,
-      tools: new ToolRegistry(),
-      contextWindowTokens: 1_000,
-      provider: {
-        summarize: async () => {
-          summaryCalls += 1;
-          return { text: "", usage: { input_tokens: 2, output_tokens: 0 } };
-        },
-        turn: async () => {
-          providerCalls += 1;
-          throw new Error("turn must not be called");
-        },
-      },
-      emitter: { emit: async () => undefined, typing: async () => undefined },
-      systemPrompt: "test",
-    });
-    await runtime.start();
-    const outcome = await runtime.runTurn(job(), handle());
-    expect(outcome.status).toBe("error");
-    expect(outcome.reply).toContain("无法安全完成压缩");
-    expect(summaryCalls).toBe(4);
-    expect(providerCalls).toBe(0);
-    expect(store.replacements).toHaveLength(0);
-    expect(store.messages.slice(0, original.length)).toEqual(original);
-    await runtime.stop();
-  }, 20_000);
-
-  test("stops explicitly at the soft threshold when summarization fails", async () => {
-    const store = new MemoryStore();
-    store.messages = [
+    ]) : [
       { role: "user", content: `old request ${"x".repeat(464_000)}` },
       { role: "assistant", content: [{ type: "text", text: `old answer ${"y".repeat(464_000)}` }] },
       { role: "user", content: "recent request" },
@@ -2452,10 +2417,11 @@ describe("TypeScriptAgentRuntime", () => {
     ];
     let providerCalls = 0;
     let summaryCalls = 0;
+    const original = structuredClone(store.messages);
     const runtime = new TypeScriptAgentRuntime({ permissionPolicy,
       store,
       tools: new ToolRegistry(),
-      contextWindowTokens: 256_000,
+      contextWindowTokens: threshold === "hard" ? 1_000 : 256_000,
       provider: {
         summarize: async () => {
           summaryCalls += 1;
@@ -2473,9 +2439,11 @@ describe("TypeScriptAgentRuntime", () => {
     const outcome = await runtime.runTurn(job(), handle());
     expect(outcome.status).toBe("error");
     expect(outcome.reply).toContain("无法安全完成压缩");
+    expect(outcome.reply).toContain("summary offline");
     expect(summaryCalls).toBe(1);
     expect(providerCalls).toBe(0);
     expect(store.replacements).toHaveLength(0);
+    expect(store.messages.slice(0, original.length)).toEqual(original);
     expect(store.metrics.at(-1)).toEqual(expect.objectContaining({ api_calls: 1 }));
     await runtime.stop();
   });

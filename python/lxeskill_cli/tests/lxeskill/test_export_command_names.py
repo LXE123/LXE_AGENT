@@ -39,7 +39,6 @@ def test_commands_dispatch_with_flags_only(name, command, options, monkeypatch, 
     assert json.loads(capsys.readouterr().out)["command"] == command
     entry = load_catalog()[name]
     assert entry["input_modes"] == ["flags"]
-    assert not entry.get("legacy_aliases")
     assert cli.main([*command.split(), "--help"]) == 0
 
 

@@ -38,9 +38,6 @@ describe("official CardKit presentation", () => {
   test("matches the frozen main screenshot structure", () => {
     const card = buildFinalCard(state(), loadFeishuConfig({}).cardDisplay);
     expect(card).toEqual(parityFixture);
-    const elements = (card.body as { elements: unknown[] }).elements;
-    expect(elements.map((element) => (element as { tag: string }).tag))
-      .toEqual(["collapsible_panel", "collapsible_panel", "markdown"]);
   });
 
   test("formats zero, seconds and minutes with official labels", () => {

@@ -179,7 +179,6 @@ describe("desktop product version selection", () => {
     commitDesktopVersionSelection(statePath, selectionPath);
 
     expect(readFileSync(packagePath, "utf8")).toBe(before);
-    expect(JSON.parse(before)).toMatchObject({ version: "0.1.0" });
     expect(existsSync(statePath)).toBeTrue();
   });
 

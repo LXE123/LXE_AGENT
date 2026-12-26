@@ -46,11 +46,9 @@ describe("desktop agent protocol", () => {
     expect(isAgentResponse(message)).toBe(true);
   });
 
-  test("rejects old wire envelopes and unsupported JSON-RPC versions", () => {
-    for (const message of [
-      { version: 17, id: "old", ok: true, result: null },
-      { jsonrpc: "1.0", id: "wrong-version", result: null },
-    ]) expect(() => parseAgentWireMessage(JSON.stringify(message))).toThrow("jsonrpc must equal 2.0");
+  test("rejects unsupported JSON-RPC versions", () => {
+    expect(() => parseAgentWireMessage(JSON.stringify({ jsonrpc: "1.0", id: "wrong-version", result: null })))
+      .toThrow("jsonrpc must equal 2.0");
   });
 
   test("strictly parses session change events", () => {
@@ -558,10 +556,6 @@ describe("desktop agent protocol", () => {
       .toThrow("sessions.pin.pinned must be a boolean");
     expect(() => parseDashboardRpcCall({ operation: "sessions.delete", input: { session_id: "s", force: true } }))
       .toThrow("unsupported fields");
-    expect(() => parseDashboardRpcCall({
-      operation: "sessions.search",
-      input: {},
-    })).toThrow("unsupported Dashboard RPC operation");
     expect(() => parseDashboardRpcCall({
       operation: "models.update",
       input: { provider: "x".repeat(1_000_001) },

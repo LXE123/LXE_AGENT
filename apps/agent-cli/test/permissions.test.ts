@@ -139,7 +139,6 @@ test.each([false, true])("Desktop host exec environment with source checkout %p"
   });
   try {
     const tools = registration.mock.calls.map(([definition]) => definition);
-    expect(tools.some(tool => tool.name === "managed_lxeskill")).toBe(false);
     const exec = tools.find(tool => tool.name === "exec")!;
     host.updateSkillPermissions([]);
     await exec.execute({ command: "lxeskill list" }, {

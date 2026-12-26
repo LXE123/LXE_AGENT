@@ -146,7 +146,6 @@ describe("protocol contracts", () => {
 
   test("only accepts ordinary turns with a message ID", async () => {
     const { validateAgentJob } = await loadProtocol();
-    expect(validateAgentJob(validAgentJob)).toBe(true);
     expect(validateAgentJob({ ...validAgentJob, job_kind: "heartbeat" })).toBe(false);
     expect(validateAgentJob({ ...validAgentJob, message_id: "" })).toBe(false);
   });

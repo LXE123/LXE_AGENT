@@ -97,13 +97,12 @@ def test_list_and_describe_write_one_terminal_jsonl_record(capsys) -> None:
     visible = {" ".join(entry["command_path"]) for entry in load_catalog().values() if entry["visibility"] != "internal"}
     assert set(commands) == visible
     assert len(commands) == len(set(commands))
-    assert all("scopes" not in entry for entry in records[0]["data"]["commands"])
+    assert {name for name in commands if name.startswith("browser ")} == {"browser store", "browser script run"}
 
     assert lxeskill.main(["describe", "fba", "customs", "preview"]) == 0
     records = _records(capsys)
     assert len(records) == 1
     assert records[0]["data"]["command"] == "fba customs preview"
-    assert "scopes" not in records[0]["data"]
     # template_xlsx is slot-backed: omitting it means "reuse the stored current
     # version", so it is no longer required at the schema level.
     assert records[0]["data"]["input_schema"]["required"] == ["input_xlsx"]
@@ -634,22 +633,12 @@ def test_export_catalog_exposes_warehouse_choices(capsys) -> None:
     commands = record["data"]["commands"]
     (tms,) = [entry for entry in commands if entry["name"].startswith("mabang_tms_")]
     assert tms["command"] == "mabang-tms products export"
-    assert "attribution_skill" not in tms
     assert tms["artifact_paths"] == [{"field": "artifacts[].path", "role": "deliverable"}]
     warehouse = tms["input_schema"]["properties"]["warehouse"]
     assert warehouse["type"] == "string"
     assert warehouse["enum"] == ["PH1", "VN1", "all"]
     # External CLI callers retain the optional all-warehouse invocation.
     assert "required" not in tms["input_schema"]
-    yacang = next(entry for entry in commands if entry["command"] == "yacang reports export")
-    assert "attribution_skill" not in yacang
-
-
-def test_legacy_vietnam_commands_and_managed_contract_are_absent() -> None:
-    catalog = load_catalog()
-    assert not any("managed_execution" in entry for entry in catalog.values())
-    assert {"vietnam_replenishment_generate", "vietnam_replenishment_settings"}.isdisjoint(catalog)
-    assert not any(name.startswith("assets_vietnam_sku_") for name in catalog)
 
 
 def test_business_input_required_uses_the_existing_upload_recovery_envelope(monkeypatch, capsys):
@@ -695,15 +684,6 @@ def test_datasets_list_rejects_extra_arguments(capsys):
 def test_boolean_flags_respect_explicit_values_for_any_command(flag, expected):
     entry = {"name": "example", "input_schema": {"properties": {"enabled": {"type": "boolean"}}}}
     assert lxeskill._arguments_from_flags(entry, [flag]) == {"enabled": expected}
-
-
-@pytest.mark.parametrize("command", [
-    ["fba", "purchase", "summary-create"], ["fba", "stock-shipment", "create"],
-    ["fba", "restock", "workbook-create"],
-])
-def test_explicit_delivery_commands_reject_old_flag(command, capsys):
-    assert lxeskill.main([*command, "--delivery-no", "SP1"]) == lxeskill.EXIT_USAGE
-    assert "--delivery-no" in _records(capsys)[-1]["error"]["message"]
 
 
 def test_single_restock_rejects_repeated_delivery_flags(capsys):

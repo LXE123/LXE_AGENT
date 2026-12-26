@@ -70,12 +70,9 @@ const writeDescriptor = (
 };
 
 describe("desktop runtime input resolution", () => {
-  test("computes a stable fingerprint from the tracked runtime locks", () => {
+  test("fingerprints the tracked runtime locks", () => {
     const repositoryRoot = join(import.meta.dir, "..");
     expect(desktopRuntimeLockSha256(repositoryRoot)).toMatch(/^[a-f0-9]{64}$/u);
-    expect(desktopRuntimeLockSha256(repositoryRoot)).toBe(
-      desktopRuntimeLockSha256(repositoryRoot),
-    );
   });
 
   test("invalidates the fingerprint when runtime construction changes", () => {
@@ -86,6 +83,8 @@ describe("desktop runtime input resolution", () => {
       writeFileSync(path, relativePath, "utf8");
     }
     const before = desktopRuntimeLockSha256(root);
+    writeFileSync(join(root, "unrelated.txt"), "ignored", "utf8");
+    expect(desktopRuntimeLockSha256(root)).toBe(before);
     writeFileSync(
       join(root, "scripts", "prepare-desktop-runtime.ps1"),
       "changed runtime construction",

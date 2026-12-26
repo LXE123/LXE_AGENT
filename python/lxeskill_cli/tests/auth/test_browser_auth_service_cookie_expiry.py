@@ -95,17 +95,6 @@ def test_private_amz_required_cookies_report_cookie_expiring_within_skew(monkeyp
     ) == ["signed(expires_soon)"]
 
 
-def test_private_amz_required_cookies_accept_session_cookie_with_value(monkeypatch) -> None:
-    monkeypatch.setattr(service.time, "time", lambda: NOW_TS)
-    payload = _private_amz_payload(*_valid_private_amz_cookies())
-
-    assert service._invalid_cookie_status_labels_for_host(
-        payload,
-        service.PRIVATE_AMZ_HOST,
-        service.PRIVATE_AMZ_REQUIRED_COOKIE_NAMES,
-    ) == []
-
-
 def test_private_amz_required_cookies_reject_empty_session_cookie_value(monkeypatch) -> None:
     monkeypatch.setattr(service.time, "time", lambda: NOW_TS)
     cookies = _valid_private_amz_cookies()

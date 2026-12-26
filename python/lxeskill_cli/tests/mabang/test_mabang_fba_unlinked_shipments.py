@@ -528,7 +528,7 @@ def test_download_store_unlinked_shipments_skips_zero_totals_and_logs_progress(
     ]
 
 
-def test_download_store_unlinked_shipments_refreshes_once_after_shop_auth_failure(monkeypatch, tmp_path) -> None:
+def test_download_store_unlinked_shipments_refreshes_once_after_auth_failure(monkeypatch, tmp_path) -> None:
     refresh_calls: list[str] = []
     run_calls: list[str] = []
 
@@ -540,44 +540,6 @@ def test_download_store_unlinked_shipments_refreshes_once_after_shop_auth_failur
         run_calls.append(clean_store_name)
         if len(run_calls) == 1:
             raise ship.BatchDeliveryApiAuthError("查询FBA店铺列表鉴权失败(status=401)")
-        return ship.StoreUnlinkedShipmentDownloadResult(
-            store_name=clean_store_name,
-            store_id=697476809,
-            download_time="202606121730",
-            status_results=[],
-        )
-
-    monkeypatch.setattr(ship, "refresh_mabang_auth", fake_refresh)
-    monkeypatch.setattr(ship, "_download_store_unlinked_shipments_once", fake_run)
-
-    result = asyncio.run(
-        ship.download_store_unlinked_shipments(
-            "Amazon-Test-US",
-            output_dir=tmp_path,
-            download_time="202606121730",
-        )
-    )
-
-    assert result.store_id == 697476809
-    assert refresh_calls == ["fba_unlinked_shipments_download_auth_retry"]
-    assert run_calls == ["Amazon-Test-US", "Amazon-Test-US"]
-
-
-def test_download_store_unlinked_shipments_refreshes_once_after_mid_flow_auth_failure(
-    monkeypatch,
-    tmp_path,
-) -> None:
-    refresh_calls: list[str] = []
-    run_calls: list[str] = []
-
-    async def fake_refresh(*, purpose: str = "") -> dict:
-        refresh_calls.append(purpose)
-        return {"success": True}
-
-    async def fake_run(clean_store_name: str, **kwargs) -> ship.StoreUnlinkedShipmentDownloadResult:
-        run_calls.append(clean_store_name)
-        if len(run_calls) == 1:
-            raise ship.BatchDeliveryApiAuthError("查询WMS待装箱发货单鉴权失败(status=401)")
         return ship.StoreUnlinkedShipmentDownloadResult(
             store_name=clean_store_name,
             store_id=697476809,
@@ -605,6 +567,7 @@ def test_download_store_unlinked_shipments_refreshes_once_after_mid_flow_auth_fa
         )
     )
 
+    assert result.store_id == 697476809
     assert result.status_results[0].task_id == 370501
     assert refresh_calls == ["fba_unlinked_shipments_download_auth_retry"]
     assert run_calls == ["Amazon-Test-US", "Amazon-Test-US"]

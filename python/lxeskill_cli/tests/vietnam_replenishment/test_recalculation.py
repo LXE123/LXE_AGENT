@@ -314,12 +314,7 @@ def test_generator_rejects_invalid_template_parameters_before_writing_or_office(
     assert not output.exists()
 
 
-def test_packaged_writer_with_two_skus_passes_cached_result_validation(tmp_path: Path) -> None:
-    path = _calculated_fixture(tmp_path / "output.xlsx")
-    _validate(path)
-
-
-def test_known_zero_sales_available_days_error_is_narrowly_allowed(tmp_path: Path) -> None:
+def test_two_sku_workbook_only_allows_the_known_zero_sales_days_error(tmp_path: Path) -> None:
     path = _calculated_fixture(tmp_path / "output.xlsx")
     _validate(path)
     _set_formula_caches(path, {"S2": 2})

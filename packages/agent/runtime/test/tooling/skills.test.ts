@@ -88,20 +88,18 @@ describe("skill context", () => {
     mkdirSync(join(root, "skills", "demo"), { recursive: true });
     writeFileSync(join(root, "skills", "demo", "SKILL.md"), [
       "---", "name: demo", "type: default", "description: Demo workflow",
-      "commands:", "  - lxeskill demo run", "---", "# Demo", "",
+      "---", "# Demo", "",
     ].join("\n"), "utf8");
     mkdirSync(join(root, "skills", "blocked"), { recursive: true });
     writeFileSync(join(root, "skills", "blocked", "SKILL.md"), [
       "---", "name: blocked", "type: internal", "description: Hidden",
-      "commands:", "  - lxeskill hidden run", "---", "",
+      "---", "",
     ].join("\n"), "utf8");
     const prompt = buildSkillIndexPrompt(root, { allowedTypes: new Set(["default"]) });
     expect(prompt).toContain("- demo (default): Demo workflow");
     expect(prompt).toContain(`Instructions: ${join(root, "skills", "demo", "SKILL.md").replaceAll("\\", "/")}`);
-    expect(prompt).not.toContain("Commands:");
-    expect(prompt).not.toContain("lxeskill demo run");
     expect(prompt).not.toContain("blocked");
-    expect(prompt).not.toContain("lxeskill hidden run");
+    expect(prompt).not.toContain("Hidden");
   });
 
   test("filters unregistered types as default across all sources only with a dictionary", () => {
@@ -265,7 +263,7 @@ describe("skill context", () => {
     expect(() => safeSkillReference(skillRoot, "../outside.md")).toThrow("skill reference escapes its root");
   });
 
-  test("ignores legacy command and commands fields even when skills share a command", () => {
+  test("loads skills with overlapping legacy command metadata without conflicts", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-skill-commands-"));
     roots.push(root);
     mkdirSync(join(root, "skills", "plural"), { recursive: true });
@@ -280,7 +278,6 @@ describe("skill context", () => {
     catalog.forceRefresh();
     const manifests = catalog.list();
     expect(manifests.map(manifest => manifest.name)).toEqual(["legacy", "plural"]);
-    for (const manifest of manifests) expect(manifest).not.toHaveProperty("commands");
     expect(catalog.diagnostics()).toEqual([]);
   });
 

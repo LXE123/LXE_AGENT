@@ -32,23 +32,14 @@ const methods = {
   dashboard_call: { operation: "models.list", input: {} },
   session_status: {action:"list",session_ids:["session"]},
   shutdown: {},
-};
+} satisfies Record<keyof AgentCommandPayloads, unknown>;
 
 describe("JSON-RPC boundary", () => {
   test("all command names remain reachable with their business payloads", () => {
-    const names: Array<keyof AgentCommandPayloads> = Object.keys(methods) as Array<keyof AgentCommandPayloads>;
-    expect(names).toHaveLength(18);
-    for (const method of names) {
-      const request = { jsonrpc: "2.0", id: method, method, params: methods[method] };
+    for (const [method, params] of Object.entries(methods)) {
+      const request = { jsonrpc: "2.0", id: method, method, params };
       expect(parseAgentCall(request)).toEqual(expect.objectContaining(request));
     }
-  });
-
-  test("rejects retired wake methods and notifications", () => {
-    for (const method of ["append_pending_event", "has_pending_events"]) {
-      expect(() => parseAgentCall({ jsonrpc: "2.0", id: "retired", method, params: {} })).toThrow("Unknown method");
-    }
-    expect(() => parseAgentWireMessage(JSON.stringify({ jsonrpc: "2.0", method: "agent.wake", params: { payload: {} } }))).toThrow();
   });
 
   test.each(["", "request", 0, 123, 1.5, null])("preserves valid request ID %s", (id) => {
@@ -70,7 +61,8 @@ describe("JSON-RPC boundary", () => {
       { jsonrpc: "2.0", id: "x", method: "shutdown", result: null },
     ]) expect(() => parseJsonRpcEnvelope(message)).toThrow(JsonRpcError);
     expect(() => parseAgentCall({ jsonrpc: "2.0", method: "shutdown", params: [] })).toThrow("params must be an object");
-    expect(() => parseAgentWireMessage("{" )).toThrow(JsonRpcError);
+    expect(() => parseAgentWireMessage("{")).toThrow(JsonRpcError);
+    expect(() => parseAgentWireMessage(JSON.stringify({ jsonrpc: "2.0", method: "unknown.notification" }))).toThrow("Unknown method");
   });
 
   test("all listed domain events round trip as notifications without wire IDs or versions", () => {
@@ -96,7 +88,6 @@ describe("JSON-RPC boundary", () => {
       { type: "turn.completed", ...scope, payload: {} },
       { type: "turn.failed", ...scope, payload: { error: "actual failure" } },
     ];
-    expect(new Set(events.map((event) => event.type)).size).toBe(12);
     for (const event of events) {
       const wire = encodeAgentEvent(event);
       expect(Object.keys(wire).sort()).toEqual(["jsonrpc", "method", "params"]);

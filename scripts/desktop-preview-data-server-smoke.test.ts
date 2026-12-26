@@ -9,25 +9,13 @@ import { DesktopConfigStore } from "../apps/desktop/src/main/config-store";
 import { TurnUsageSyncService } from "../packages/agent/runtime/src/operations/turn-usage-sync";
 import { SqliteRuntimeStore } from "../packages/agent/runtime/src/state/storage";
 
-const serveOnAvailablePort = (fetch: (request: Request) => Promise<Response>) => {
-  const firstPort = 49_152 + (process.pid % 10_000);
-  for (let offset = 0; offset < 100; offset += 1) {
-    try {
-      return Bun.serve({ hostname: "127.0.0.1", port: firstPort + offset, fetch });
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EADDRINUSE") throw error;
-    }
-  }
-  throw new Error("No available local port for Preview Data Server smoke test");
-};
-
 test.each(["packaged", "preview", "development"] as const)("%s schedules native turn uploads with scoped desktop configuration", async (mode) => {
   const root = mkdtempSync(join(tmpdir(), "lxe-preview-data-server-smoke-"));
   const dataRoot = join(root, "var");
   const apiKey = "lxe_run_" + "t".repeat(43);
   const managedSecret = "inherited-admin-secret-must-not-win";
   const uploads: Array<{ authorization: string; client: string; body: string }> = [];
-  const server = serveOnAvailablePort(async (request) => {
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     const body = await request.text();
     uploads.push({
       authorization: request.headers.get("authorization") ?? "",
@@ -39,7 +27,7 @@ test.each(["packaged", "preview", "development"] as const)("%s schedules native 
       accepted_count: turns.length,
       accepted_through_sequence: turns.at(-1)?.sequence ?? 0,
     });
-  });
+  } });
   const config = new DesktopConfigStore(dataRoot, root, {
     isEncryptionAvailable: () => true,
     encryptString: value => Buffer.from(value),
@@ -118,8 +106,15 @@ test.each(["packaged", "preview", "development"] as const)("%s schedules native 
   try {
     await scheduler.start();
     expect(uploads).toHaveLength(0);
-    initialTasks.shift()?.();
-    for (let attempt = 0; attempt < 100 && uploads.length === 0; attempt += 1) await Bun.sleep(1);
+    expect(initialTasks).toHaveLength(1);
+    initialTasks.shift()!();
+    // The response is acknowledged before this event is logged. Do not start a second sync.
+    const deadline = performance.now() + 3000;
+    let log = readFileSync(logging.filePath!, "utf8");
+    while (!log.includes('"message":"data_sync_uploaded"') && performance.now() < deadline) {
+      await Bun.sleep(10);
+      log = readFileSync(logging.filePath!, "utf8");
+    }
     expect(uploads).toHaveLength(1);
     expect(uploads[0]?.authorization).toBe("");
     expect(uploads[0]?.client).toBe("cli");
@@ -130,12 +125,6 @@ test.each(["packaged", "preview", "development"] as const)("%s schedules native 
     });
     expect(uploads[0]?.body).not.toContain("preview-session");
     expect(uploads[0]?.body).not.toContain("preview upload");
-    let log = "";
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      log = readFileSync(logging.filePath!, "utf8");
-      if (log.includes('"message":"data_sync_uploaded"')) break;
-      await Bun.sleep(1);
-    }
     expect(log).toContain('"message":"turn_usage_sync_configured"');
     expect(log).toContain('"data_sync_enabled":true');
     expect(log).toContain('"message":"data_sync_uploaded"');

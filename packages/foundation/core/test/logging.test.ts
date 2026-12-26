@@ -278,14 +278,6 @@ describe("structured logger", () => {
       localFileEnabled: false,
       disabledReason: "disabled_by_config",
     }));
-
-    await disabled.close();
-    const fixedFile = logging.configureLogging({
-      projectRoot: root,
-      environment: { LOCAL_LOGS_ENABLED: "1", LOG_FILE: "custom.log" },
-    });
-    controllers.push(fixedFile);
-    expect(fixedFile.filePath).toMatch(/logs[\\/]runtime[\\/]\d{8}[\\/]runtime\.log$/);
   });
 
   test("retention never follows a linked log root or dated entry", async () => {

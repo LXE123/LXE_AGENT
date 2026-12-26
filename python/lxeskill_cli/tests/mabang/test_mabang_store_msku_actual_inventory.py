@@ -574,23 +574,18 @@ def test_write_actual_inventory_xlsx_splits_rows_by_inventory_state(tmp_path) ->
     assert len(groups.no_inventory_rows) == 2
     assert _sheet_names(output_path) == ["真实库存（深圳仓库）-组合sku", "真实库存（深圳仓库）-库存sku", "无本地SKU", "无库存数据"]
     _assert_standard_dimensions(output_path, _sheet_names(output_path))
-    for sheet_name in _sheet_names(output_path):
-        records = _load_records(output_path, sheet_name)
-        if records:
-            expected_columns = (
-                list(inv.INVENTORY_OUTPUT_COLUMNS)
-                if sheet_name in {"真实库存（深圳仓库）-组合sku", "真实库存（深圳仓库）-库存sku"}
-                else list(inv.OUTPUT_COLUMNS)
-            )
-            assert list(records[0]) == expected_columns
 
     combo_records = _load_records(output_path, "真实库存（深圳仓库）-组合sku")
     stock_records = _load_records(output_path, "真实库存（深圳仓库）-库存sku")
     no_local_records = _load_records(output_path, "无本地SKU")
     no_inventory_records = _load_records(output_path, "无库存数据")
 
+    for rows in (combo_records, stock_records):
+        assert list(rows[0]) == list(inv.INVENTORY_OUTPUT_COLUMNS)
+    for rows in (no_local_records, no_inventory_records):
+        assert list(rows[0]) == list(inv.OUTPUT_COLUMNS)
+
     assert [record["MSKU"] for record in combo_records] == ["MSKU-C"]
-    assert list(combo_records[0]) == list(inv.INVENTORY_OUTPUT_COLUMNS)
     assert combo_records[0]["本地SKU名称"] == "组合本地商品"
     assert combo_records[0]["产品名称"] == "Combo Product"
     assert combo_records[0]["备注"] == "组合备注"
@@ -612,10 +607,8 @@ def test_write_actual_inventory_xlsx_splits_rows_by_inventory_state(tmp_path) ->
     assert stock_records[1]["可销售天数"] in (None, "")
     assert stock_records[1]["真实库存（深圳仓库）数量"] == 0
     assert [record["MSKU"] for record in no_local_records] == ["MSKU-N"]
-    assert list(no_local_records[0]) == list(inv.OUTPUT_COLUMNS)
     assert no_local_records[0]["商品链接"] == "https://example.test/no-local"
     assert [record["MSKU"] for record in no_inventory_records] == ["MSKU-M", "MSKU-CM"]
-    assert list(no_inventory_records[0]) == list(inv.OUTPUT_COLUMNS)
     assert no_inventory_records[0]["商品链接"] == "https://example.test/missing"
     assert no_inventory_records[1]["商品链接"] == "https://example.test/combo-missing"
     assert no_inventory_records[1]["子SKU"] == "STOCK-MISSING * 1"

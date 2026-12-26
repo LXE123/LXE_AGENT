@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import ExcelJS from "exceljs";
 import { convertExcel } from "../../../src/features/file-preview/excel/convert";
-import { openTab, closeTab, restoreLayout, emptyLayout } from "../../../src/features/file-preview/layout-state";
+import { openTab, restoreLayout, emptyLayout } from "../../../src/features/file-preview/layout-state";
 const limits = { maxBytes: 16777216, maxCells: 250000, timeoutMs: 15000 };
 test("XLSX retains saved formula values, formulas, second sheet, styles, merges and frozen columns", async () => {
   const workbook = new ExcelJS.Workbook(), sheet = workbook.addWorksheet("中文 表格");
@@ -23,10 +23,9 @@ test("CSV keeps leading zeros and formula-looking strings; rejects malformed fie
   await expect(convertExcel(encode("a,b\nc,d"), "csv", { ...limits, maxCells: 3 })).rejects.toThrow("tooLarge");
   await expect(convertExcel(new Uint8Array([1, 2, 3]), "xlsx", limits)).rejects.toThrow();
 });
-test("tabs deduplicate, close chooses a neighbor and restore never imports another session", () => {
+test("layout recovery rejects another session and invalid JSON", () => {
   const tab = { key: "a", name: "same.xlsx", ref: { session_id: "s", kind: "artifact" as const, id: "a" } };
-  let state = openTab(openTab(emptyLayout(), tab), tab); expect(state.tabs).toHaveLength(1);
-  state = openTab(state, { ...tab, key: "b" }); expect(closeTab(state, "b").active).toBe("a");
+  const state = openTab(emptyLayout(), tab);
   expect(restoreLayout({ getItem: () => JSON.stringify(state) }, "other").tabs).toHaveLength(0);
   expect(restoreLayout({ getItem: () => "invalid" }, "s").width).toBe(420);
 });

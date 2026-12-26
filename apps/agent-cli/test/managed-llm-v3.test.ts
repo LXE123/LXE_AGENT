@@ -54,7 +54,8 @@ test("published alternatives enforce model membership and freeze each acquired t
     const service = new DashboardService({ stateRoot: root, llmConfigRoot: join(repo, "config/llm"), skillsRoot: join(root, "skills"), userSkillsRoot: join(root, "user-skills"), environment, store, tools: new ToolRegistry(), mcpConfig: { servers: [] }, providerManager: manager, managedLlmState: () => state });
     const list = await service.call({ operation: "models.list", input: {} });
     expect(list.items.filter((m) => m.credential_source === "cloud").map((m) => m.model)).toEqual(["cloud-future-flash", "cloud-future-pro"]);
-    expect(JSON.stringify(list)).not.toContain("key-deepseek");
+    const publicList = JSON.stringify(list);
+    for (const { api_key } of state.credentials) expect(publicList).not.toContain(api_key);
     const first = manager.acquire();
     await service.call({ operation: "models.update", input: { provider: "deepseek", model: "cloud-future-pro", credential_source: "cloud" } });
     expect(environment.AGENT_LLM_MODEL).toBe("cloud-future-pro");

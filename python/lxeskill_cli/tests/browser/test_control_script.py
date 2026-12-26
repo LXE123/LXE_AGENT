@@ -141,13 +141,11 @@ def test_strict_attachment_uses_only_live_info_and_never_starts_browser(monkeypa
     assert calls == rows
 
 
-def test_cli_rejects_mode_and_invalid_timeout_before_connecting(tmp_path, monkeypatch, capsys):
+def test_cli_rejects_invalid_timeout_before_connecting(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("LXE_AGENT_SESSION_ID", "test")
     monkeypatch.setenv("LXE_WORKSPACE_ROOT", str(tmp_path))
     monkeypatch.setenv("LXE_DATA_ROOT", str(tmp_path))
     args = ["browser", "script", "run", "--store-id", "fixture", "--script-file", "file.js"]
-    assert cli.main([*args, "--mode", "page"]) != 0
-    assert "unknown option: --mode" in json.loads(capsys.readouterr().out)["error"]["message"]
     assert cli.main([*args, "--timeout-sec", "0"]) != 0
     assert "timeout_sec" in json.loads(capsys.readouterr().out)["error"]["message"]
 

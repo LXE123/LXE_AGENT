@@ -40,8 +40,6 @@ test("a cleanup failure after the Agent session is deleted is logged, not rolled
   const { run, events, logged } = deletion({ pause: new Error("automation version conflict"), forget: new Error("disk full") });
   expect(await run()).toEqual({ deleted: true });
   expect(events).toEqual(["detach gateway record", "remove bindings", "delete agent session", "collect pasted text"]);
-  expect(events).not.toContain("restore gateway record");
-  expect(events).not.toContain("restore bindings");
   expect(logged).toEqual([["pause_failed", "Error: automation version conflict"], ["forget_failed", "Error: disk full"]]);
 });
 

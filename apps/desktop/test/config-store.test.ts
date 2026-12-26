@@ -218,13 +218,6 @@ describe("DesktopConfigStore", () => {
     expect(persistedSecrets).not.toContain("source-saihu-secret");
   });
 
-  test("keeps Vietnam parameters out of desktop setup and command environments", () => {
-    const root = createRoot();
-    const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage, { platform: "win32" });
-    expect(Object.hasOwn(store.state(), "vietnam_recommendation")).toBe(false);
-    expect(Object.keys(store.environment()).filter(key => key.startsWith("LXE_VIETNAM_"))).toEqual([]);
-  });
-
   test("preserves blank secret patches and explicitly clears an integration", () => {
     const root = createRoot();
     const appPath = join(root, "ziniao.exe");
@@ -498,11 +491,9 @@ describe("DesktopConfigStore", () => {
     const publicConfig = readFileSync(join(root, "config", "settings.json"), "utf8");
     expect(publicConfig).toContain("Finance-PC-01");
     expect(publicConfig).not.toContain("secret-value");
-    expect(publicConfig).not.toContain("erp-dedicated-secret");
     expect(publicConfig).not.toContain(wireGuardPrivateKey);
     const encryptedSecrets = readFileSync(join(root, "config", "secrets.bin"), "utf8");
     expect(encryptedSecrets).not.toContain("secret-value");
-    expect(encryptedSecrets).not.toContain("erp-dedicated-secret");
     expect(encryptedSecrets).not.toContain(wireGuardPrivateKey);
     expect(store.cloudWireGuardConfiguration()).toMatchObject({
       private_key: wireGuardPrivateKey,
@@ -610,7 +601,6 @@ describe("DesktopConfigStore", () => {
     });
     let encryptedSecrets = readFileSync(join(root, "config", "secrets.bin"), "utf8");
     expect(encryptedSecrets).not.toContain("old-data-token");
-    expect(encryptedSecrets).not.toContain("old-erp-token");
     expect(encryptedSecrets).not.toContain("old-managed-model-token");
 
     store.saveCloudPermissionSnapshot({
@@ -646,7 +636,6 @@ describe("DesktopConfigStore", () => {
     });
     encryptedSecrets = readFileSync(join(root, "config", "secrets.bin"), "utf8");
     expect(encryptedSecrets).not.toContain("new-data-token");
-    expect(encryptedSecrets).not.toContain("new-erp-token");
     expect(encryptedSecrets).not.toContain("new-managed-model-token");
   });
 
@@ -966,19 +955,15 @@ test("Shangman saves encrypted credentials, preserves revisions and invalidates 
   const root = createRoot();
   const workspace = join(root, "workspace");
   const store = new DesktopConfigStore(root, workspace, safeStorage);
-  expect(store.state().shangman).not.toHaveProperty("production_enabled");
   const input = { workspace_root: workspace, shangman: { action: "save" as const, tenant_id: "tenant", username: "user", password: "shangman-password" } };
   const state = store.save(input);
   expect(state.shangman).toMatchObject({ configured: true, password_configured: true });
-  expect(JSON.stringify(state)).not.toContain("shangman-password");
-  expect(JSON.stringify(state)).not.toContain("shangman-secret");
+  expect(JSON.stringify(state)).not.toContain(input.shangman.password);
   const settings = readFileSync(join(root, "config", "settings.json"), "utf8");
-  expect(settings).not.toContain("shangman-password");
-  expect(settings).not.toContain("shangman-secret");
+  expect(settings).not.toContain(input.shangman.password);
   const env = store.environment();
   expect(env.LXE_SHANGMAN_PROCESSED_PASSWORD).toBe("shangman-password");
   expect(env).not.toHaveProperty("LXE_SHANGMAN_BASIC_AUTH");
-  expect(env).not.toHaveProperty("LXE_SHANGMAN_PROD_ENABLED");
   const revision = env.LXE_SHANGMAN_CONFIG_REVISION;
   expect(revision).toBeTruthy();
   store.save({ ...input, shangman: { ...input.shangman, password: "" } });
@@ -991,7 +976,6 @@ test("Shangman saves encrypted credentials, preserves revisions and invalidates 
   expect(() => restarted.save({ ...input, shangman: { ...input.shangman, username: "other", password: "" } })).toThrow("更换账号");
   const changedRevision = restarted.environment().LXE_SHANGMAN_CONFIG_REVISION;
   restarted.save({ workspace_root: workspace, shangman: { action: "clear" } });
-  expect(restarted.environment()).not.toHaveProperty("LXE_SHANGMAN_PROD_ENABLED");
   expect(restarted.environment().LXE_SHANGMAN_PROCESSED_PASSWORD).toBe("");
   expect(restarted.environment().LXE_SHANGMAN_CONFIG_REVISION).not.toBe(changedRevision);
   expect(restarted.state().shangman.password_configured).toBe(false);

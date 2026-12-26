@@ -281,8 +281,6 @@ describe("ProcessAgentRuntime", () => {
         file_path: "/tmp/runtime.log",
       },
     });
-    expect(runtime.status()).not.toHaveProperty("lxeskillAvailable");
-    expect(runtime.status()).not.toHaveProperty("lxeskillMessage");
     expect(await runtime.dashboardCall({ operation: "models.list", input: {} }))
       .toEqual({ items: [], total: 0 });
     expect(await runtime.resolveArtifact("session-1", "artifact-1")).toBe("/tmp/report.xlsx");

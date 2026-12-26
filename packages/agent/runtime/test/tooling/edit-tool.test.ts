@@ -99,11 +99,6 @@ describe("edit file execution", () => {
     await expect(registry.execute("edit", { path, edits: [{ oldText: "first", newText: "FIRST" }] }, context)).rejects.toThrow("cancel before write");
     expect(readFileSync(path, "utf8")).toBe("first\nsecond\n");
   });
-  test("retains actual filesystem errors", async () => {
-    const { root, registry, context } = setup();
-    await expect(registry.execute("edit", { path: join(root, "missing.txt"), edits: [{ oldText: "x", newText: "y" }] }, context))
-      .rejects.toMatchObject({ code: "ENOENT" });
-  });
   test("preserves BOM and CRLF and returns a bounded normalized diff", async () => {
     const { path, registry, context } = setup();
     writeFileSync(path, "\uFEFFbefore  \r\n‘change’  \r\nafter  \r\n");

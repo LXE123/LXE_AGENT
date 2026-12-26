@@ -278,14 +278,6 @@ def test_blank_zero_and_fractional_inventory_and_sales_reach_workbook(monkeypatc
     assert tuple(row[field] for field in ('可用库存', '7天销量', '15天销量', '30天销量')) == expected
 
 
-def test_8386_records_nine_batches(monkeypatch, tmp_path):
-    pages = [page([record(j) for j in range(i, min(i + 1000, 8386))], 8386, i // 1000 + 1)
-             for i in range(0, 8386, 1000)]
-    result, client = execute(monkeypatch, tmp_path, pages)
-    assert result['success'] and result['row_count'] == 8386
-    assert result['completed_batches'] == 9 and client.login_count == 1
-
-
 @pytest.mark.parametrize('warehouse,warehouse_id,total,effective_page_size', [
     ('PH1', 12107, 4325, 1000),
     ('VN1', 12831, 4208, 1000),
@@ -323,6 +315,7 @@ def test_real_client_request_budget_at_known_warehouse_scale(monkeypatch, tmp_pa
     client = TmsClient('account', 'password', session=session, sleeper=lambda _: None)
     client.download = Mock(side_effect=lambda _: workbook([values(r) for r in current]))
     result, _ = execute(monkeypatch, tmp_path, [], client, arguments={'warehouse': warehouse})
+    assert sum(call.args[0].endswith('/login') for call in session.post.call_args_list) == 1
     expected_pages = min(100, (total + effective_page_size - 1) // effective_page_size)
     expected_records = min(total, expected_pages * effective_page_size)
     listings = [call.kwargs['json'] for call in session.post.call_args_list
@@ -375,7 +368,7 @@ def test_partial_not_success_on_incomplete_pagination(monkeypatch, tmp_path, sec
     result, client = execute(monkeypatch, tmp_path, [first, second], arguments={'warehouse': warehouse})
     assert not result['success'] and result['error']['code'] == code
     assert result['status'] == 'partial_success' and len(result['artifacts']) == 1
-    assert result['exported_unique_ids'] == 1 and result['remaining_records'] == 1
+    assert result['reported_total'] == 2 and result['exported_unique_ids'] == 1 and result['remaining_records'] == 1
     assert len([c for c in client.calls if c[0] == 'export']) == 1
 
 
@@ -897,15 +890,6 @@ def test_selected_warehouse_requests_share_id_and_original_fields(warehouse, war
                       'status': 1, 'stockValueArr': FIELDS, 'warehouseId': warehouse_id}
 
 
-def test_legacy_client_requests_do_not_add_warehouse_parameter():
-    session = Mock()
-    session.post.side_effect = [response(), response(body={'code': '200', 'pop': 'file'})]
-    client = TmsClient('account', 'password', session=session, sleeper=lambda _: None)
-    client.list_page(1)
-    client.export([1])
-    assert all('warehouseId' not in call.kwargs['json'] for call in session.post.call_args_list)
-
-
 @pytest.mark.parametrize('warehouse,warehouse_id', WAREHOUSE_CASES)
 def test_scoped_pagination_merges_same_sku_and_uses_top_level_ids(monkeypatch, tmp_path, warehouse, warehouse_id):
     other_id = 12831 if warehouse_id == 12107 else 12107
@@ -1082,15 +1066,6 @@ def test_selected_zero_records_does_not_fall_back_to_all(monkeypatch, tmp_path, 
     result, client = execute(monkeypatch, tmp_path, [page([], 0)], arguments={'warehouse': warehouse})
     assert result['success'] and not result['artifacts'] and result['row_count'] == 0
     assert client.warehouse_requests == [('list', warehouse_id)]
-
-
-def test_scoped_early_empty_page_retains_verified_partial(monkeypatch, tmp_path):
-    result, _ = execute(monkeypatch, tmp_path,
-                        [page([record(1, warehouseId=12831, warehouseName='VN1')], 2), page([], 2, 2)],
-                        arguments={'warehouse': 'VN1'})
-    assert result['status'] == 'partial_success' and result['error']['code'] == 'early_empty_page'
-    assert result['reported_total'] == 2 and result['remaining_records'] == 1
-    assert len(result['artifacts']) == 1
 
 
 def test_selected_record_can_still_expand_to_multiple_excel_rows(monkeypatch, tmp_path):

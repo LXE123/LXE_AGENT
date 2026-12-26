@@ -34,19 +34,6 @@ def test_detect_own_carrier_layout_phase_3_1(monkeypatch) -> None:
     assert own_carrier._detect_own_carrier_layout(object()) == "phase_3_1"
 
 
-def test_detect_own_carrier_layout_phase_3_ca(monkeypatch) -> None:
-    def fake_has_selector(_driver, selector: str) -> bool:
-        return selector in {
-            '[data-testid="non-pcp-carrier-choices"]',
-            '[data-testid="transportation-mode-dropdown"]',
-            'kat-input[kat-aria-label="发货日期"]',
-        }
-
-    monkeypatch.setattr(own_carrier, "_has_selector", fake_has_selector)
-
-    assert own_carrier._detect_own_carrier_layout(object()) == "phase_3_ca"
-
-
 def test_detect_own_carrier_layout_phase_3_ca_does_not_require_delivery_date_input(monkeypatch) -> None:
     def fake_has_selector(_driver, selector: str) -> bool:
         return selector in {
@@ -506,10 +493,6 @@ def test_wait_collect_shipment_summaries_raises_last_error_after_timeout(monkeyp
     with pytest.raises(RuntimeError, match="last failure 2"):
         own_carrier._wait_collect_shipment_summaries(driver, timeout_seconds=1)
     assert calls == ["collect", "collect"]
-
-
-def test_sanitize_excel_filename_preserves_sp_number() -> None:
-    assert own_carrier._sanitize_excel_filename("shipment-summary-SP260618003") == "shipment-summary-SP260618003"
 
 
 def test_write_shipment_summary_excel_uses_short_sp_filename(tmp_path: Path) -> None:

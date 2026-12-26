@@ -177,7 +177,6 @@ describe("SessionRouter normal routes", () => {
       platform: "feishu",
     });
     expect(storage.ensured).toHaveLength(1);
-    expect(storage.ensured[0]).not.toHaveProperty("response_route");
     expect(scheduler.jobs).toHaveLength(1);
     expect(scheduler.jobs[0]?.job).toEqual({
       job_id: "job-1",
@@ -219,7 +218,7 @@ describe("SessionRouter normal routes", () => {
     });
   });
 
-  test("queues behind inflight work without injecting system events into the job", async () => {
+  test("queues a message on its own route when steering is unavailable", async () => {
     const { router, bindings, scheduler } = setup();
     await router.routeMessage(event());
     const sessionId = bindings.get("agent:main:feishu:personal")!.session_id;
@@ -231,6 +230,9 @@ describe("SessionRouter normal routes", () => {
 
     expect(scheduler.jobs).toHaveLength(1);
     expect(scheduler.jobs[0]?.job.raw_data.system_events).toBeUndefined();
+    expect(scheduler.jobs[0]?.job).toMatchObject({
+      session_id: sessionId, message_id: "message-2", response_route_id: "route-2",
+    });
   });
 
   test("refreshes an existing session on the next user message", async () => {

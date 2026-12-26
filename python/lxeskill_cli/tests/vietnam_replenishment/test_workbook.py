@@ -164,7 +164,6 @@ def test_config_overrides_four_inputs(tmp_path: Path) -> None:
     writer.write_vietnam_workbook(output, _sources(), _parameters(), config)
     book = load_workbook(output, read_only=True, data_only=False)
     try:
-        assert book.sheetnames == ["越南备货清单", "雅仓库存", "雅仓动销", "数据更改", "库存商品信息"]
         assert [book["数据更改"].cell(2, i).value for i in range(1, 5)] == [1.5, 2.5, 3.5, 4000]
     finally:
         book.close()
@@ -272,13 +271,9 @@ def test_mapped_skus_allow_missing_amounts_including_rows_outside_this_run(tmp_p
         skeleton.close()
 
 
-def test_empty_parameter_table_and_bad_hot_flag_fail(tmp_path: Path) -> None:
+def test_empty_parameter_table_fails(tmp_path: Path) -> None:
     with pytest.raises(writer.WorkbookInputError, match="九表模板.*SKU"):
         writer.write_vietnam_workbook(tmp_path / "empty.xlsx", _sources(), {}, writer.RecommendationConfig())
-    values = _parameters()
-    values["VN-A"] = replace(_parameters()["VN-A"], hot_flag=3)
-    with pytest.raises(writer.WorkbookInputError, match="VN-A.*热销标记"):
-        writer.write_vietnam_workbook(tmp_path / "bad-hot.xlsx", _sources(), values, writer.RecommendationConfig())
 
 
 def test_price_over_excel_precision_limit_is_rejected(tmp_path: Path) -> None:

@@ -56,7 +56,6 @@ test("blank thinking at the beginning, middle and end of a saved reply adds no r
   const rows = conversationRows(detail(items), [], []);
   expect(rows.filter(row => row.kind === "message").map(row => row.id)).toEqual(["reply:1", "reply:3"]);
   expect(visible(rows)).toHaveLength(3);
-  expect(items).toHaveLength(5);
 });
 
 test("a streamed thinking part first becomes visible with text, a redaction notice or an error", () => {

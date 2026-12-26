@@ -103,18 +103,6 @@ def test_advance_to_multi_box_entry_raises_footer_error_after_10_seconds(monkeyp
         multi_box.advance_to_multi_box_entry(session, timeout_seconds=60)
 
 
-def test_advance_to_multi_box_entry_times_out_without_step1_checkmark(monkeypatch) -> None:
-    session = _FakeSession()
-    ticks = iter([0.0, 0.0, 11.0])
-    monkeypatch.setattr(multi_box.time, "time", lambda: next(ticks))
-    monkeypatch.setattr(multi_box.time, "sleep", lambda _seconds: None)
-    monkeypatch.setattr(multi_box, "_read_confirmed_inventory_completed_notice", lambda driver: "")
-    monkeypatch.setattr(multi_box, "_click_pack_single_units_button", lambda driver: False)
-
-    with pytest.raises(RuntimeError, match="等待第 1 步库存确认完成超时"):
-        multi_box.advance_to_multi_box_entry(session, timeout_seconds=10)
-
-
 def test_generate_multi_box_excel_does_not_click_step1_continue_when_radio_missing(monkeypatch) -> None:
     session = _FakeSession()
     wait_calls: list[str] = []

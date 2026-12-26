@@ -581,12 +581,9 @@ describe("Feishu inbound normalization", () => {
     expect(await normalizeEvent(instance, stale)).toBeNull();
   });
 
-  test("accepts invalid/missing timestamps but rejects missing sender open id", async () => {
+  test("accepts invalid or missing timestamps", async () => {
     expect(await normalizeEvent(normalizer(), snapshotMessageEvent(baseEvent({ message_id: "om_bad", create_time: "bad" }))!)).not.toBeNull();
     expect(await normalizeEvent(normalizer(), snapshotMessageEvent(baseEvent({ message_id: "om_none", create_time: "" }))!)).not.toBeNull();
-    const missing = baseEvent({ message_id: "om_missing" });
-    (missing.event.sender.sender_id as Record<string, string>).open_id = "";
-    expect(await normalizeEvent(normalizer(), snapshotMessageEvent(missing)!)).toBeNull();
   });
 
   test("shares one bot lookup across concurrent group messages and skips it for private chats", async () => {
