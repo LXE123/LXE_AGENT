@@ -29,22 +29,51 @@ window.Worker = class extends NativeWorker {
   override terminate() { workers.delete(this); super.terminate(); }
 };
 const faults = new Map<string, "not_found" | "permission_denied">();
-let appFailure = false, openFailure = false, slowPrepare = false;
+let appFailure = false, openFailure = false;
 const fault = (ref: SessionFileRef, operation: string, original = false) => { const kind = faults.get(pathOf(ref)); if (kind && !(ref.kind === "attachment" && !original)) throw new FilePreviewError({kind, operation, diagnostic: `${kind === "not_found" ? "ENOENT" : "EACCES"}: real error shape (test fixture) ${pathOf(ref)}`}); };
-let version = "1", slow = false, removedTreeFile = false;
+let version = "1", removedTreeFile = false;
 let resizeBeforeTextCommit = false;
 const pathOf = (ref: SessionFileRef) => "path" in ref ? ref.path : ref.id;
 function metadata(ref: SessionFileRef): FileMetadata {
   const path = pathOf(ref), extension = path.slice(path.lastIndexOf("."));
   return { key: ref.session_id + (ref.kind === "attachment" ? "history:" : "") + path, name: path, extension, size: 100, version, source: ref.kind === "attachment" ? "history" : "current_file", kind: extension === ".xlsx" || extension === ".csv" ? "excel" : extension === ".pdf" ? "pdf" : [".png", ".svg"].includes(extension) ? "image" : extension === ".md" ? "markdown" : extension === ".zip" ? "unsupported" : "text" };
 }
+// Hold only the next matching request so a retry can finish before the old result arrives.
+function requestGate() {
+  let target: string | undefined;
+  let release: (() => void) | undefined;
+  return {
+    hold(path: string) {
+      if (target || release) throw new Error("Another request is already held");
+      target = path;
+    },
+    get waiting() { return Boolean(release); },
+    take(path: string) {
+      if (target !== path) return;
+      target = undefined;
+      return new Promise<void>(resolve => { release = resolve; });
+    },
+    finish() {
+      if (!release) throw new Error("Expected a pending fixture request");
+      release();
+      release = undefined;
+    },
+  };
+}
+const statGate = requestGate(), prepareGate = requestGate();
+
 setFileBridgeForTests({
   call: async call => {
     calls.push(call.operation);
     const { input } = call;
     if (call.operation === "watch-directory") { watches.set(call.input.request_id, call.input.path); return { version }; }
     if (call.operation === "directory-version") return { version };
-    if (call.operation === "stat") { if (slow && ["文档.md", "截图示例.svg"].includes(pathOf(call.input.ref))) await new Promise(resolve => setTimeout(resolve, 400)); fault(call.input.ref, "stat", call.input.original); return metadata(call.input.ref); }
+    if (call.operation === "stat") {
+      const held = statGate.take(pathOf(call.input.ref));
+      if (held) await held;
+      fault(call.input.ref, "stat", call.input.original);
+      return metadata(call.input.ref);
+    }
     if (call.operation === "applications") { fault(call.input.ref, "applications", true); if (appFailure) throw new Error("ENOENT: spawn test-missing-app-helper"); return [{ id: "editor", name: "Test Editor", default: true, icon: null }]; }
     if (call.operation === "open") { fault(call.input.ref, "open", true); if (openFailure) throw new Error("Test Editor: native launch rejected (test fixture)"); calls.push(JSON.stringify(call.input)); return; }
     if (call.operation === "list") {
@@ -53,7 +82,17 @@ setFileBridgeForTests({
       return { rootPath: "/test/workspace", version, entries: entries.slice(offset, offset + 200), next: offset + 200 < entries.length ? offset + 200 : null };
     }
     if (call.operation === "release") { pending.delete(call.input.request_id); watches.delete(call.input.request_id); return; }
-    if (call.operation === "prepare") { fault(call.input.ref, "prepare"); pending.set(call.input.request_id, pathOf(call.input.ref)); if (slowPrepare) { await new Promise(resolve => setTimeout(resolve, 3000)); if (!pending.has(call.input.request_id)) throw new Error("Preparation cancelled (test fixture)"); } return { handle: call.input.request_id, metadata: metadata(call.input.ref), missingFonts: [] }; }
+    if (call.operation === "prepare") {
+      const { ref, request_id } = call.input;
+      fault(ref, "prepare");
+      pending.set(request_id, pathOf(ref));
+      const held = prepareGate.take(pathOf(ref));
+      if (held) {
+        await held;
+        if (!pending.has(request_id)) throw new Error("Preparation cancelled (test fixture)");
+      }
+      return { handle: request_id, metadata: metadata(ref), missingFonts: [] };
+    }
   },
   readText: async (handle, range) => {
     const name = pending.get(handle); if (!name) throw new Error("released handle");
@@ -91,7 +130,7 @@ function Controls({ session }: { session: string }) {
 }
 function Fixture() {
   const [session, setSession] = useState("first"), [cards, setCards] = useState(false), [images, setImages] = useState(false);
-  (window as any).previewFixture = { session, calls, pending, workers, watches, resizeBeforeTextCommit: () => { resizeBeforeTextCommit = true; }, cards: setCards, images: setImages, slowPrepare: (value: boolean) => { slowPrepare = value; }, fault: (path: string, kind?: "not_found" | "permission_denied") => { if (kind) faults.set(path, kind); else faults.delete(path); }, appFailure: (value: boolean) => { appFailure = value; }, openFailure: (value: boolean) => { openFailure = value; }, removeTreeFile: () => { removedTreeFile = true; version = String(Number(version) + 1); }, diagnostics: () => ({ reading: readingState("first", "first文档.md"), scroll: document.querySelector(".file-text-scroll")?.scrollTop, visible: document.visibilityState, focused: document.hasFocus() }), slow: (value: boolean) => { slow = value; }, change: () => { version = String(Number(version) + 1); }, switchSession: () => setSession(s => s === "first" ? "second" : "first") };
+  (window as any).previewFixture = { session, calls, pending, workers, watches, resizeBeforeTextCommit: () => { resizeBeforeTextCommit = true; }, cards: setCards, images: setImages, prepareGate, statGate, fault: (path: string, kind?: "not_found" | "permission_denied") => { if (kind) faults.set(path, kind); else faults.delete(path); }, appFailure: (value: boolean) => { appFailure = value; }, openFailure: (value: boolean) => { openFailure = value; }, removeTreeFile: () => { removedTreeFile = true; version = String(Number(version) + 1); }, diagnostics: () => ({ reading: readingState("first", "first文档.md"), scroll: document.querySelector(".file-text-scroll")?.scrollTop, visible: document.visibilityState, focused: document.hasFocus() }), change: () => { version = String(Number(version) + 1); }, switchSession: () => setSession(s => s === "first" ? "second" : "first") };
   return <FilePreviewLayout sessionId={session}><Controls session={session} />{images ? <div id="chat-images" style={{ padding: 20, minWidth: 260 }}>
     <div id="chat-image-card"><UnifiedConversationRow row={{ id: "test-image", kind: "artifacts", groupId: "test", turnId: "test", createdAt: 1, artifacts: [{ artifact_id: "截图示例.svg", turn_id: "test", tool_call_id: "fixture", name: "截图示例.svg" }] }} expanded={false} onToggle={() => {}} onOpenFile={async () => {}} onRevealFile={async () => {}} onOpenAttachment={async () => {}} attachmentSessionId={session} /></div>
     <SentAttachmentList key={session} attachments={[

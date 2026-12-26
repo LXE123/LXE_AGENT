@@ -46,13 +46,13 @@ app.whenReady().then(async () => {
     return js(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw Error('Missing ' + ${JSON.stringify(selector)}); el.scrollIntoView({block:'nearest'}); const r = el.getBoundingClientRect(); return {x:Math.round(r.x+r.width/2), y:Math.round(r.y+r.height/2)}; })()`);
   }
   // Layout can still be settling after a save or page change, so re-aim at the element's current center until :hover holds.
-  // Buttons and fields fade into their hover and focus styles, so read styles only once those transitions have finished.
+  // Only measure() needs the final colors. Pointer input can proceed as soon as :hover holds.
   const settled = "Promise.all(document.getAnimations().filter(animation => animation instanceof CSSTransition).map(animation => animation.finished.catch(() => {})))";
   async function hover(selector) {
     const hovered = `document.querySelector(${JSON.stringify(selector)})?.matches(':hover')`;
     for (let attempt = 0; attempt < 10; attempt++) {
       win.webContents.sendInputEvent({ type: "mouseMove", ...await point(selector) });
-      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) { await js(settled); return; } }
+      for (let i = 0; i < 5; i++) { await delay(30); if (await js(hovered)) return; }
     }
     assert.fail(`Pointer never hovered ${selector}`);
   }
@@ -144,7 +144,8 @@ app.whenReady().then(async () => {
     assert.match(chrome, /Thinking effort/);
     assert.doesNotMatch(chrome, /\p{Script=Han}/u);
     passed.push("English page and editor chrome, task status, run state, dates and schedule summary");
-    for (const theme of ["light", "dark"]) {
+    // Both themes exercise the resume dialog, one with a failed request followed by a retry.
+    for (const [theme, scenario] of [["light", "expired-once"], ["dark", "resume-error"]]) {
       await load(theme);
       const geometry = selector => js(`(() => { const e=document.querySelector(${JSON.stringify(selector)}),r=e.getBoundingClientRect(),s=getComputedStyle(e);return {x:r.x,y:r.y,width:r.width,font:s.fontSize,weight:s.fontWeight,line:s.lineHeight};})()`);
       const title = await geometry('.automations-header h1');
@@ -249,52 +250,55 @@ app.whenReady().then(async () => {
       assert.equal(await js("!!document.querySelector('.automations-list, .automations-body')"), false);
       await resize(390, 844); await noOverflow(); await resize(1280, 1000);
       passed.push(`${theme}: full-page empty view has one create action and no inactive list/filter`);
-      await click(create); await wait("document.querySelector('dialog')?.open");
-      await type(name, '第一个任务'); await type(prompt, '生成一份简报'); await chooseWorkspace();
-      await saveWithPendingList(async () => {
-        assert.equal(await js("document.querySelectorAll('.automation-row').length"), 1);
-        assert.equal(await js("document.querySelector('.automation-detail h2')?.textContent"), '第一个任务');
-      });
-      assert.equal(await js("!!document.querySelector('.automations-list input')"), true);
-      const savedTarget = () => js("window.automationFixtureCalls.filter(c => c.operation === 'automations.save').at(-1).input.definition.target");
-      assert.equal(Object.hasOwn(await savedTarget(), 'permission_mode'), false);
-      const edit = "button[aria-label='编辑任务']", confirmation = '.permission-confirm-dialog';
-      const permission = () => js("document.querySelector('select[name=permission]').value");
-      await click(edit); await click('.automation-advanced-toggle');
-      assert.equal(await permission(), 'workspace-write');
-      await select('permission', 'read-only');
-      await select('permission', 'danger-full-access'); await wait("document.querySelector('.permission-confirm-dialog')?.open");
-      assert.equal(await permission(), 'read-only');
-      await click(confirmation + ' button[data-autofocus]');
-      await wait("!document.querySelector('.permission-confirm-dialog')");
-      assert.equal(await permission(), 'read-only');
-      await select('permission', 'danger-full-access'); await click(confirmation + ' footer button:last-child');
-      assert.equal(await permission(), 'danger-full-access');
-      await click(save); await wait("!document.querySelector('dialog')");
-      assert.equal((await savedTarget()).permission_mode, 'danger-full-access');
-      await click(edit); await click('.automation-advanced-toggle');
-      assert.equal(await permission(), 'danger-full-access');
-      await key('Escape');
-      passed.push(`${theme}: default permission omitted; Full access requires confirmation, survives save and pre-fills on edit`);
-      await click("button[aria-label='删除任务']"); await click('.automation-danger');
-      await wait("document.querySelector('.automation-empty-start')");
-      assert.equal(await js("document.querySelectorAll('.automation-create').length"), 1);
-      assert.equal(await js("!!document.querySelector('.automations-list')"), false);
-      passed.push(`${theme}: first creation reveals both panes and last deletion restores full-page empty view`);
-      await load(theme, "loading"); assert.equal(await js("document.querySelector('.automations-page > .ui-loading-state[role=status]').textContent.includes('正在加载')"), true);
-      passed.push(`${theme}: loading does not show empty invitation`);
-      await load(theme, "error"); await wait("document.querySelector('[role=alert]')");
-      assert.match(await js("document.querySelector('[role=alert]').textContent"), /SQLITE_BUSY/);
-      assert.equal(await js("!!document.querySelector('.automations-page > .ui-empty-state')"), false);
-      passed.push(`${theme}: real fixture error retained, no false empty state`);
-      await load(theme, "save-error"); await click(create); await wait("document.querySelector('dialog')?.open");
-      await type(name, "保存错误验收"); await type(prompt, "用于检查保存失败后的编辑和错误展示。"); await chooseWorkspace(); await click(save);
-      await wait("document.querySelector('dialog [role=alert]')");
-      assert.match(await js("document.querySelector('dialog [role=alert]').textContent"), /schedule.start_at/);
-      assert.equal(await js("document.querySelector('input[name=name]').disabled"), false);
-      passed.push(`${theme}: save failure retains diagnostic and allows correction`);
+      // The empty layout is checked in both themes. Persistence and RPC errors do not depend on colors.
+      if (theme === "light") {
+        await click(create); await wait("document.querySelector('dialog')?.open");
+        await type(name, '第一个任务'); await type(prompt, '生成一份简报'); await chooseWorkspace();
+        await saveWithPendingList(async () => {
+          assert.equal(await js("document.querySelectorAll('.automation-row').length"), 1);
+          assert.equal(await js("document.querySelector('.automation-detail h2')?.textContent"), '第一个任务');
+        });
+        assert.equal(await js("!!document.querySelector('.automations-list input')"), true);
+        const savedTarget = () => js("window.automationFixtureCalls.filter(c => c.operation === 'automations.save').at(-1).input.definition.target");
+        assert.equal(Object.hasOwn(await savedTarget(), 'permission_mode'), false);
+        const edit = "button[aria-label='编辑任务']", confirmation = '.permission-confirm-dialog';
+        const permission = () => js("document.querySelector('select[name=permission]').value");
+        await click(edit); await click('.automation-advanced-toggle');
+        assert.equal(await permission(), 'workspace-write');
+        await select('permission', 'read-only');
+        await select('permission', 'danger-full-access'); await wait("document.querySelector('.permission-confirm-dialog')?.open");
+        assert.equal(await permission(), 'read-only');
+        await click(confirmation + ' button[data-autofocus]');
+        await wait("!document.querySelector('.permission-confirm-dialog')");
+        assert.equal(await permission(), 'read-only');
+        await select('permission', 'danger-full-access'); await click(confirmation + ' footer button:last-child');
+        assert.equal(await permission(), 'danger-full-access');
+        await click(save); await wait("!document.querySelector('dialog')");
+        assert.equal((await savedTarget()).permission_mode, 'danger-full-access');
+        await click(edit); await click('.automation-advanced-toggle');
+        assert.equal(await permission(), 'danger-full-access');
+        await key('Escape');
+        passed.push(`${theme}: default permission omitted; Full access requires confirmation, survives save and pre-fills on edit`);
+        await click("button[aria-label='删除任务']"); await click('.automation-danger');
+        await wait("document.querySelector('.automation-empty-start')");
+        assert.equal(await js("document.querySelectorAll('.automation-create').length"), 1);
+        assert.equal(await js("!!document.querySelector('.automations-list')"), false);
+        passed.push(`${theme}: first creation reveals both panes and last deletion restores full-page empty view`);
+        await load(theme, "loading"); assert.equal(await js("document.querySelector('.automations-page > .ui-loading-state[role=status]').textContent.includes('正在加载')"), true);
+        passed.push(`${theme}: loading does not show empty invitation`);
+        await load(theme, "error"); await wait("document.querySelector('[role=alert]')");
+        assert.match(await js("document.querySelector('[role=alert]').textContent"), /SQLITE_BUSY/);
+        assert.equal(await js("!!document.querySelector('.automations-page > .ui-empty-state')"), false);
+        passed.push(`${theme}: real fixture error retained, no false empty state`);
+        await load(theme, "save-error"); await click(create); await wait("document.querySelector('dialog')?.open");
+        await type(name, "保存错误验收"); await type(prompt, "用于检查保存失败后的编辑和错误展示。"); await chooseWorkspace(); await click(save);
+        await wait("document.querySelector('dialog [role=alert]')");
+        assert.match(await js("document.querySelector('dialog [role=alert]').textContent"), /schedule.start_at/);
+        assert.equal(await js("document.querySelector('input[name=name]').disabled"), false);
+        passed.push(`${theme}: save failure retains diagnostic and allows correction`);
+      }
 
-      for (const scenario of ["expired-once", "resume-error"]) {
+      {
         await load(theme, scenario);
         const resume = ".automation-detail > .automation-actions > button:nth-child(2)";
         await click(resume); await wait("document.querySelector('dialog')?.open");
@@ -320,6 +324,7 @@ app.whenReady().then(async () => {
           await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'true'");
           assert.equal(await js("document.querySelector('input[type=datetime-local]').matches(':disabled')"), true);
           await key("Escape"); assert.equal(await js("document.querySelector('dialog').open"), true);
+          await js("window.finishRequest()");
           await wait("document.querySelector('dialog [role=alert]')?.textContent.includes('connection lost')");
           assert.match(await js("document.querySelector('dialog [role=alert]').textContent"), /Fixture: connection lost/);
           assert.equal(await js("document.querySelector('input[type=datetime-local]').disabled"), false);
@@ -348,6 +353,7 @@ app.whenReady().then(async () => {
         await hover(selector); assert.equal((await measure(visible)).background, d.background);
       }
       await key("Escape"); assert.equal(await js("document.querySelector('dialog').open"), true);
+      await js("window.finishRequest()");
       await wait("document.querySelector('dialog').getAttribute('aria-busy') === 'false'");
       assert.equal(await js("document.querySelector('input[name=name]').matches(':disabled')"), false);
       passed.push(`${theme}: pending request explains disabled controls, preserves hover colors, prevents dismissal and restores editing`);

@@ -130,7 +130,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
   }
 
   async function runScenarios() {
-    await load();
+    // Only mount the default fixture for suites that use it. Most suites navigate directly to their own URL.
     if (suite === "style-snapshot") {
       await require("./style-snapshot.cjs")({ win, js, step, load, waitFor, click, settle });
     } else if (suite === "settings-shell") {
@@ -146,12 +146,15 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     } else if (suite === "session-titles") {
       await require("./session-titles.cjs")({win,js,step,load,waitFor,click,key,focus,settle,state});
     } else if (suite === "streaming-markdown") {
+      await load();
       await require("./streaming-markdown.cjs")({win, js, step, settle, waitFor});
     } else if (suite === "markdown") {
+      await load();
       await require("./markdown.cjs")({win, js, step, settle, waitFor, focus, key});
     } else if (suite === "conversation-content" || suite === "conversation-window") {
       await require("./conversation-contracts.cjs")({suite, win, url, js, step, load, waitFor, click, realClick, key, focus, settle, state});
     } else if (suite === "needs-input") {
+      await load();
       await require("./needs-input.cjs")({ win, js, step, load, waitFor, click, focus, key, settle });
     } else if (suite === "navigation-rail") {
       await require("./navigation-rail.cjs")({win, js, step, load, waitFor, click, key, focus, settle, waitForSidebar});
@@ -168,8 +171,10 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     } else if (suite === "session-workspace") {
       await require("./session-workspace.cjs")({js, step, settle, load, state, waitFor});
     } else if (suite === "app-actions" || suite === "conversation-events") {
+      await load();
       await require("./app-actions.cjs")({suite, js, step, settle, click, type, focus, key, state, waitFor});
     } else if (suite === "updates") {
+      await load();
       await js("behavior.mountUpdates()");
       await step("checking discovers an update without downloading", async () => {
         await waitFor("Boolean(document.querySelector('.lxe-update-manual-button'))", "update control");
@@ -388,7 +393,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await js("behavior.approvalFailure(false); behavior.holdApproval(true)");
         await click("[data-testid=permission-approval] footer button:last-child");
         await waitFor("document.querySelector('[data-testid=permission-approval]')?.getAttribute('aria-busy') === 'true'", "decision in progress");
-        assert.equal(await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button')).every(b=>b.disabled)"), true);
+        const decisions = await js("Array.from(document.querySelectorAll('[data-testid=permission-approval] button'), b => b.disabled)");
+        assert.ok(decisions.length > 0 && decisions.every(Boolean), "all approval controls stay visible and disabled");
         assert.equal(await js("document.querySelectorAll('.conversation-compose-box').length"), 0);
         await js("document.querySelector('[data-testid=permission-approval] footer button:last-child').click()");
         assert.equal((await state()).calls.filter(call => call.operation === "sessions.approval.decide" && call.input.request_id === "delayed").length, 2, "only failed attempt and explicit retry");
@@ -450,6 +456,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
       });
     }
     else if (suite === "mermaid") {
+      await load();
       const chart = 'flowchart TD\nA[会话模式与固定工作区] --> C[统一策略服务]\nB[宿主提供的临时目录和产物目录] --> C\nC --> D[本次调用的实际策略]\nD --> E[exec：构建进程沙箱]\nD --> F[write/edit：检查目标路径]\nD --> G[模型上下文：说明当前权限]';
       const sequence = 'sequenceDiagram\nparticipant A as 用户\nparticipant B as Agent\nA->>B: 请求\nNote over B: 执行任务\nB-->>A: 返回结果';
       const custom = 'flowchart LR\nA[重点]:::highlight --> B[默认]\nclassDef highlight fill:#345678,color:#ffffff,stroke:#789abc';
@@ -539,6 +546,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.ok(sizes[1].scroll > 0 && sizes[1].leftGap >= 0);
       });
     } else if (suite === "dialog") {
+      await load();
       const pointer = async (down, up = down) => {
         win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...down });
         win.webContents.sendInputEvent({ type: "mouseMove", ...up });
@@ -617,6 +625,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.deepEqual((await state()).dialogs, ["Delete item"]);
       });
     } else if (suite === "composer") {
+      await load();
       await step("toolbar controls fit a narrow chat column and identify the open picker in both themes", async () => {
         await js("behavior.mountComposer()");
         const trigger = ".permission-picker .conversation-model-trigger";
@@ -787,6 +796,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.deepEqual((await state()).calls.filter(call => !call.operation.includes(".")), [{ operation: "dropFiles", input: ["fixture.txt"] }], "drop listener is exercised after recovery");
       });
     } else if (suite === "references") {
+      await load();
       const mod = process.platform === "darwin" ? "meta" : "control";
       const draft = () => js("sessionStorage.getItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session) || ''");
       const mount = async () => { await js("behavior.mountReferences()"); await settle(); };

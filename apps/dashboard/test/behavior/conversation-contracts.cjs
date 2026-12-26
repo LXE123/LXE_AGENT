@@ -999,7 +999,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     assert.notEqual(thumbColors[0], thumbColors[1], 'thumb adapts to the theme');
     await js("behavior.ui.hold('models.thinking.update');behavior.ui.fail('models.thinking.update',true)");
     await realClick(thinking + ' .conversation-thinking-level:last-of-type');
-    assert.equal(await js("Array.from(document.querySelectorAll('.conversation-thinking-level')).every(e=>e.disabled)"),true);
+    assert.equal(await js(`document.querySelectorAll('${thinking} .conversation-thinking-level:disabled').length`), notches);
     await js("behavior.ui.release('models.thinking.update')");
     await waitFor("document.querySelectorAll('.conversation-thinking-level')[1].getAttribute('aria-checked')==='true'",'thinking rollback');
     await js("behavior.ui.fail('models.thinking.update',false)");

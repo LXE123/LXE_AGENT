@@ -24,6 +24,8 @@ app.whenReady().then(async () => {
   const js = code => win.webContents.executeJavaScript(code);
   const wait = async (condition, label) => { const deadline = Date.now() + 12000; while (Date.now() < deadline) { if (await js(condition)) return; await delay(40); } throw new Error(`Timeout: ${label}\n${JSON.stringify(await js("previewFixture.diagnostics()"))}\n${await js("(()=>{const text=document.body.innerText;return text.length>2500?text.slice(0,800)+'\\n[truncated]\\n'+text.slice(-1400):text})()")}`); };
   const click = async selector => { await js(`document.querySelector(${JSON.stringify(selector)}).click()`); await delay(80); };
+  const finishRequest = gate => js(`previewFixture.${gate}.finish();
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))`);
   const clickAt = point => {
     win.webContents.sendInputEvent({ type: "mouseDown", button: "left", clickCount: 1, ...point });
     win.webContents.sendInputEvent({ type: "mouseUp", button: "left", clickCount: 1, ...point });
@@ -248,9 +250,12 @@ app.whenReady().then(async () => {
       await capture("pdf-400");
     });
     await step("Last opening intent wins and active tabs stay visible", async () => {
-      await js("previewFixture.slow(true);document.querySelector('#open-0').click();document.querySelector('#open-4').click()"); await delay(650);
+      await js("previewFixture.statGate.hold('文档.md'); document.querySelector('#open-0').click()");
+      await wait("previewFixture.statGate.waiting", "first file lookup pending");
+      await click("#open-4");
+      await wait("document.querySelector('[role=tab][aria-selected=true]')?.textContent.includes('图.png')", "newer file selected");
+      await finishRequest("statGate");
       assert.ok(await js("document.querySelector('[role=tab][aria-selected=true]').textContent.includes('图.png')"));
-      await js("previewFixture.slow(false)");
       const activeVisible="(()=>{const a=document.querySelector('[aria-selected=true]').closest('.file-tab').getBoundingClientRect(),r=document.querySelector('.file-tabs').getBoundingClientRect();return a.left>=r.left-1&&a.right<=r.right+1})()";
       assert.ok(await js(activeVisible), 'the active tab and its close button stay visible');
       await captureTabs('tabs-overflow');
@@ -350,13 +355,13 @@ app.whenReady().then(async () => {
       await js("previewFixture.fault('文档.md')"); await click(".file-failure-panel>button"); await wait("!!document.querySelector('.file-markdown h1')", "explicit recovery");
     });
     await step("Deletion cancels in-flight preparation and late failure cannot overwrite recovery", async () => {
-      await js("previewFixture.slowPrepare(true)"); await click("#open-1");
+      await js("previewFixture.prepareGate.hold('book.xlsx')"); await click("#open-1");
       await wait("previewFixture.pending.size===1 && !document.querySelector('.fortune-container')", "preparation pending");
       await js("previewFixture.fault('book.xlsx','not_found')");
       await wait("!!document.querySelector('.file-failure-panel') && previewFixture.pending.size===0", "deleted preparation cancelled");
-      await js("previewFixture.slowPrepare(false);previewFixture.fault('book.xlsx')");
+      await js("previewFixture.fault('book.xlsx')");
       await click(".file-failure-panel>button"); await wait("!!document.querySelector('.fortune-container canvas')", "new preparation succeeds");
-      await delay(1700); assert.equal(await js("!!document.querySelector('.file-failure-panel')"), false);
+      await finishRequest("prepareGate"); assert.equal(await js("!!document.querySelector('.file-failure-panel')"), false);
       await click(".file-tab-strip > button:last-child"); await delay(200);
       const count = await js("previewFixture.calls.filter(c=>c==='stat').length"); await delay(1800);
       assert.equal(await js("previewFixture.calls.filter(c=>c==='stat').length"), count, "hidden preview stops stat polling");
@@ -625,17 +630,20 @@ app.whenReady().then(async () => {
       await wait(`previewFixture.calls.filter(c=>c==='prepare').length>${before} && document.querySelector('dialog:modal.file-image-dialog .image-preview-stage img')?.naturalWidth===960`, "image refreshes after file change");
       await js("previewFixture.switchSession()");
       await wait("!document.querySelector('dialog:modal') && previewFixture.pending.size===0", "session navigation closes image and releases handle");
-      await js("previewFixture.switchSession();previewFixture.slowPrepare(true)");
+      await js("previewFixture.switchSession();previewFixture.prepareGate.hold('截图示例.svg')");
       await wait("previewFixture.session==='first'", "return to original session before clicking");
       await click("#chat-image-card .turn-file-card");
       await wait("!!document.querySelector('.file-image-dialog') && previewFixture.pending.size===1", "image preparation in flight");
       await click("dialog:modal .image-preview-close");
       await wait("previewFixture.pending.size===0", "closing cancels preparation");
-      await delay(3200); assert.equal(await js("!!document.querySelector('dialog:modal')"), false, "late preparation does not reopen image");
-      await js("previewFixture.slowPrepare(false);previewFixture.slow(true);document.querySelector('#chat-image-card .turn-file-card').click();previewFixture.switchSession()");
-      await delay(650);
+      await finishRequest("prepareGate"); assert.equal(await js("!!document.querySelector('dialog:modal')"), false, "late preparation does not reopen image");
+      await js("previewFixture.statGate.hold('截图示例.svg');document.querySelector('#chat-image-card .turn-file-card').click()");
+      await wait("previewFixture.statGate.waiting", "image metadata pending");
+      await js("previewFixture.switchSession()");
+      await wait("previewFixture.session==='second'", "session switched before metadata arrived");
+      await finishRequest("statGate");
       assert.equal(await js("!!document.querySelector('dialog:modal') || !!document.querySelector('.file-sidebar')"), false, "late metadata cannot take over another session");
-      await js("previewFixture.slow(false);previewFixture.images(false)");
+      await js("previewFixture.images(false)");
     });
     await step("Code preview reuses highlighted nodes across checks and same-content reloads", async () => {
       const path = require("node:path").join(output, "fixtures", "source.js");

@@ -240,8 +240,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.deepEqual(inputs.at(-2), {name:'orders',transport:'streamable-http',url:'https://example.test/mcp',bearer_token_env_var:'ORDERS_TOKEN',headers:{},env_headers:{}});
     assert.equal((await operations()).includes('restartAgent'),false);
     assert.equal((await operations()).includes('mcp.servers.login'),false);
-    assert.equal(await js("Array.from(document.querySelectorAll('.mcp-row-actions')).every(row => row.querySelectorAll('button').length === 1 && Boolean(row.querySelector('button.mcp-toggle')))"), true,
-      'each configuration row only offers its enable/disable action');
+    const actions = await js("Array.from(document.querySelectorAll('.connection-row'), row => Array.from(row.querySelectorAll('.mcp-row-actions button'), button => button.matches('.mcp-toggle')))");
+    assert.deepEqual(actions, [[true], [true], [true], [true]], 'each configuration row only offers its enable/disable action');
   });
   await step('MCP list failures are shown independently of tool catalog data', async () => {
     await open();
