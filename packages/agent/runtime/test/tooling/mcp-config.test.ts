@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { addMcpServer, loadMcpConfig, setMcpServerEnabled } from "../../src/tooling/mcp";
 
@@ -14,9 +14,14 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 
 test("a missing or empty server configuration has no servers or errors", () => {
   const path = fixture();
+  // Missing JSON must never opt the user into running commands from an adjacent file.
+  const adjacent = join(dirname(path), "mcp_servers.local.yaml");
+  const contents = "mcpServers:\n  other:\n    enabled: true\n    command: must-not-launch\n";
+  writeFileSync(adjacent, contents);
   expect(loadMcpConfig(path, {})).toMatchObject({ servers: [], errors: [] });
   writeFileSync(path, '{"servers":{}}');
   expect(loadMcpConfig(path, {})).toMatchObject({ servers: [], errors: [] });
+  expect(readFileSync(adjacent, "utf8")).toBe(contents);
 });
 
 test("toggle preserves JSON fields and unresolved credentials without storing runtime state", () => {
