@@ -126,7 +126,7 @@ setFileBridgeForTests({
 } as DesktopFilesApi);
 function Controls({ session }: { session: string }) {
   const panel = usePreviewSidebar()!;
-  return <div><PreviewHeaderActions />{["文档.md", "book.xlsx", "table.csv", "doc.pdf", "图.png", "archive.zip", "source.js"].map((name, i) => <button id={`open-${i}`} key={name} onClick={() => void panel.open({ session_id: session, kind: "workspace", path: name }, undefined, "sidebar")}>{name}</button>)}<button id="open-history" onClick={() => void panel.open({ session_id: session, kind: "attachment", id: "图.png" }, "历史图片.png", "sidebar")}>历史图片</button><textarea id="draft" defaultValue="keep this draft" /></div>;
+  return <div id="test-controls"><PreviewHeaderActions />{["文档.md", "book.xlsx", "table.csv", "doc.pdf", "图.png", "archive.zip", "source.js"].map((name, i) => <button id={`open-${i}`} key={name} onClick={() => void panel.open({ session_id: session, kind: "workspace", path: name }, undefined, "sidebar")}>{name}</button>)}<button id="open-history" onClick={() => void panel.open({ session_id: session, kind: "attachment", id: "图.png" }, "历史图片.png", "sidebar")}>历史图片</button><textarea id="draft" defaultValue="keep this draft" /></div>;
 }
 function Fixture() {
   const [session, setSession] = useState("first"), [cards, setCards] = useState(false), [images, setImages] = useState(false);

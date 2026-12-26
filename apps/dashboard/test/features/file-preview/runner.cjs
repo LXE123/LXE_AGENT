@@ -379,12 +379,30 @@ app.whenReady().then(async () => {
       assert.deepEqual(await js("[...document.querySelectorAll('#test-file-cards .turn-file-item')].map(e=>e.getBoundingClientRect().height)"), heights);
       assert.equal(await js("document.querySelector('#test-file-cards').textContent.includes('ENOENT')"), false);
       assert.equal(await js("document.querySelectorAll('.ui-toast[role=alert]').length"), 0);
-      assert.equal(await js("[...document.querySelectorAll('#test-file-cards .file-open-split button')].every(b=>b.disabled)"), true);
+      assert.deepEqual(await js("[...document.querySelectorAll('#test-file-cards .file-open-split button')].map(b=>b.disabled)"), [true, true, true]);
       await click("#test-file-cards .turn-file-card"); await wait("document.querySelector('.file-failure-panel')?.textContent.includes('文件不存在')", "missing card opens empty page");
       await capture("missing-files-light-test-fixture");
-      await js("document.documentElement.dataset.theme='dark';document.querySelector('#test-file-cards').style.maxWidth='300px'"); await delay(100); await capture("missing-files-dark-narrow-test-fixture");
-      assert.ok(await js("[...document.querySelectorAll('#test-file-cards .file-card-title')].every(e=>e.scrollWidth<=e.clientWidth+1)"));
-      await js("document.documentElement.dataset.theme='light';document.querySelector('#test-file-cards').style.maxWidth='520px';['book.xlsx','doc.pdf','文档.md'].forEach(p=>previewFixture.fault(p));window.dispatchEvent(new Event('focus'))");
+      // Fixture buttons share a flex row with the cards. Without hiding them,
+      // a 300px maximum can leave < 200px for the sample on a small CI screen.
+      const layout = await js(`(() => {
+        document.documentElement.dataset.theme = 'dark';
+        document.querySelector('#test-controls').hidden = true;
+        const cards = document.querySelector('#test-file-cards');
+        cards.style.maxWidth = '300px';
+        return { width: cards.clientWidth, titles: [...cards.querySelectorAll('.file-card-title')]
+          .map(e => [e.clientWidth, e.scrollWidth]) };
+      })()`);
+      assert.equal(layout.width, 300, "narrow card fixture width");
+      assert.equal(layout.titles.length, 3);
+      for (const [width, scroll] of layout.titles) {
+        assert.ok(width > 0 && scroll <= width + 1, `file title needs ${scroll}px in ${width}px`);
+      }
+      await capture("missing-files-dark-narrow-test-fixture");
+      await js(`document.documentElement.dataset.theme='light';
+        document.querySelector('#test-controls').hidden=false;
+        document.querySelector('#test-file-cards').style.maxWidth='520px';
+        ['book.xlsx','doc.pdf','文档.md'].forEach(p=>previewFixture.fault(p));
+        window.dispatchEvent(new Event('focus'))`);
       await wait("document.querySelectorAll('#test-file-cards .file-availability-badge').length===0", "card recovery clears badges");
     });
     await step("App query failures stay in menus and explicit open failure gets one transient notice", async () => {
