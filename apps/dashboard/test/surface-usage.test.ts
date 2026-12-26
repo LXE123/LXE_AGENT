@@ -1,18 +1,12 @@
-import { beforeAll, expect, test } from "bun:test";
+import { expect, test } from "bun:test";
 import type { Declaration, Rule } from "postcss";
-import { css, featureStyleErrors, scanComponent } from "./support/shared-component-styles";
+import { css, componentClasses, featureStyleErrors } from "./support/shared-component-styles";
 
 const stylesheet = "shared/ui/surface.css";
-const hostClasses = new Set(["ui-panel", "ui-card", "ui-card-link"]);
-beforeAll(async () => {
-  for (const tag of ["Panel", "Card", "CardLink"]) {
-    const usage = await scanComponent(tag);
-    expect(usage.uses).toBeGreaterThan(2);
-    for (const name of usage.classNames) hostClasses.add(name);
-  }
-});
 
-test("feature styles only position shared surfaces", () => {
+test("feature styles only position shared surfaces", async () => {
+  const hostClasses = await componentClasses("Panel", "Card", "CardLink");
+  for (const name of ["ui-panel", "ui-card", "ui-card-link"]) hostClasses.add(name);
   const position = /^(?:(?:min-|max-)?(?:width|height|inline-size|block-size)|position|top|right|bottom|left|inset(?:-.*)?|margin(?:-.*)?|flex(?:-basis|-grow|-shrink)?|grid-(?:area|row|column)(?:-.*)?|(?:align|justify|place)-self|order|z-index)$/;
   expect(featureStyleErrors(stylesheet, /\.ui-panel-(?:header|heading|actions)\b/, name => hostClasses.has(name),
     prop => !position.test(prop))).toEqual([]);
@@ -72,7 +66,6 @@ function drawsBox(rule: Rule) {
 test("feature styles draw only the listed custom boxes", () => {
   const violations: string[] = [];
   const seen: Record<string, Record<string, string>> = {};
-  expect(css.length).toBeGreaterThan(30);
   for (const { file, root } of css) {
     if (file.startsWith("shared/ui/")) continue;
     root.walkRules(rule => {

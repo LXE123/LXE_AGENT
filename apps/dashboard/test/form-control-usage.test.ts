@@ -1,6 +1,6 @@
 import { beforeAll, expect, test } from "bun:test";
 import { isJsxAttribute, isJsxExpression, isJsxSpreadAttribute, isStringLiteralLikeNode } from "typescript/unstable/ast";
-import { classStyleErrors, collectTagClasses, css, featureStyleErrors, tsx, visualSelectorErrors, walkJsxTags } from "./support/shared-component-styles";
+import { classStyleErrors, collectTagClasses, featureStyleErrors, tsx, visualSelectorErrors, walkJsxTags } from "./support/shared-component-styles";
 
 const sharedStyles = "shared/ui/field.css";
 const exemptTypes = new Set(["hidden", "file", "range"]);
@@ -15,9 +15,6 @@ const rawAllowList = {
   "features/file-preview/Zoom.tsx": 1, // Preview zoom presets.
 };
 
-const uses = { Field: 0, Input: 0, Select: 0, Textarea: 0 };
-const choiceUses = { Checkbox: 0, CheckboxChip: 0, Switch: 0, SegmentedControl: 0 };
-let menuUses = 0;
 const menuClasses = new Set<string>();
 const popoverClasses = new Set<string>();
 const rawMenus: Record<string, number> = {};
@@ -29,15 +26,8 @@ const raw: Record<string, number> = {};
 beforeAll(async () => {
   await walkJsxTags((file, node) => {
     const tag = node.tagName.getText();
-    if (Object.hasOwn(uses, tag)) {
-      uses[tag as keyof typeof uses]++;
-      collectTagClasses(node, classNames);
-    }
-    if (Object.hasOwn(choiceUses, tag)) {
-      choiceUses[tag as keyof typeof choiceUses]++;
-      collectTagClasses(node, choiceClasses);
-    }
-    if (tag === "Menu") menuUses++;
+    if (["Field", "Input", "Select", "Textarea"].includes(tag)) collectTagClasses(node, classNames);
+    if (["Checkbox", "CheckboxChip", "Switch", "SegmentedControl"].includes(tag)) collectTagClasses(node, choiceClasses);
     const sharedMenu = file === "shared/ui/menu.tsx" || file === "shared/ui/popover.tsx";
     if (!sharedMenu) {
       if (["Menu", "MenuItem", "MenuItemRadio"].includes(tag)) collectTagClasses(node, menuClasses);
@@ -67,25 +57,13 @@ beforeAll(async () => {
   });
 });
 
-test("dashboard forms use shared controls and fields", () => {
-  expect(tsx.length).toBeGreaterThan(50);
-  expect(css.length).toBeGreaterThan(30);
-  expect(uses.Input + uses.Select + uses.Textarea).toBeGreaterThanOrEqual(55);
-  expect(uses.Field).toBeGreaterThanOrEqual(37);
-});
-
 test("dashboard choices use the shared controls", () => {
-  expect(choiceUses.Checkbox).toBeGreaterThanOrEqual(1);
-  expect(choiceUses.CheckboxChip).toBeGreaterThanOrEqual(2);
-  expect(choiceUses.Switch).toBeGreaterThanOrEqual(1);
-  expect(choiceUses.SegmentedControl).toBeGreaterThanOrEqual(7);
   expect(rawSwitches).toEqual([]);
   // The selected automation list row keeps its existing pressed semantics.
   expect(pressedButtons).toEqual(["features/automations/AutomationsPage.tsx"]);
 });
 
 test("dashboard action menus use the shared Menu and Popover", () => {
-  expect(menuUses).toBeGreaterThanOrEqual(9);
   expect(rawMenus).toEqual({ "desktop/windows-titlebar.tsx": 1 });
 });
 

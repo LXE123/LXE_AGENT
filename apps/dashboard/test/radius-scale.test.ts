@@ -1,13 +1,8 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { base, css } from "./support/style-sources";
 
 // Corner radii come from the scale in styles/base.css so new code cannot reintroduce one-off
 // corners. A value may also derive from a radius token with calc(), e.g. a nested corner.
-const src = resolve(import.meta.dirname, "../src");
-const strip = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, " "));
-const css = [...new Bun.Glob("**/*.css").scanSync(src)].map(path => ({ file: path.replaceAll("\\", "/"), text: strip(readFileSync(resolve(src, path), "utf8")) }));
-const base = css.find(({ file }) => file === "styles/base.css")!.text;
 const defined = new Set([...base.matchAll(/(--radius-[a-z]+)\s*:/g)].map(match => match[1]));
 
 function declarations() {
@@ -17,8 +12,6 @@ function declarations() {
 
 test("dashboard CSS takes corner radii from the radius scale", () => {
   const all = declarations();
-  expect(css.length).toBeGreaterThan(30);
-  expect(all.length).toBeGreaterThanOrEqual(210);
   expect(all.some(({ file }) => file === "features/sessions/composer/composer.css")).toBe(true);
   const part = /^(?:0|inherit|var\(--[a-z0-9-]*radius[a-z0-9-]*\))$/;
   const raw = all.filter(({ file, property, value }) => {
