@@ -20,9 +20,9 @@
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test --timeout 10000",
-    "test:dashboard": "bun test --timeout 10000 ./apps/dashboard",
-    "test:other": "bun test --timeout 10000 --path-ignore-patterns='apps/dashboard/**'",
-    "test:parallel": "bun run --parallel --no-exit-on-error test:dashboard test:other",
+    "test:ui": "bun test --timeout 10000 ./apps/dashboard ./apps/desktop/test/browser-*.test.ts",
+    "test:other": "bun test --timeout 10000 --path-ignore-patterns='apps/dashboard/**' --path-ignore-patterns='apps/desktop/test/browser-*.test.ts'",
+    "test:parallel": "bun run --parallel --no-exit-on-error test:ui test:other",
     "test:py-tools": "bun scripts/run-py-tools-tests.ts",
     "dashboard:build": "bun run --cwd apps/dashboard build",
     "cds:preview": "bun scripts/cds-gallery.ts",
