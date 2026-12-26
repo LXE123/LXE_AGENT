@@ -11,6 +11,7 @@ import pytest
 
 from lxeskill import business
 from shared import filesystem as fs
+from shared import process_lock
 from shared.filesystem import display_path, filesystem_path
 from shared.process_lock import InterProcessLockTimeout, interprocess_lock
 
@@ -342,6 +343,20 @@ def test_lock_through_symlink_parent_contends_with_real_path(tmp_path):
         with pytest.raises(InterProcessLockTimeout):
             with interprocess_lock(link / ".." / "app.lock", timeout_seconds=0):
                 pytest.fail("contending lock was acquired")
+
+
+def test_contender_waits_without_writing_to_a_locked_empty_file(tmp_path):
+    lock = tmp_path / "state.lock"
+    # Hold the real OS lock before the owner has written the first byte.
+    with lock.open("a+b") as owner:
+        assert process_lock._try_lock(owner)
+        try:
+            with pytest.raises(InterProcessLockTimeout):
+                with interprocess_lock(lock, timeout_seconds=0):
+                    pytest.fail("contending lock was acquired")
+            assert lock.stat().st_size == 0
+        finally:
+            process_lock._unlock(owner)
 
 
 def test_long_lock_reports_display_path_and_releases(long_dir):
