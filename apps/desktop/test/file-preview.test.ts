@@ -92,6 +92,23 @@ test("preview uses opaque handles, preserves bytes and invalidates changed/delet
   await rm(input); await expect(f.service.call({ operation: "stat", input: { ref } })).rejects.toThrow("ENOENT");
   await f.service.call({ operation: "release", input: { request_id: "p" } }); await expect(f.service.read(p.handle)).rejects.toThrow("closed");
 });
+test("release during final validation cannot publish a preview or close its replacement", async () => {
+  const { service } = await fixture();
+  const prepare = () => service.call({ operation: "prepare", input: { ref, request_id: "panel" } });
+  const resolve = service.resolve.bind(service);
+  let checks = 0, replacement = "";
+  service.resolve = async file => {
+    const path = await resolve(file);
+    // Close the first view while its post-read check is still in flight.
+    if (++checks === 2) {
+      service.release("panel");
+      replacement = (await prepare()).handle;
+    }
+    return path;
+  };
+  await expect(prepare()).rejects.toThrow(/abort/i);
+  expect(Buffer.from(await service.read(replacement)).toString()).toBe("# 标题\n内容");
+});
 test("artifact references may be outside workspace but cannot cross sessions or outlive their record", async () => {
   const f = await fixture(), artifact: SessionFileRef = { session_id: "s", kind: "artifact", id: "a" };
   const p = await f.service.call({ operation: "prepare", input: { ref: artifact, request_id: "a" } });

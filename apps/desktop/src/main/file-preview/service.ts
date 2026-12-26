@@ -257,6 +257,8 @@ export class FilePreviewService {
       }
       request.controller.signal.throwIfAborted();
       const current = (await this.describe(ref)).metadata;
+      // The view may have closed during the last asynchronous metadata check.
+      request.controller.signal.throwIfAborted();
       if (current.key !== metadata.key || current.version !== metadata.version) throw new Error("File changed while preparing preview; reload to read its current contents");
       const handle = randomUUID(); request.handle = handle;
       const value: Handle = { ref, metadata, bytes, path: source.path, touched: Date.now(), mode, signal: request.controller.signal };
@@ -273,7 +275,11 @@ export class FilePreviewService {
         } catch { /* Focus and active-tab stat checks still detect changes when watching is unavailable. */ }
       }
       return { handle, metadata, missingFonts };
-    } catch (error) { this.release(id); throw error; }
+    } catch (error) {
+      // A new view may have reused the released request ID.
+      if (this.requests.get(id) === request) this.release(id);
+      throw error;
+    }
   }
   async read(handle: string, relativeImage?: string): Promise<Uint8Array> {
     if (typeof handle !== "string") throw new Error("Preview handle is required");
