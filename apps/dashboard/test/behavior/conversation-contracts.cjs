@@ -1165,6 +1165,7 @@ module.exports = async ({suite,win,url,js,step,load,waitFor,click,realClick,key,
     const multilineComment = 'why?\ndetails';
     assert.equal(await js(`document.querySelector('${field}').value`), multilineComment);
     await key('Enter');
+    await waitFor("document.querySelector('.composer-quotes .message-quote-open span')?.textContent === 'assistant one'", 'confirmed quote appears in the composer');
     await checkQuote();
     assert.equal(await js(`!!document.querySelector('${card}')`), false);
     assert.equal(await js("document.querySelector('.reference-editor').textContent"), 'my draft');
