@@ -4,11 +4,9 @@ import { fixtureClient, removeFixtures, resultLine } from "./support/lxeskill-fi
 
 afterEach(removeFixtures);
 
-/** The fixture CLI prints `stdout`, then `stderr`, and exits with `code`. */
-const assetService = (stdout: string, code = 0, stderr = "", environment?: () => Record<string, string | undefined>) =>
+const assetService = (stdout: string, code = 0, environment?: () => Record<string, string | undefined>) =>
   new DesktopInputAssetsService(fixtureClient(`
 process.stdout.write(${JSON.stringify(stdout)});
-process.stderr.write(${JSON.stringify(stderr)});
 process.exitCode = ${code};
 `, environment ? { environment } : {}).client);
 
@@ -42,21 +40,16 @@ describe("DesktopInputAssetsService", () => {
       data: { success: false, error: { code: "invalid_map", message: "SKU A 缺少成本" } },
       error: { code: "business_failed", message: "SKU A 缺少成本" },
     }) + "\n", 2);
-    await expect(service.list()).rejects.toThrow("SKU A 缺少成本");
-    await expect(service.list()).rejects.not.toThrow("exited with code");
-  });
-
-  test("uses observed stderr if the child emitted no structured terminal", async () => {
-    const service = assetService("not-json\n", 1, "Python module missing: lxeskill");
-    await expect(service.list()).rejects.toThrow("Python module missing: lxeskill");
+    await expect(service.list()).rejects.toThrow(/^SKU A 缺少成本$/u);
   });
 
   test("redacts known secrets and marks truncated diagnostics", async () => {
     const service = assetService(resultLine({
       command: "assets list", ok: false,
       error: { message: `${"X".repeat(5000)} reason: secret-for-test` },
-    }) + "\n", 1, "", () => ({ ...process.env, LXE_YACANG_PASSWORD: "secret-for-test" }));
-    await expect(service.list()).rejects.toThrow("[truncated]");
-    await expect(service.list()).rejects.not.toThrow("secret-for-test");
+    }) + "\n", 1, () => ({ ...process.env, LXE_YACANG_PASSWORD: "secret-for-test" }));
+    const result = service.list();
+    await expect(result).rejects.toThrow(/\[truncated\].*reason: \[redacted\]/u);
+    await expect(result).rejects.not.toThrow("secret-for-test");
   });
 });

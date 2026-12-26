@@ -125,8 +125,22 @@ app.whenReady().then(async()=>{const error=await shell.openPath(${JSON.stringify
   await run(electron, [electronScript], signal, 'hidden')
   phase = 'wait for default handler to exit'
   await waitForHandlerExit()
+  // The handler can disappear from the process list before Windows releases its image.
+  // Wait only for removal of our fixture. Never repeat the Shell launch or its assertions.
+  phase = 'remove the exited handler executable'
+  const deadline = performance.now() + 3000
+  for (;;) {
+    signal.throwIfAborted()
+    try {
+      await rm(executable)
+      break
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code
+      if (performance.now() >= deadline || !['EFAULT', 'EPERM', 'EBUSY'].includes(code ?? '')) throw error
+      await Bun.sleep(50)
+    }
+  }
   phase = 'reject a stale selected application'
-  await rm(executable)
   await expect(openNativeFileApplication(path, expected!.id, signal, { run })).rejects.toThrow()
   } catch (error) { console.error("Native acceptance phase:", phase); throw error; }
   finally { await cleanup(); }

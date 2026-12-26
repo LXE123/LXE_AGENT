@@ -1,6 +1,27 @@
+import os
+import platform
+import sys
+
 import pytest
 
 from shared.filesystem import filesystem_path
+
+
+def pytest_configure(config):
+    """Use the prepared checkout for direct pytest runs, before Office skip conditions are evaluated."""
+    if "LXE_OFFICE_NODE" in os.environ or "LXE_OFFICE_CLI" in os.environ:
+        return
+    arch = {"amd64": "x64", "x86_64": "x64", "arm64": "arm64"}.get(platform.machine().lower())
+    if not arch or sys.platform not in {"darwin", "win32"}:
+        return
+    runtime = config.rootpath / "build" / "desktop-runtime" / f"{sys.platform}-{arch}"
+    node = runtime / "node" / ("node.exe" if sys.platform == "win32" else "node")
+    cli = runtime / "office/node_modules/@deepseek-ai/libreoffice-kit/lib/cli.js"
+    if node.is_file() and cli.is_file():
+        env = pytest.MonkeyPatch()
+        config.add_cleanup(env.undo)
+        env.setenv("LXE_OFFICE_NODE", str(node))
+        env.setenv("LXE_OFFICE_CLI", str(cli))
 
 
 @pytest.fixture

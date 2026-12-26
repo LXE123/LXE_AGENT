@@ -184,7 +184,7 @@ def platform(env, monkeypatch):
     state['origin'] = f'http://127.0.0.1:{server.server_port}'
     monkeypatch.setattr(client, 'API_ORIGIN', state['origin'])
     monkeypatch.setattr(client, 'trusted_download', lambda url: url.startswith(state['origin'] + '/file'))
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     try:
         yield state
