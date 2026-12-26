@@ -20,6 +20,9 @@
   "scripts": {
     "typecheck": "bun run --filter '*' typecheck",
     "test": "bun test --timeout 10000",
+    "test:dashboard": "bun test --timeout 10000 ./apps/dashboard",
+    "test:other": "bun test --timeout 10000 --path-ignore-patterns='apps/dashboard/**'",
+    "test:parallel": "bun run --parallel --no-exit-on-error test:dashboard test:other",
     "test:py-tools": "bun scripts/run-py-tools-tests.ts",
     "dashboard:build": "bun run --cwd apps/dashboard build",
     "cds:preview": "bun scripts/cds-gallery.ts",
@@ -41,7 +44,7 @@
     "protocol:generate": "bun packages/foundation/protocol/scripts/generate-types.ts",
     "protocol:check": "bun packages/foundation/protocol/scripts/generate-types.ts --check",
     "verify:migration": "bun run check:ts-boundary && bun run typecheck && bun test packages/foundation/core/test packages/foundation/protocol/test packages/agent/runtime/test apps/gateway/test && bun run test:py-tools && bun run desktop:build",
-    "verify:source": "bun run protocol:check && bun run check:ts-boundary && bun run typecheck && bun run test && bun run test:py-tools",
+    "verify:source": "bun run protocol:check && bun run check:ts-boundary && bun run typecheck && bun run test:parallel && bun run test:py-tools",
     "verify": "bun run verify:source",
     "verify:platform": "bun run verify:source",
     "verify:platform:win": "bun run release:build",
