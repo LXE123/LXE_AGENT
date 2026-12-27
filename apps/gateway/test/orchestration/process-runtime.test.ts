@@ -98,9 +98,13 @@ describe("ProcessAgentRuntime", () => {
     const provider = JSON.parse(readFileSync(providerPath, "utf8"));
     writeFileSync(providerPath, JSON.stringify({ ...provider, base_url: mcp.url.origin }));
     writeFileSync(join(root, "config/auth.json"), JSON.stringify({ zhipuai: { type: "api_key", key: "fixture" } }));
-    writeFileSync(join(root, "config/mcp_servers.local.json"), JSON.stringify({ servers: {
-      fixture: { transport: "streamable-http", url: mcp.url.href, enabled: true, protocol_mode: "legacy" },
-    } }));
+    writeFileSync(join(root, "config/mcp_servers.local.json"), JSON.stringify({
+      // Only the HTTP fixture participates in grant renewal. Don't start two unrelated CLIs.
+      managed_enabled: { imagegen: false, videogen: false },
+      servers: {
+        fixture: { transport: "streamable-http", url: mcp.url.href, enabled: true, protocol_mode: "legacy" },
+      },
+    }));
     const grant = { name: "fixture", url: mcp.url.href, access_token: "expiring", expires_at: Date.now() + 15_000 };
     writeFileSync(join(root, "config/mcp-auth.json"), JSON.stringify([{ ...grant, renewal: {
       issuer: mcp.url.href, client: { client_id: "test" }, refresh_token: "refresh-1", metadata: { token_endpoint: mcp.url.origin + "/token" },
