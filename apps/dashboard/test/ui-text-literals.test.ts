@@ -46,8 +46,10 @@ async function scan(root: string, config: string) {
 
 test("renderer UI text lives in the translation tables", async () => {
   const { files, errors } = await scan(resolve(import.meta.dirname, "../src"), resolve(import.meta.dirname, "../tsconfig.json"));
-  expect(files.length).toBeGreaterThan(150);
   expect(files).toContain("shared/i18n.tsx");
+  for (const extension of [".ts", ".tsx"]) {
+    expect(files.some(file => file.startsWith("features/") && file.endsWith(extension)), `missing features/*${extension}`).toBe(true);
+  }
   expect(errors).toEqual([]);
 });
 

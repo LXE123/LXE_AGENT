@@ -39,10 +39,12 @@ test("each text section is defined by exactly one module file", async () => {
       }
     }
   }
-  expect(files.length).toBeGreaterThan(10);
-  for (const language of ["zh", "en"] as const) {
-    expect([...owners.keys()].filter(key => key.startsWith(`${language}:`) && !key.startsWith(`${language}:desktop.`)).length + 1)
-      .toBe(Object.keys(UI_TEXT[language]).length);
-    expect([...owners.keys()].filter(key => key.startsWith(`${language}:desktop.`)).length).toBe(Object.keys(UI_TEXT[language].desktop).length);
-  }
+  const sections = (["zh", "en"] as const).flatMap(language => {
+    const { desktop, ...main } = UI_TEXT[language];
+    return [
+      ...Object.keys(main).map(key => `${language}:${key}`),
+      ...Object.keys(desktop).map(key => `${language}:desktop.${key}`),
+    ];
+  });
+  expect([...owners.keys()].sort()).toEqual(sections.sort());
 });
