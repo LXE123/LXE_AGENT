@@ -2,6 +2,7 @@ import { app } from "electron";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setImmediate } from "node:timers/promises";
 import { createDirectGatewayComposition, type DirectAgentRuntime } from "@lxe/gateway/desktop";
 import { DesktopConversationAttachmentService } from "../../src/main/conversations/conversation-attachments";
 import { DesktopGateway } from "../../src/main/gateway/desktop-gateway";
@@ -55,7 +56,11 @@ async function verify(root: string) {
 app.disableHardwareAcceleration();
 const root = process.argv[2]!;
 app.setPath("userData", join(root, "profile"));
-app.whenReady().then(() => verify(root)).then(() => {
+app.whenReady().then(async () => {
+  // This fixture can finish entirely in ready's microtasks. Enter the event
+  // loop before either exit path on Windows (electron/electron#55011).
+  await setImmediate();
+  await verify(root);
   console.log("steering-receipts-passed");
   app.exit(0);
 }).catch(error => { console.error(error); app.exit(1); });
