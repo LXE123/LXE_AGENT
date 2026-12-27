@@ -13,6 +13,7 @@
 
 ## 运行环境、数据与更新
 
+- [源码验证与测试审查，2026-12-26](20261226-test-audit.md) 记录本地与 CI 耗时、失败原因和保留的回归测试。
 - [Bun 1.4.2 升级](bun-1.4.2-validation.md)：源码、实际运行、隔离升级和回退。
 - [数据目录分离](data-location-validation.md)：源码和 Windows 隔离安装验证。
 - [Windows 更新，2026-10-06](desktop-updates-validation-20261006.md)：更新重构、真实差分及发布校验。
