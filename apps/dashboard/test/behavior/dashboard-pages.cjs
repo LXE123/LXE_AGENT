@@ -52,7 +52,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     expected.push('models.list', 'models.current');
     assert.deepEqual(await catalogReads(), expected.sort());
     await click('.tab-activity');
-    await waitFor("!document.querySelector('.ui-view-nav, [role=tablist]')", 'activity opens statistics directly');
+    await waitFor("document.querySelector('.activity-theme [role=tab][aria-selected=true]')?.textContent.includes('Token usage')",
+      'activity opens directly on token usage');
+    assert.equal(await js("document.querySelector('.ui-view-nav')"), null);
+    assert.equal(await js("document.querySelectorAll('.activity-theme [role=tab]').length"), 3);
     await js('history.back()');
     await waitFor("document.querySelector('.workspace-view-header nav [aria-current=page]')?.textContent==='Models'", 'back restores capability selection');
     await click('.tab-sessions');

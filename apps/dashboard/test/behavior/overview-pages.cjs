@@ -48,19 +48,20 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       ["合计", "637.44万", "26.56万", "39.84万", "531.2万", "39.84万", "88.89%"]);
     assert.ok(await js("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('Token 消耗: 134,400')"));
     await screenshot("activity-models");
-    // Start the hover after the initial layout settles, also in runs without screenshots.
-    win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+    // Hit-test the displayed value, then keep the hover independent of the desktop cursor
+    // during the tooltip delay. The component gallery exercises native mouse movement.
     await settleLayout();
-    const point = await js(`(() => {
+    const pointMetric = type => js(`(() => {
       const target = document.querySelector('.usage-summary-value strong');
       const r = target.getBoundingClientRect();
-      if (!target.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) throw new Error('Obscured usage metric');
-      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      if (!target.contains(hit)) throw new Error('Obscured usage metric');
+      hit.closest('[role=tab]').dispatchEvent(new PointerEvent(${JSON.stringify(type)}, { pointerType: 'mouse' }));
     })()`);
-    win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+    await pointMetric("pointerenter");
     const tip = "document.querySelector('.ui-tooltip:popover-open')?.textContent";
     await waitFor(`${tip} === "6,374,400"`, "hover reveals exact total");
-    win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+    await pointMetric("pointerleave");
     await waitFor(`!${tip}`, "hover ended");
     await focus(".usage-range input:checked");
     await key("Tab");
