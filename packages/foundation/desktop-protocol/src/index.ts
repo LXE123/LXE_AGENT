@@ -479,6 +479,8 @@ export interface DesktopNativeCloudAccess {
 
 export interface DesktopAccountProfile {
   name: string;
+  /** Opaque reference for getAccountAvatar. Remote image URLs stay in the main process. */
+  avatar_id?: string;
   role?: "member" | "admin";
   web_destinations?: DesktopCloudDestination[];
   departments: string[];
@@ -730,6 +732,7 @@ export interface LxeDesktopBridge {
     activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
     prepareCloudDependencies(): Promise<DesktopCloudState>;
     getAccount(): Promise<DesktopAccountProfile | null>;
+    getAccountAvatar(id: string): Promise<string | null>;
     signInAccount(): Promise<DesktopAccountProfile>;
     cancelAccountLogin(): Promise<void>;
     signOutAccount(): Promise<void>;

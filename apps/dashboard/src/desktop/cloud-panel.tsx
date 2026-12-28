@@ -184,7 +184,10 @@ export function DesktopCloudPanel({ desktop, headingRef, onOpenDestination, onRe
     <section className="desktop-settings-section desktop-cloud-panel">
       <DesktopSectionHeading description={t.desktop.cloud.description} headingRef={headingRef} title={t.desktop.sectionTitles.account} />
       <CloudIdentityCard cloud={cloud} identity={identity} account={account} busy={activating}
-        onRefresh={onRefreshContext} onConfirm={onConfirmDevice} onOpenEnrollment={openEnrollment} />
+        onRefresh={() => {
+          onRefreshContext();
+          if (identity.kind === "account" && !account.busy) void account.run("read");
+        }} onConfirm={onConfirmDevice} onOpenEnrollment={openEnrollment} />
       {(identity.accountMode || cloud.configured || cloud.device_context?.device) && !identity.expired && availableShortcuts.length > 0 ? (
         <div className="desktop-cloud-shortcuts">
           <div className="desktop-cloud-shortcuts-heading">

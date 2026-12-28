@@ -66,7 +66,7 @@ export interface DesktopIpcApplication {
   previewCloudEnrollment(filePath: string): DesktopCloudEnrollmentSelection;
   activateCloudEnrollment(input: DesktopCloudActivationInput): Promise<DesktopCloudState>;
   prepareCloudDependencies(): Promise<DesktopCloudState>;
-  account: Pick<import("./feishu-account").FeishuAccount, "current" | "signIn" | "cancel" | "signOut">;
+  account: Pick<import("./feishu-account").FeishuAccount, "current" | "avatar" | "signIn" | "cancel" | "signOut">;
   getCloudState(): DesktopCloudState;
   clearCloudModelCache(): Promise<DesktopCloudState>;
   refreshCloudContext(): Promise<DesktopCloudState>;
@@ -197,14 +197,15 @@ export function registerDesktopIpc(application: DesktopIpcApplication): () => vo
   ipcMain.handle(IPC_CHANNELS.prepareCloudDependencies, () => application.prepareCloudDependencies());
   const accountHandlers = {
     [IPC_CHANNELS.getAccount]: () => application.account.current(),
+    [IPC_CHANNELS.getAccountAvatar]: (id: unknown) => application.account.avatar(id),
     [IPC_CHANNELS.signInAccount]: () => application.account.signIn(),
     [IPC_CHANNELS.cancelAccountLogin]: () => application.account.cancel(),
     [IPC_CHANNELS.signOutAccount]: () => application.account.signOut(),
   };
   for (const [channel, handle] of Object.entries(accountHandlers)) {
-    ipcMain.handle(channel, event => {
+    ipcMain.handle(channel, (event, argument: unknown) => {
       if (!application.isTrustedFileSender(event)) throw new Error("Account access requires the desktop main frame");
-      return handle();
+      return handle(argument);
     });
   }
   ipcMain.handle(IPC_CHANNELS.getCloudState, () => application.getCloudState());
