@@ -1,4 +1,5 @@
 import { useLayoutEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { Tooltip } from "./tooltip";
 import "./tabs.css";
 
 interface NavItem<T extends string> {
@@ -12,13 +13,14 @@ interface NavigationProps<T extends string> {
 }
 
 interface TabsProps<T extends string> extends NavigationProps<T> {
-  items: readonly (NavItem<T> & { adornment?: ReactNode })[];
+  variant?: "default" | "metrics";
+  items: readonly (NavItem<T> & { adornment?: ReactNode; tooltip?: string })[];
   onValueChange(value: T): void;
   children: ReactNode;
 }
 
 /** An in-page panel. The selected tab is the list's single keyboard stop. */
-export function Tabs<T extends string>({ label, value, onValueChange, items, className, children }: TabsProps<T>) {
+export function Tabs<T extends string>({ label, value, onValueChange, items, className, variant, children }: TabsProps<T>) {
   const id = useId();
   const list = useRef<HTMLDivElement>(null);
   const keyboardTarget = useRef<T | null>(null);
@@ -54,15 +56,17 @@ export function Tabs<T extends string>({ label, value, onValueChange, items, cla
   }
 
   return <>
-    <div ref={list} role="tablist" aria-label={label} className={className ? `ui-tabs ${className}` : "ui-tabs"}>
-      {items.map(({ id: itemId, label, adornment }, index) => {
+    <div ref={list} role="tablist" data-variant={variant} aria-label={label} className={className ? `ui-tabs ${className}` : "ui-tabs"}>
+      {items.map(({ id: itemId, label, adornment, tooltip }, index) => {
         const selected = value === itemId;
         const activate = () => { if (!selected) onValueChange(itemId); };
-        return <button key={itemId} id={`${id}-tab-${encodeURIComponent(itemId)}`} type="button" role="tab" className="ui-tab-item"
-          aria-selected={selected} aria-controls={`${id}-panel`} tabIndex={selected ? 0 : -1}
-          onFocus={activate} onClick={activate} onKeyDown={event => navigate(event, index)}>
-          {label}{adornment}
-        </button>;
+        return <Tooltip key={itemId} content={tooltip}>
+          <button id={`${id}-tab-${encodeURIComponent(itemId)}`} type="button" role="tab" className="ui-tab-item"
+            aria-selected={selected} aria-controls={`${id}-panel`} tabIndex={selected ? 0 : -1}
+            onFocus={activate} onClick={activate} onKeyDown={event => navigate(event, index)}>
+            {label}{adornment}
+          </button>
+        </Tooltip>;
       })}
     </div>
     <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${encodeURIComponent(value)}`}>{children}</div>

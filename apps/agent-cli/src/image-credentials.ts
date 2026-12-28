@@ -9,6 +9,7 @@ export function desktopImageResolver() {
   return async (provider: string, model: string, signal: AbortSignal) => {
     const value = pipeRecord(await requestDesktopPipe(path, token, IMAGE_CREDENTIAL_METHOD, { provider, model }, signal));
     if (typeof value.apiKey !== "string" || !value.apiKey) throw new Error("Invalid image credential response.");
-    return value.apiKey;
+    if (value.source !== "local" && value.source !== "cloud") throw new Error("Invalid image credential source");
+    return { apiKey: value.apiKey, credential_source: value.source === "cloud" ? "company" : "personal" } as const;
   };
 }

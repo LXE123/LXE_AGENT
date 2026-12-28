@@ -24,7 +24,7 @@ const baseline = desktopSettingsForm(setup);
 const cloud = cloudState();
 const models = sourceFixtureModels().filter(row => row.provider === "deepseek");
 const current = models.find(row => row.credential_source === "cloud")!;
-const daily = fillDailyRange([], 7).map((row, index) => ({ ...row, turns: [4, 7, 2, 0, 5, 8, 6][index]! }));
+const daily = fillDailyRange([], 7, "2026-01-07").map((row, index) => ({ ...row, value: [4, 7, 2, 0, 5, 8, 6][index]! }));
 
 function SettingsSample() {
   const [language, setLanguage] = useState<Language>("zh");
@@ -92,6 +92,7 @@ function TaskSample() {
 export function DashboardSample() {
   const [page, setPage] = useState<"settings" | "models" | "task" | "activity">("settings");
   const [mode, setMode] = useState<"bars" | "line">("bars");
+  const { usage } = useUiText();
   return <div className="gallery-dashboard">
     <SegmentedControl label="页面示例" size="sm" value={page} onChange={setPage}
       options={[{ value: "settings", label: "设置" }, { value: "models", label: "模型" },
@@ -100,7 +101,8 @@ export function DashboardSample() {
       : page === "models" ? <ModelsView models={models} current={current} />
       : page === "task" ? <TaskSample />
       : <div className="activity-theme"><div className="workspace-view-content">
-          <UsageChartSection daily={daily} days={7} chartMode={mode} setChartMode={setMode} />
+          <UsageChartSection period={{ days: 7, start_day: daily[0]!.day, end_day: daily[6]!.day }}
+            daily={daily} label={usage.tokensTitle} mode={mode} onModeChange={setMode} />
         </div></div>}
   </div>;
 }

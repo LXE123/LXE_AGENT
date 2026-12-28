@@ -8,10 +8,130 @@ const usageDatabase = (): Database => {
   return database;
 };
 
-// Statistics queries filter on a rolling window, so fixtures must sit inside it.
+// Statistics queries filter on local calendar days, so fixtures must sit inside it.
 const startedAt = Math.floor(Date.now() / 1_000) - 60;
 
 describe("UsageStore", () => {
+  test("all activity tabs share inclusive local dates and exclude both adjacent days", () => {
+    const database = usageDatabase();
+    try {
+      const store = new UsageStore(database);
+      const { start, end, first, until } = database.query(`
+        SELECT date('now','localtime','-6 days') AS start, date('now','localtime') AS end,
+               unixepoch('now','localtime','start of day','-6 days','utc') AS first,
+               unixepoch('now','localtime','start of day','+1 day','utc') AS until
+      `).get() as { start: string; end: string; first: number; until: number };
+      for (const at of [first - 1, first, until - 1, until]) {
+        store.recordTurn("s1", {
+          turn_id: String(at), started_at: at, status: at === first ? "error" : "completed", elapsed_ms: 5,
+          provider: "openai", model: "demo", api_calls: 2, input_tokens: 3, output_tokens: 4,
+          cache_read_input_tokens: 5, cache_creation_input_tokens: 6,
+          tool_calls: 1, tools: [{ name: "read", calls: 1, errors: 0, duration_ms: 5 }],
+          activations: [{ skill: "demo", module: "default" }, { skill: "demo", module: "default" }],
+          uses: [{ skill: "demo", module: "default", source: "implicit" }],
+        });
+        store.recordMediaUsage({
+          turn_id: String(at), session_id: "s1", tool_call_id: "script/1", created_at: at, kind: "image",
+          provider: "volcengine", model: "demo", credential_source: "personal",
+          input_images: 0, generated_images: 1, duration_ms: 200, status: "success",
+        });
+      }
+      const period = { start_day: start, end_day: end, days: 7 };
+      expect(store.activitySummary(7)).toEqual({ ...period, total_tokens: 36, skill_uses: 2, generated_images: 2 });
+      expect(store.activitySummary(1)).toEqual({ days: 1, start_day: end, end_day: end,
+        total_tokens: 18, skill_uses: 1, generated_images: 1 });
+      expect(store.usageOverview(7)).toMatchObject({
+        ...period, totals: { turns: 2, active_days: 2, error_turns: 1, tool_calls: 2 },
+        daily: [{ day: start, turns: 1, error_turns: 1 }, { day: end, turns: 1, error_turns: 0 }],
+      });
+      expect(store.modelUsageStats(7)).toMatchObject({
+        ...period, items: [{ provider: "openai", model: "demo", llm_calls: 4, input_tokens: 6, output_tokens: 8,
+          cache_read_input_tokens: 10, cache_creation_input_tokens: 12, total_tokens: 36 }],
+        daily: [{ day: start, total_tokens: 18 }, { day: end, total_tokens: 18 }],
+      });
+      expect(store.imageUsageStats(7)).toMatchObject({ ...period, totals: { generated_images: 2 } });
+      expect(store.imageUsageStats(7, "company")).toMatchObject({ ...period, daily: [], items: [], totals: { calls: 0 } });
+      expect(store.toolActivity(7)).toMatchObject({ ...period, items: [{ calls: 2, turns: 2, duration_ms: 10 }],
+        daily: [{ day: start, calls: 1 }, { day: end, calls: 1 }] });
+      const daily = [{ day: start, uses: 1, activations: 2 }, { day: end, uses: 1, activations: 2 }];
+      expect(store.skillActivity(7)).toMatchObject({ ...period, items: [{ uses: 2, activations: 4 }], daily });
+      expect(store.skillUsageDetail("demo", 7)).toMatchObject({ daily });
+      expect(store.usageOverview(1)).toMatchObject({ start_day: end, end_day: end, totals: { turns: 1 } });
+    } finally {
+      database.close(true);
+    }
+  });
+
+  test("a later skill file read without a use does not advance last use or increase the total", () => {
+    const database = usageDatabase();
+    try {
+      const store = new UsageStore(database);
+      const base = { status: "completed", elapsed_ms: 5, input_tokens: 0, output_tokens: 0,
+        tool_calls: 0, api_calls: 0, tools: [], activations: [{ skill: "demo", module: "default" }] };
+      store.recordTurn("s1", { ...base, turn_id: "used", started_at: startedAt,
+        uses: [{ skill: "demo", module: "default", source: "explicit" }] });
+      store.recordTurn("s1", { ...base, turn_id: "read", started_at: startedAt + 10 });
+      expect(store.activitySummary(7).skill_uses).toBe(1);
+      expect(store.skillActivity(7).items).toMatchObject([
+        { name: "demo", uses: 1, activations: 2, last_used_at: startedAt },
+      ]);
+    } finally {
+      database.close(true);
+    }
+  });
+
+  test("media calls persist independently, deduplicate per turn and nested ID, and stay local", () => {
+    const database = usageDatabase();
+    try {
+      const store = new UsageStore(database);
+      expect(store.activitySummary(7)).toMatchObject({ total_tokens: 0, skill_uses: 0, generated_images: 0 });
+      const call = {
+        session_id: "s1", turn_id: "turn-1", tool_call_id: "code/1", created_at: Date.now() / 1000,
+        kind: "image", provider: "openai", model: "image-model", credential_source: "personal",
+        input_images: 2, generated_images: 1, duration_ms: 125, status: "success",
+        usage: { input_tokens: 0, output_tokens: 12, total_tokens: 12, input_tokens_details: { image_tokens: 0, text_tokens: 0 } },
+      } as const;
+      store.recordMediaUsage(call);
+      store.recordMediaUsage(call);
+      store.recordMediaUsage({ ...call, tool_call_id: "code/2", credential_source: "company", generated_images: 2 });
+      store.recordMediaUsage({ ...call, turn_id: "turn-2", status: "error", usage: { output_tokens: 8 } });
+      store.recordMediaUsage({ ...call, turn_id: "turn-3", created_at: call.created_at - 10 * 86400 });
+      UsageStore.migrate(database);
+      expect(store.usageOverview(7)).toMatchObject({ totals: { turns: 0, input_tokens: 0, output_tokens: 0 }, daily: [] });
+      expect(store.imageUsageStats(7)).toMatchObject({
+        totals: { generated_images: 4, calls: 3, duration_ms: 375 },
+        daily: [{ generated_images: 4, calls: 3 }],
+        items: [
+          { credential_source: "personal", calls: 2, errors: 1, duration_ms: 250, input_images: 4, generated_images: 2,
+            input_tokens: null, output_tokens: 20, total_tokens: null },
+          { credential_source: "company", calls: 1, input_images: 2, generated_images: 2, input_tokens: 0, total_tokens: 12 },
+        ],
+      });
+      expect(store.imageUsageStats(30)).toMatchObject({ totals: { generated_images: 5 } });
+      expect(store.imageUsageStats(7, "company")).toMatchObject({
+        totals: { generated_images: 2, input_images: 2, calls: 1, duration_ms: 125 },
+        daily: [{ generated_images: 2, calls: 1 }], items: [{ credential_source: "company", calls: 1 }],
+      });
+      expect(store.activitySummary(7)).toMatchObject({ total_tokens: 0, skill_uses: 0, generated_images: 4 });
+      const saved = database.query("SELECT usage_json FROM media_usage WHERE turn_id = ? AND tool_call_id = ?")
+        .get("turn-1", "code/1") as { usage_json: string };
+      expect(JSON.parse(saved.usage_json)).toEqual({ usage: call.usage });
+      store.recordTurn("s1", { turn_id: "turn-1", started_at: call.created_at, status: "cancelled",
+        elapsed_ms: 1, input_tokens: 2, output_tokens: 3, api_calls: 1, tool_calls: 1, tools: [], activations: [] });
+      expect(store.usageOverview(7)).toMatchObject({
+        totals: { turns: 1, input_tokens: 2, output_tokens: 3, tool_calls: 1 },
+        daily: [{ turns: 1, tool_calls: 1, error_turns: 0 }],
+      });
+      const batch = store.exportTurnUsageBatch("https://cloud.example", call.created_at - 1, 10);
+      expect(batch.turns).toHaveLength(1);
+      for (const field of ["image-model", "credential_source", "generated_images", "input_tokens_details"]) {
+        expect(JSON.stringify(batch.turns)).not.toContain(field);
+      }
+    } finally {
+      database.close(true);
+    }
+  });
+
   test("migrates without agent_sessions so usage stands on its own", () => {
     const database = usageDatabase();
     try {

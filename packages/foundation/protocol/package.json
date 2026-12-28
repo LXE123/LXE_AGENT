@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./context-display": "./src/context-display.ts",
+    "./media-usage": "./src/media-usage.ts",
     "./skill-references": "./src/skill-references.ts",
     "./permissions": "./src/permissions.ts",
     "./user-questions": "./src/user-questions.ts",
@@ -16,7 +17,8 @@
     "test": "bun test test"
   },
   "dependencies": {
-    "ajv": "8.20.0"
+    "ajv": "8.20.0",
+    "zod": "4.4.3"
   },
   "devDependencies": {
     "@types/bun": "1.4.2",

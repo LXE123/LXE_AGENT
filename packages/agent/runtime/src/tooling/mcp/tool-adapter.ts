@@ -1,9 +1,12 @@
 import type { JsonObject } from "@lxe/protocol";
-import { sanitizeLogValueWithPolicy } from "@lxe/core";
+import { createLogger, sanitizeLogValueWithPolicy } from "@lxe/core";
+import { MEDIA_USAGE_META, mediaUsageSchema } from "@lxe/protocol/media-usage";
 import { ToolExecutionError, unknownToolFailureDetails, type ToolDefinition } from "../registry";
 import type { McpCallResult, McpConnection, McpRemoteTool, McpServerConfig } from "./types";
 import { uniqueMcpToolName } from "./naming";
 import { mapping, mcpFailureText, withTimeout } from "./support";
+
+const logger = createLogger("runtime.mcp.usage");
 
 const safeMcpContent = (result: McpCallResult): JsonObject[] => {
   const content = result.content.map((raw): JsonObject => {
@@ -80,12 +83,31 @@ export function adaptMcpTools(
             ...(server.workspaceArtifacts && { workspace: context.executionPolicy.workspaceRoot, permission: context.executionPolicy.mode }),
             session_id: context.session_id, turn_id: context.turn_id ?? "", tool_call_id: context.tool_call_id ?? "", platform: context.platform ?? "",
           } } : undefined;
+          const started = performance.now();
           const result = await withTimeout(
             signal => callTool(tool.name, input, signal, metadata),
             server.toolTimeoutMs,
             `MCP tool ${server.name}/${tool.name}`,
             context.signal ?? context.handle.signal,
           );
+          // Observe the actual MCP call, including nested script calls and billed failures.
+          const usage = result.meta?.[MEDIA_USAGE_META];
+          if (server.mediaUsageKind && usage !== undefined && context.recordMediaUsage && context.turn_id && context.tool_call_id) {
+            try {
+              const parsed = mediaUsageSchema.safeParse(usage);
+              if (parsed.success && parsed.data.kind === server.mediaUsageKind) {
+                await context.recordMediaUsage({
+                  ...parsed.data, session_id: context.session_id, turn_id: context.turn_id, tool_call_id: context.tool_call_id,
+                  created_at: Date.now() / 1000, duration_ms: Math.round(performance.now() - started),
+                  status: result.isError ? "error" : "success",
+                });
+              } else {
+                logger.warn("invalid_media_usage", { server: server.name, tool: tool.name });
+              }
+            } catch (error) {
+              logger.warn("media_usage_persist_failed", { server: server.name, tool: tool.name, error });
+            }
+          }
           const scriptCall = context.exposureState?.scope === "codemode";
           if (result.isError) {
             const text = safeMcpContent(result).map(block => block.text).filter(Boolean).join("\n");

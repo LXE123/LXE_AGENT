@@ -530,7 +530,7 @@ describe("SqliteRuntimeStore", () => {
     }
 
     expect(store.skillUsageStats(30, "demo")).toEqual([{
-      name: "demo", module: "replenishment", activations: 1, last_used_at: startedAt,
+      name: "demo", module: "replenishment", activations: 1, uses: 0, last_used_at: startedAt,
     }]);
     expect(store.skillUsageStats(30, "activation-only")).toEqual([expect.objectContaining({
       name: "activation-only", module: "amazon_fba", activations: 1,

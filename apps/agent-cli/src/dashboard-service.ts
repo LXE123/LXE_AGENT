@@ -301,22 +301,26 @@ export class DashboardService {
     "mcp.servers.list": () => this.mcpServers() as Promise<DashboardRpcResult<"mcp.servers.list">>,
     "mcp.servers.update": (input) => this.updateMcp(input) as Promise<DashboardRpcResult<"mcp.servers.update">>,
     "stats.overview": (input) => this.overview(input.days) as DashboardRpcResult<"stats.overview">,
+    "stats.summary": input => this.options.store.activitySummary(this.days(input.days)),
+    "stats.models": input => this.options.store.modelUsageStats(this.days(input.days)) as DashboardRpcResult<"stats.models">,
+    "stats.images": input => this.options.store.imageUsageStats(this.days(input.days), input.credential_source) as DashboardRpcResult<"stats.images">,
     "stats.skills.list": (input) => {
       const days = this.days(input.days);
       const labels = this.skillCatalog.bundledSkillLabels();
-      const rows = this.options.store.skillUsageStats(days).map(item => {
+      const { items, ...period } = this.options.store.skillActivity(days);
+      const rows = items.map(item => {
         const label = labels.get(String(item.name));
         return label ? { ...item, name_zh: label } : item;
       });
-      return { ...this.listPayload(rows), days } as DashboardRpcResult<"stats.skills.list">;
+      return { ...this.listPayload(rows), ...period } as DashboardRpcResult<"stats.skills.list">;
     },
     "stats.skills.detail": (input) => {
       const days = this.days(input.days);
       return { ...this.options.store.skillUsageDetail(input.name, days), days } as DashboardRpcResult<"stats.skills.detail">;
     },
     "stats.tools.list": (input) => {
-      const days = this.days(input.days);
-      return { ...this.listPayload(this.options.store.toolUsageStats(days)), days } as DashboardRpcResult<"stats.tools.list">;
+      const { items, ...period } = this.options.store.toolActivity(this.days(input.days));
+      return { ...this.listPayload(items), ...period } as DashboardRpcResult<"stats.tools.list">;
     },
     "models.list": () => this.listPayload(this.models()) as DashboardRpcResult<"models.list">,
     "models.current": (input) => (input.session_id ? this.sessionCurrentModel(input.session_id) : this.currentModel()) as DashboardRpcResult<"models.current"> | Promise<DashboardRpcResult<"models.current">>,

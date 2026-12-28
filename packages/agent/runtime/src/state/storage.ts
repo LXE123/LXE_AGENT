@@ -21,6 +21,7 @@ import type {
   RuntimeImageViewRecord,
   RuntimeAttachmentRecord,
   RuntimeSessionRecord,
+  MediaUsageRecord,
   RuntimeStore,
   RuntimeTurnContextRecord,
   RuntimeTurnUsageRecord,
@@ -1277,8 +1278,32 @@ export class SqliteRuntimeStore implements RuntimeStore {
     })();
   }
 
+  recordMediaUsage(record: MediaUsageRecord): void {
+    this.usage().recordMediaUsage(record);
+  }
+
   usageOverview(days: number): JsonObject {
     return this.usage().usageOverview(days);
+  }
+
+  activitySummary(days: number) {
+    return this.usage().activitySummary(days);
+  }
+
+  modelUsageStats(days: number): JsonObject {
+    return this.usage().modelUsageStats(days);
+  }
+
+  imageUsageStats(days: number, source?: "personal" | "company"): JsonObject {
+    return this.usage().imageUsageStats(days, source);
+  }
+
+  toolActivity(days: number) {
+    return this.usage().toolActivity(days);
+  }
+
+  skillActivity(days: number) {
+    return this.usage().skillActivity(days);
   }
 
   toolUsageStats(days: number): JsonObject[] {

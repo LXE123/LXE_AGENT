@@ -30,10 +30,7 @@ import type {
   SkillContentPayload,
   SkillPayload,
   SkillReferenceContentPayload,
-  SkillStatPayload,
-  StatsOverviewPayload,
   ToolsetPayload,
-  ToolStatPayload,
 } from "./payloads";
 
 export const SESSION_LIST_PAGE_SIZE = 10;
@@ -371,37 +368,35 @@ export function useConversationActivityQuery(sessionId: string, enabled = true) 
   });
 }
 
-export function useStatsOverviewQuery(days: number, enabled = true) {
-  return useQuery({
-    queryKey: dashboardQueryKeys.stats.byType("overview", days),
-    queryFn: () => callDashboard({ operation: "stats.overview", input: { days } }),
-    enabled,
-    refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
-    refetchIntervalInBackground: false,
-    placeholderData: keepPreviousData,
-  });
-}
+export type ActivityTab = "models" | "skills" | "images";
+export type ImageSource = "all" | "personal" | "company";
 
-export function useSkillStatsQuery(days: number, enabled = true) {
-  return useQuery({
-    queryKey: dashboardQueryKeys.stats.byType("skills", days),
-    queryFn: () => callDashboard({ operation: "stats.skills.list", input: { days } }),
+export function useActivityQuery(tab: ActivityTab, days: number, source: ImageSource, enabled: boolean) {
+  const refresh = {
     enabled,
     refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
     refetchIntervalInBackground: false,
-    placeholderData: keepPreviousData,
+  } as const;
+  const summary = useQuery({
+    ...refresh,
+    queryKey: dashboardQueryKeys.stats.byType("summary", days),
+    queryFn: () => callDashboard({ operation: "stats.summary", input: { days } }),
   });
-}
-
-export function useToolStatsQuery(days: number, enabled = true) {
-  return useQuery({
-    queryKey: dashboardQueryKeys.stats.byType("tools", days),
-    queryFn: () => callDashboard({ operation: "stats.tools.list", input: { days } }),
-    enabled,
-    refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
-    refetchIntervalInBackground: false,
-    placeholderData: keepPreviousData,
+  const key = dashboardQueryKeys.stats.byType(tab, days);
+  const detail = useQuery({
+    ...refresh,
+    queryKey: tab === "images" ? [...key, source] : key,
+    queryFn: async () => {
+      switch (tab) {
+        case "models": return { tab, ...await callDashboard({ operation: "stats.models", input: { days } }) };
+        case "images": return { tab, ...await callDashboard({
+          operation: "stats.images", input: source === "all" ? { days } : { days, credential_source: source },
+        }) };
+        case "skills": return { tab, ...await callDashboard({ operation: "stats.skills.list", input: { days } }) };
+      }
+    },
   });
+  return { summary, detail };
 }
 
 const FEISHU_PAIRING_POLL_MS = 2_000;

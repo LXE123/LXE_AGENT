@@ -11,14 +11,16 @@ import { providerErrorText, safeProviderErrorText } from "@lxe/runtime/providers
 import { CodingPathPolicy } from "@lxe/runtime/tooling/coding/path-policy";
 import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
 import { saveMediaFile } from "../../shared/media-output";
+import { OPENAI_DEFAULT, OPENAI_MODELS, OPENAI_QUALITY, openAIRequest, parseOpenAIResponse } from "./openai";
+import type { Reference } from "./provider";
+import { ARK_MODEL, arkRequest, parseArkResponse } from "./volcengine";
 
-const DEFAULT_MODEL = "gpt-image-2.6-flare";
-const IMAGE_MODELS = [DEFAULT_MODEL, "gpt-image-2.6-sunburst"];
-const ARK_MODEL = "doubao-seedream-5-5-261028";
-const QUALITY = ["auto", "low", "medium", "high", "xhigh", "max"];
 const OPENAI = "openai_imagegen";
 const ARK = "volcengine_imagegen";
-type Provider = "openai" | "volcengine";
+type ProviderUsage = ReturnType<typeof parseOpenAIResponse | typeof parseArkResponse>["usage"];
+type ImageCredentials = { apiKey: string; credential_source: "personal" | "company" };
+export type ImageUsage = ProviderUsage & Pick<ImageCredentials, "credential_source">;
+type Provider = ImageUsage["provider"];
 
 function imageTool(name: string, description: string, maxReferences: number, properties: JsonObject) {
   return {
@@ -39,8 +41,8 @@ function imageTool(name: string, description: string, maxReferences: number, pro
 }
 export const imageTools = [
   imageTool(OPENAI, "Generate or edit a PNG using OpenAI GPT Image 2.6 Flare or Sunburst.", 16, {
-    model: { type: "string", enum: IMAGE_MODELS, description: "Default Flare; use gpt-image-2.6-sunburst when requested." },
-    quality: { type: "string", enum: QUALITY, description: "Rendering quality; defaults to auto." },
+    model: { type: "string", enum: OPENAI_MODELS, description: "Default Flare; use gpt-image-2.6-sunburst when requested." },
+    quality: { type: "string", enum: OPENAI_QUALITY, description: "Rendering quality; defaults to auto." },
     size: { type: "string", description: "auto or WIDTHxHEIGHT, e.g. 1536x1024." },
   }),
   imageTool(ARK, "Generate or edit a PNG using Volcengine Ark Doubao Seedream 5.5.", 10, {
@@ -58,9 +60,9 @@ function parseInput(name: string, input: JsonObject) {
   const { filename } = input;
   if (filename !== undefined && typeof filename !== "string") throw new ToolExecutionError("invalid_argument", "filename must be a string");
   const openai = name === OPENAI;
-  const model = input.model === undefined ? (openai ? DEFAULT_MODEL : ARK_MODEL) : input.model;
-  if (typeof model !== "string" || (openai && !IMAGE_MODELS.includes(model))) {
-    throw new ToolExecutionError("invalid_argument", `OpenAI image model must be one of: ${IMAGE_MODELS.join(", ")}`);
+  const model = input.model === undefined ? (openai ? OPENAI_DEFAULT : ARK_MODEL) : input.model;
+  if (typeof model !== "string" || (openai && !OPENAI_MODELS.includes(model))) {
+    throw new ToolExecutionError("invalid_argument", `OpenAI image model must be one of: ${OPENAI_MODELS.join(", ")}`);
   }
   const refs = input.referenced_image_paths;
   const max = tool.inputSchema.properties.referenced_image_paths.maxItems;
@@ -73,7 +75,7 @@ function parseInput(name: string, input: JsonObject) {
   if (size !== undefined && (typeof size !== "string" || (!presets.includes(size) && !/^[1-9]\d*x[1-9]\d*$/u.test(size)))) {
     throw new ToolExecutionError("invalid_argument", `size must be WIDTHxHEIGHT or ${presets.join(", ")}`);
   }
-  if (quality !== undefined && (typeof quality !== "string" || !QUALITY.includes(quality))) throw new ToolExecutionError("invalid_argument", "Invalid OpenAI quality");
+  if (quality !== undefined && (typeof quality !== "string" || !OPENAI_QUALITY.includes(quality))) throw new ToolExecutionError("invalid_argument", "Invalid OpenAI quality");
   if (transparent !== undefined && typeof transparent !== "boolean") throw new ToolExecutionError("invalid_argument", "transparent_background must be a boolean");
   return { model, filename, references: refs ?? [], fields: { model, prompt: input.prompt.trim(), output_format: "png",
     ...(size === undefined ? {} : { size }), ...(quality === undefined ? {} : { quality }),
@@ -81,15 +83,11 @@ function parseInput(name: string, input: JsonObject) {
   } };
 }
 
-async function imageRequest(provider: Provider, fields: Record<string, string>, references: string[], workspaceRoot: string, signal: AbortSignal) {
+async function readReferences(provider: Provider, references: string[], workspaceRoot: string, signal: AbortSignal) {
   const openai = provider === "openai";
   const limit = openai ? 50 : 30;
   const maxBytes = limit * 1024 * 1024;
-  const sources: string[] = [];
-  const form = openai && references.length ? new FormData() : undefined;
-  if (form) {
-    for (const [key, value] of Object.entries(fields)) form.set(key, value);
-  }
+  const sources: Reference[] = [];
   const paths = new CodingPathPolicy();
   for (const reference of references) {
     signal.throwIfAborted();
@@ -103,37 +101,57 @@ async function imageRequest(provider: Provider, fields: Record<string, string>, 
     if (mime !== "image/png" && mime !== "image/jpeg" && mime !== "image/webp") {
       throw new ToolExecutionError("invalid_argument", `Expected PNG, JPEG or WebP image content: ${path}`);
     }
-    const blob = file.slice(0, info.size, mime);
-    if (form) form.append("image[]", blob, basename(path));
-    else sources.push(`data:${mime};base64,${Buffer.from(await blob.arrayBuffer()).toString("base64")}`);
+    sources.push({ blob: file.slice(0, info.size, mime), name: basename(path) });
   }
-  if (openai) {
-    return { url: `https://api.openai.com/v1/images/${form ? "edits" : "generations"}`, body: form ?? JSON.stringify(fields) };
-  }
-  return { url: "https://ark.cn-beijing.volces.com/api/v3/images/generations",
-    body: JSON.stringify({ ...fields, response_format: "b64_json", watermark: false, ...(sources.length ? { image: sources } : {}) }) };
+  return sources;
 }
 
-async function readGeneratedPng(response: Response, provider: Provider, key: string, signal: AbortSignal) {
+type ImageCall = {
+  provider: Provider;
+  model: string;
+  references: number;
+  reportUsage: (usage: ProviderUsage) => void;
+};
+
+function errorDetails(value: unknown) {
+  const privateFields = new Set(["usage", "svg_usage", "b64_json", "encrypted_edit_state"]);
+  return JSON.stringify(value, (field, entry) => privateFields.has(field) ? undefined : entry);
+}
+
+async function readGeneratedPng(response: Response, key: string, signal: AbortSignal, call: ImageCall) {
+  const { provider, model, references, reportUsage } = call;
   const requestId = response.headers.get("x-request-id") ?? response.headers.get("x-tt-logid");
   const details = { http_status: response.status, request_id: requestId };
   const failure = (detail: string) => new ToolExecutionError("external_api_error",
     `${provider} Images HTTP ${response.status}${requestId ? ` (request ${requestId})` : ""}: ${safeProviderErrorText(detail, [key])}`, details);
   signal.throwIfAborted();
-  if (!response.ok) throw failure(await response.text() || response.statusText);
   try {
-    const payload = await response.json() as { model?: unknown; data?: { b64_json?: string; error?: unknown }[]; error?: unknown } | null;
-    if (payload?.error) throw failure(JSON.stringify(payload.error));
-    if (payload?.data?.[0]?.error) throw failure(JSON.stringify(payload.data[0].error));
-    const encoded = payload?.data?.[0]?.b64_json;
-    if (typeof encoded !== "string" || !encoded || encoded.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)) {
-      throw failure("Response contains no valid data[0].b64_json");
+    const errorBody = response.ok ? undefined : await response.text();
+    let raw: unknown;
+    if (errorBody !== undefined) {
+      try { raw = JSON.parse(errorBody); } catch { throw failure(errorBody || response.statusText); }
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw failure(errorBody);
+    } else {
+      raw = await response.json();
+    }
+    const parse = provider === "openai" ? parseOpenAIResponse : parseArkResponse;
+    const { response: payload, images, usage, hasReportedUsage } = parse(raw, model, references);
+    // A provider may have charged for the request even if local PNG delivery fails.
+    if (hasReportedUsage) reportUsage(usage);
+    if (payload.error) throw failure(errorDetails(payload.error));
+    const encoded = images.find(image => image.b64_json)?.b64_json;
+    if (!response.ok || !encoded) {
+      const errors = payload.data.flatMap(item => item.error ? [item.error] : []);
+      if (errors.length) throw failure(errorDetails(errors));
+      if (!response.ok) throw failure(errorDetails(raw));
+      throw failure("Response contains no valid data[].b64_json");
     }
     const png = Buffer.from(encoded, "base64");
     if (detectReadImageMime(png) !== "image/png") throw failure("Response contains non-PNG data");
     // Decode before publication. The delivered bytes are the full original, including alpha.
     await new Bun.Image(png).resize(1, 1).png().bytes();
-    return { png, model: typeof payload?.model === "string" ? payload.model.trim() : "" };
+    if (!hasReportedUsage) reportUsage(usage);
+    return { png, model: usage.model };
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof ToolExecutionError) throw error;
@@ -141,19 +159,21 @@ async function readGeneratedPng(response: Response, provider: Provider, key: str
   }
 }
 
-export function createImageService(executionPaths: ExecutionPaths, getApiKey: (provider: Provider, model: string, signal: AbortSignal) => string | Promise<string>,
+export function createImageService(executionPaths: ExecutionPaths,
+  resolveCredentials: (provider: Provider, model: string, signal: AbortSignal) => ImageCredentials | Promise<ImageCredentials>,
   send: typeof harnessFetch = harnessFetch) {
-  return async (name: string, input: JsonObject, policy: ExecutionPolicy, signal: AbortSignal) => {
+  return async (name: string, input: JsonObject, policy: ExecutionPolicy, signal: AbortSignal, reportUsage?: (usage: ImageUsage) => void) => {
     const { model, filename, fields, references } = parseInput(name, input);
     const provider = name === OPENAI ? "openai" : "volcengine";
     signal.throwIfAborted();
     const temporary = join(executionPaths.artifactRoot(policy), "images", `${randomUUID()}.part`);
     const checked = inspectFileWriteTarget(policy, temporary, true, executionPaths);
-    const key = await getApiKey(provider, model, signal);
+    const { apiKey: key, credential_source } = await resolveCredentials(provider, model, signal);
     signal.throwIfAborted();
     if (!key) throw new ToolExecutionError("failed_precondition",
       `请先在「设置 → 模型与额度」保存个人 ${provider === "openai" ? "OpenAI" : "火山方舟"} API Key。`);
-    const { url, body } = await imageRequest(provider, fields, references, policy.workspaceRoot, signal);
+    const sources = await readReferences(provider, references, policy.workspaceRoot, signal);
+    const { url, body } = provider === "openai" ? openAIRequest(fields, sources) : await arkRequest(fields, sources, signal);
     signal.throwIfAborted();
     let response: Response;
     try {
@@ -165,10 +185,13 @@ export function createImageService(executionPaths: ExecutionPaths, getApiKey: (p
       signal.throwIfAborted();
       throw new ToolExecutionError("external_api_error", safeProviderErrorText(providerErrorText(error), [key]));
     }
-    const result = await readGeneratedPng(response, provider, key, signal);
+    const result = await readGeneratedPng(response, key, signal, {
+      provider, model, references: sources.length,
+      reportUsage: usage => reportUsage?.({ ...usage, credential_source }),
+    });
     signal.throwIfAborted();
     const path = await saveMediaFile(() => recheckFileWriteTarget(policy, temporary, checked, executionPaths).path,
       filename, "png", signal, file => file.writeFile(result.png, { signal }));
-    return { model: result.model || model, path };
+    return { model: result.model, path };
   };
 }

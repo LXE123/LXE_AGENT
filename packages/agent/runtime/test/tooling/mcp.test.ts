@@ -311,6 +311,37 @@ test("workspace MCP tools publish files in Code Mode and return files on direct 
   expect(published).toEqual(files);
 });
 
+test("only host-enabled MCP calls report validated counters and storage errors never mask the result", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lxe-mcp-metering-"));
+  roots.push(root);
+  const path = join(root, "mcp.json");
+  writeFileSync(path, JSON.stringify({ servers: { external: { command: "example", mediaUsageKind: "image" } } }));
+  const server = loadMcpConfig(path, {}).servers[0]!;
+  expect(server.mediaUsageKind).toBeUndefined();
+  const recorded: unknown[] = [];
+  const context = {
+    session_id: "s1", turn_id: "t", tool_call_id: "tool", workspace: testWorkspace,
+    executionPolicy: policyFor(testWorkspace.directory),
+    handle: { signal: new AbortController().signal, cancelled: false, drainSteering: () => [], registerProcess: () => () => {} },
+    recordMediaUsage: (record: unknown) => { recorded.push(record); },
+  };
+  const usage = { kind: "image", provider: "provider", model: "model", credential_source: "company",
+    input_images: 0, generated_images: 1, prompt: "private", usage: { total_tokens: 55, api_key: "private" } };
+  const content = [{ type: "text", text: "done" }];
+  const [tool] = adaptMcpTools(server, [{ name: "draw" }], async () => ({ content, meta: { "lxe/usage": usage } }));
+  expect(await tool!.execute({}, context)).toEqual({ content });
+  expect(recorded).toHaveLength(0);
+  server.mediaUsageKind = "image";
+  usage.generated_images = -1;
+  expect(await tool!.execute({}, context)).toEqual({ content });
+  expect(recorded).toHaveLength(0);
+  usage.generated_images = 1;
+  expect(await tool!.execute({}, context)).toEqual({ content });
+  expect(recorded).toMatchObject([{ status: "success", tool_call_id: "tool", credential_source: "company", usage: { total_tokens: 55 } }]);
+  expect(JSON.stringify(recorded)).not.toContain("private");
+  expect(await tool!.execute({}, { ...context, recordMediaUsage: async () => { throw new Error("db failed"); } })).toEqual({ content });
+});
+
 test("validates explicit protocol modes without changing JSON fields", () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-mcp-modes-"));
   roots.push(root);

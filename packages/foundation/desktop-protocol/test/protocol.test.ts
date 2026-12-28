@@ -19,6 +19,20 @@ const roundTripEvent = (event: unknown): AgentEvent => decodeAgentEvent(
 );
 
 describe("desktop agent protocol", () => {
+  test("activity accepts calendar windows and only known credential sources", () => {
+    expect(parseDashboardRpcCall({ operation: "stats.summary", input: {} }).input).toEqual({ days: 30 });
+    expect(() => parseDashboardRpcCall({ operation: "stats.summary", input: { credential_source: "personal" } })).toThrow();
+    expect(parseDashboardRpcCall({ operation: "stats.models", input: {} }).input).toEqual({ days: 30 });
+    const operation = "stats.images";
+    expect(parseDashboardRpcCall({ operation, input: { days: 7, credential_source: "company" } }).input)
+      .toEqual({ days: 7, credential_source: "company" });
+    expect(parseDashboardRpcCall({ operation, input: { days: 0 } }).input).toEqual({ days: 1 });
+    expect(parseDashboardRpcCall({ operation, input: { days: 366 } }).input).toEqual({ days: 365 });
+    for (const input of [{ credential_source: "local" }, { source: "personal" }]) {
+      expect(() => parseDashboardRpcCall({ operation, input })).toThrow();
+    }
+  });
+
   test("validates workspace registration and display-only rename inputs", () => {
     expect(parseDashboardRpcCall({ operation: "workspaces.register", input: { directory: "/work" } }))
       .toEqual({ operation: "workspaces.register", input: { directory: "/work" } });

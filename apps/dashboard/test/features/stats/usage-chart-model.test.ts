@@ -2,14 +2,14 @@ import { expect, test } from "bun:test";
 import { chartTicks, fillDailyRange } from "../../../src/features/stats/usage-chart-model";
 
 test("a sparse activity window includes today, zero-fills missing local days and drops older values", () => {
-  const active = { day: "2024-02-29", turns: 3, tool_calls: 12 };
-  const older = { day: "2024-02-27", turns: 7, tool_calls: 10 };
-  expect(fillDailyRange([active, older], 3, new Date(2024, 2, 1))).toEqual([
-    { day: "2024-02-28", turns: 0, tool_calls: 0 },
+  const active = { day: "2024-02-29", value: 3 };
+  const older = { day: "2024-02-27", value: 7 };
+  expect(fillDailyRange([active, older], 3, "2024-03-01")).toEqual([
+    { day: "2024-02-28", value: 0 },
     active,
-    { day: "2024-03-01", turns: 0, tool_calls: 0 },
+    { day: "2024-03-01", value: 0 },
   ]);
-  expect(fillDailyRange([], 90, new Date(2026, 0, 1))).toHaveLength(90);
+  expect(fillDailyRange([], 90, "2026-01-01")).toHaveLength(90);
 });
 
 test("tick steps cover the largest day without fractional turn counts", () => {

@@ -350,7 +350,7 @@ export class DesktopCloudService {
       if (target.kind === "image") {
         const apiKey = config.personalImageKey(target.provider);
         if (!apiKey) throw new Error("未找到可用的图片密钥。请刷新「账号与云端」或在「模型与额度」添加对应的个人密钥。");
-        return { apiKey };
+        return { apiKey, source };
       }
       const personal = config.bailianCredentials();
       if (!personal.apiKey || !personal.workspaceId) throw new Error("请在「模型与额度」添加个人百炼密钥和业务空间 ID。");
@@ -365,7 +365,7 @@ export class DesktopCloudService {
     if (!owner || !valid()) throw new Error("请先连接公司并验证当前身份。");
     const result = await this.native.mediaCredential(target, owner, signal);
     if (!valid() || (!resume && !config.companyMedia().includes(target.id))) throw new NativeIdentityChanged("媒体凭据来源已变更，请重试。");
-    if (kind === "image") return { apiKey: result.apiKey };
+    if (kind === "image") return { apiKey: result.apiKey, source };
     const binding = videoBinding(result.workspaceId, owner);
     if (resume && resume !== binding) throw new Error("请使用提交任务时的公司身份和百炼业务空间。");
     return { ...result, binding };

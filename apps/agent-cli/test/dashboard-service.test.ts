@@ -318,6 +318,11 @@ tasks:
       tools: [{ name: "demo_tool", calls: 1, errors: 0, duration_ms: 5 }],
       activations: [{ skill: "demo", module: "default" }],
     });
+    store.recordMediaUsage({
+      session_id: "session-one", turn_id: "turn-one", tool_call_id: "script/1", created_at: Date.now() / 1000,
+      kind: "image", provider: "volcengine", model: "seed", credential_source: "company", status: "success",
+      input_images: 1, generated_images: 2, duration_ms: 500, usage: { output_tokens: 200, total_tokens: 200 },
+    });
     const tools = new ToolRegistry();
     tools.register({
       name: "demo_tool",
@@ -492,7 +497,18 @@ tasks:
       .toMatchObject({ name: "inventory", enabled: false });
     expect(await call({ operation: "stats.overview", input: { days: 7 } })).toMatchObject({
       days: 7,
-      totals: { turns: 1, input_tokens: 3, skill_activations: 1 },
+      totals: { turns: 1, input_tokens: 3, skill_activations: 1, active_days: 1 },
+    });
+    expect(await call({ operation: "stats.summary", input: { days: 7 } }))
+      .toMatchObject({ days: 7, total_tokens: 5, skill_uses: 0, generated_images: 2 });
+    expect(await call({ operation: "stats.models", input: { days: 7 } })).toMatchObject({
+      daily: [{ llm_calls: 1, total_tokens: 5 }], items: [{ input_tokens: 3, output_tokens: 2, cache_read_input_tokens: 0 }],
+    });
+    expect(await call({ operation: "stats.images", input: { days: 7, credential_source: "personal" } }))
+      .toMatchObject({ items: [], daily: [], totals: { generated_images: 0 } });
+    expect(await call({ operation: "stats.images", input: { days: 7 } })).toMatchObject({
+      totals: { generated_images: 2 },
+      items: [{ provider: "volcengine", model: "seed", credential_source: "company", input_tokens: null, total_tokens: 200 }],
     });
     expect(await call({ operation: "stats.skills.list", input: { days: 7 } })).toMatchObject({
       days: 7,

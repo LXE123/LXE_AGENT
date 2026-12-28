@@ -1040,7 +1040,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     } else if (suite === "readiness") {
       for (const [section, expected] of [
         ["workbench", ["sessions.list", "skills.list"]],
-        ["activity", ["sessions.list", "stats.overview", "stats.skills.list", "stats.tools.list"]],
+        ["activity", ["sessions.list", "stats.summary", "stats.models"]],
         ["sessions", ["sessions.list", "models.current", "models.list", "sessions.create"]],
       ]) {
         await step(`${section}: both runtime processes gate requests and recovery loads data`, async () => {
@@ -1154,7 +1154,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.match(await js("document.querySelector('.input-attachment-draft').textContent"), /draft.txt/);
         assert.equal(await js("!!document.querySelector('.conversation-thinking-picker')"), true);
         await click(".tab-activity");
-        await waitFor("document.querySelector('.usage-summary-value')?.textContent === '7'", "usage statistics after runtime recovery");
+        await waitFor("document.querySelector('.usage-summary-value strong')?.textContent === '134.4K'", "usage statistics after runtime recovery");
       });
     } else if (suite === "sidebar") {
       const sidebarQuery = "?app=1&workspaces=1&section=sessions";

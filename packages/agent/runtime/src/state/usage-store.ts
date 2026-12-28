@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import type { JsonObject } from "@lxe/protocol";
-import type { RuntimeTurnUsageRecord } from "../engine/types";
+import type { MediaUsageRecord, RuntimeTurnUsageRecord } from "../engine/types";
 import { allPrepared, clippedText, getPrepared, parseObject, text } from "./sql";
 
 // Read-only statistics normalization. Uploads and stored events retain their original values.
+const chatTokens = "input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens";
 const statisticsModule = "CASE WHEN module = 'amazon_replenish' THEN 'replenishment' ELSE module END";
 
 /**
- * Owns the turn_usage* tables: per-turn telemetry, tool/skill counters and the
- * cloud export cursor. Deliberately independent of session lifecycle — usage
+ * Owns local media usage, per-turn telemetry, tool/skill counters and the
+ * turn export cursor. Deliberately independent of session lifecycle — usage
  * rows outlive the sessions they describe so exports are never lost.
  */
 export class UsageStore {
@@ -56,6 +57,26 @@ export class UsageStore {
         duration_ms INTEGER NOT NULL DEFAULT 0,
         detail TEXT NOT NULL DEFAULT ''
       );
+      CREATE TABLE IF NOT EXISTS media_usage (
+        turn_id TEXT NOT NULL,
+        tool_call_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        kind TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        model TEXT NOT NULL,
+        credential_source TEXT NOT NULL,
+        input_images INTEGER NOT NULL,
+        generated_images INTEGER NOT NULL,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        total_tokens INTEGER,
+        usage_json TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        PRIMARY KEY (turn_id, tool_call_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_usage_kind_created ON media_usage (kind, created_at);
       CREATE TABLE IF NOT EXISTS team_skill_inventory_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         installation_id TEXT NOT NULL,
@@ -259,93 +280,192 @@ export class UsageStore {
     })();
   }
 
+  // Independent of recordTurn: a completed call survives a failed or cancelled script.
+  recordMediaUsage(record: MediaUsageRecord): void {
+    const { usage, svg_usage } = record;
+    this.database.query(`
+      INSERT INTO media_usage (
+        turn_id, tool_call_id, session_id, created_at, kind, provider, model, credential_source,
+        input_images, generated_images, input_tokens, output_tokens, total_tokens, usage_json, duration_ms, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(turn_id, tool_call_id) DO NOTHING
+    `).run(
+      record.turn_id, record.tool_call_id, record.session_id, record.created_at, record.kind,
+      record.provider, record.model, record.credential_source, record.input_images, record.generated_images,
+      usage?.input_tokens ?? null, usage?.output_tokens ?? null, usage?.total_tokens ?? null,
+      JSON.stringify({ usage, svg_usage }), record.duration_ms, record.status,
+    );
+  }
+
+  // Use the same local clock as SQLite's day buckets. Convert each midnight
+  // independently: a local day can be 23 or 25 hours long.
+  private activityRange(requestedDays: number) {
+    const days = Math.max(1, Math.min(Math.trunc(requestedDays), 365));
+    const range = this.get<{ start_day: string; end_day: string; first: number; until: number }>(`
+      WITH period AS (SELECT date('now', 'localtime', ?) AS start_day, date('now', 'localtime') AS end_day)
+      SELECT start_day, end_day, unixepoch(start_day, 'utc') AS first,
+             unixepoch(end_day, '+1 day', 'utc') AS until FROM period
+    `, `-${days - 1} days`)!;
+    return {
+      period: { days, start_day: range.start_day, end_day: range.end_day },
+      bounds: [range.first, range.until] as const,
+    };
+  }
+
+  // The three navigation totals share one snapshot. Loading them doesn't
+  // require skill discovery or decoding providers' token breakdowns.
+  activitySummary(days: number) {
+    const { period, bounds } = this.activityRange(days);
+    const counts = this.get<{ total_tokens: number; skill_uses: number; generated_images: number }>(`
+      SELECT
+        (SELECT COALESCE(SUM(${chatTokens}), 0) FROM turn_usage
+         WHERE started_at >= ? AND started_at < ?) AS total_tokens,
+        (SELECT COALESCE(SUM(calls), 0) FROM turn_usage_items
+         WHERE kind = 'skill_use' AND started_at >= ? AND started_at < ?) AS skill_uses,
+        (SELECT COALESCE(SUM(generated_images), 0) FROM media_usage
+         WHERE kind = 'image' AND created_at >= ? AND created_at < ?) AS generated_images
+    `, ...bounds, ...bounds, ...bounds)!;
+    return { ...period, ...counts };
+  }
+
+  imageUsageStats(days: number, source?: "personal" | "company") {
+    const { period, bounds } = this.activityRange(days);
+    const where = "kind = 'image' AND created_at >= ? AND created_at < ?"
+      + (source ? " AND credential_source = ?" : "");
+    const params = source ? [...bounds, source] : bounds;
+    const daily = this.all<{ day: string; calls: number; generated_images: number; input_images: number; duration_ms: number }>(`
+      SELECT date(created_at, 'unixepoch', 'localtime') AS day, COUNT(*) AS calls,
+             SUM(generated_images) AS generated_images, SUM(input_images) AS input_images, SUM(duration_ms) AS duration_ms
+      FROM media_usage WHERE ${where} GROUP BY day ORDER BY day
+    `, ...params);
+    // A partial sum would understate usage when one response did not report a counter.
+    const items = this.all<JsonObject>(`
+      WITH images AS (
+        SELECT *, json_extract(usage_json, '$.usage.input_tokens_details.image_tokens') AS input_image_tokens,
+                  json_extract(usage_json, '$.usage.input_tokens_details.text_tokens') AS input_text_tokens,
+                  json_extract(usage_json, '$.usage.output_tokens_details.image_tokens') AS output_image_tokens,
+                  json_extract(usage_json, '$.usage.output_tokens_details.text_tokens') AS output_text_tokens
+        FROM media_usage WHERE ${where}
+      )
+      SELECT provider, model, credential_source, COUNT(*) AS calls,
+             SUM(status = 'error') AS errors, SUM(duration_ms) AS duration_ms,
+             SUM(input_images) AS input_images, SUM(generated_images) AS generated_images,
+             CASE WHEN COUNT(input_tokens) = COUNT(*) THEN SUM(input_tokens) END AS input_tokens,
+             CASE WHEN COUNT(output_tokens) = COUNT(*) THEN SUM(output_tokens) END AS output_tokens,
+             CASE WHEN COUNT(total_tokens) = COUNT(*) THEN SUM(total_tokens) END AS total_tokens,
+             CASE WHEN COUNT(input_image_tokens) = COUNT(*) THEN SUM(input_image_tokens) END AS input_image_tokens,
+             CASE WHEN COUNT(input_text_tokens) = COUNT(*) THEN SUM(input_text_tokens) END AS input_text_tokens,
+             CASE WHEN COUNT(output_image_tokens) = COUNT(*) THEN SUM(output_image_tokens) END AS output_image_tokens,
+             CASE WHEN COUNT(output_text_tokens) = COUNT(*) THEN SUM(output_text_tokens) END AS output_text_tokens
+      FROM images
+      GROUP BY provider, model, credential_source
+      ORDER BY generated_images DESC, calls DESC, provider, model, credential_source
+    `, ...params);
+    const totals = daily.reduce((sum, row) => ({
+      generated_images: sum.generated_images + row.generated_images,
+      input_images: sum.input_images + row.input_images,
+      calls: sum.calls + row.calls,
+      duration_ms: sum.duration_ms + row.duration_ms,
+    }), { generated_images: 0, input_images: 0, calls: 0, duration_ms: 0 });
+    return { ...period, totals, daily, items };
+  }
+
+  modelUsageStats(days: number) {
+    const { period, bounds } = this.activityRange(days);
+    const counters = `SUM(llm_calls) AS llm_calls, SUM(input_tokens) AS input_tokens,
+      SUM(output_tokens) AS output_tokens, SUM(cache_read_input_tokens) AS cache_read_input_tokens,
+      SUM(cache_creation_input_tokens) AS cache_creation_input_tokens,
+      SUM(${chatTokens}) AS total_tokens`;
+    const from = `FROM turn_usage WHERE started_at >= ? AND started_at < ?
+      AND (llm_calls > 0 OR ${chatTokens} > 0)`;
+    const daily = this.all<JsonObject>(`
+      SELECT date(started_at, 'unixepoch', 'localtime') AS day, ${counters}
+      ${from} GROUP BY day ORDER BY day
+    `, ...bounds);
+    const items = this.all<JsonObject>(`
+      SELECT provider, model, ${counters}
+      ${from} GROUP BY provider, model ORDER BY total_tokens DESC, llm_calls DESC, provider, model
+    `, ...bounds);
+    return { ...period, daily, items };
+  }
+
   usageOverview(days: number): JsonObject {
-    const safeDays = Math.max(1, Math.min(Math.trunc(days), 365));
-    const cutoff = Date.now() / 1_000 - safeDays * 86_400;
+    const { period, bounds } = this.activityRange(days);
     const totals = this.get<Record<string, number>>(`
       SELECT COUNT(*) AS turns, COALESCE(SUM(tool_calls), 0) AS tool_calls,
              COALESCE(SUM(llm_calls), 0) AS llm_calls, COALESCE(SUM(input_tokens), 0) AS input_tokens,
              COALESCE(SUM(output_tokens), 0) AS output_tokens,
              COALESCE(SUM(cache_read_input_tokens), 0) AS cache_read_input_tokens,
              COALESCE(SUM(cache_creation_input_tokens), 0) AS cache_creation_input_tokens,
-             COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_turns
-      FROM turn_usage WHERE started_at >= ?
-    `, cutoff) ?? {};
-    const dailyTurns = this.all<Record<string, unknown>>(`
+             COALESCE(SUM(status = 'error'), 0) AS error_turns
+      FROM turn_usage WHERE started_at >= ? AND started_at < ?
+    `, ...bounds)!;
+    const daily = this.all<JsonObject>(`
       SELECT date(started_at, 'unixepoch', 'localtime') AS day, COUNT(*) AS turns,
-             COALESCE(SUM(tool_calls), 0) AS tool_calls
-      FROM turn_usage WHERE started_at >= ? GROUP BY day ORDER BY day ASC
-    `, cutoff);
-    const skillReads = this.get<{ calls: number }>("SELECT COALESCE(SUM(calls), 0) AS calls FROM turn_usage_items WHERE kind = 'skill_activation' AND started_at >= ?", cutoff);
-    // The hour the operator actually works in, in their own timezone: the busiest
-    // one wins, and the earliest breaks a tie so the answer is stable.
-    const peak = this.get<Record<string, number>>(`
-      SELECT CAST(strftime('%H', started_at, 'unixepoch', 'localtime') AS INTEGER) AS hour,
-             COUNT(*) AS turns
-      FROM turn_usage WHERE started_at >= ?
+             SUM(status = 'error') AS error_turns, SUM(tool_calls) AS tool_calls
+      FROM turn_usage WHERE started_at >= ? AND started_at < ? GROUP BY day ORDER BY day
+    `, ...bounds);
+    const skillReads = this.get<{ calls: number }>(`
+      SELECT COALESCE(SUM(calls), 0) AS calls FROM turn_usage_items
+      WHERE kind = 'skill_activation' AND started_at >= ? AND started_at < ?
+    `, ...bounds);
+    const peak = this.get<{ hour: number }>(`
+      SELECT CAST(strftime('%H', started_at, 'unixepoch', 'localtime') AS INTEGER) AS hour, COUNT(*) AS turns
+      FROM turn_usage WHERE started_at >= ? AND started_at < ?
       GROUP BY hour ORDER BY turns DESC, hour ASC LIMIT 1
-    `, cutoff);
+    `, ...bounds);
     return {
-      days: safeDays,
-      peak_hour: peak ? Number(peak.hour ?? 0) : null,
-      totals: {
-        turns: Number(totals.turns ?? 0), error_turns: Number(totals.error_turns ?? 0),
-        tool_calls: Number(totals.tool_calls ?? 0), llm_calls: Number(totals.llm_calls ?? 0),
-        input_tokens: Number(totals.input_tokens ?? 0), output_tokens: Number(totals.output_tokens ?? 0),
-        cache_read_input_tokens: Number(totals.cache_read_input_tokens ?? 0),
-        cache_creation_input_tokens: Number(totals.cache_creation_input_tokens ?? 0),
-        skill_activations: Number(skillReads?.calls ?? 0),
-      },
-      daily: dailyTurns.map((row) => ({
-        day: text(row.day), turns: Number(row.turns ?? 0), tool_calls: Number(row.tool_calls ?? 0),
-      })),
+      ...period, peak_hour: peak?.hour ?? null,
+      totals: { ...totals, active_days: daily.length, skill_activations: skillReads?.calls ?? 0 },
+      daily,
     };
+  }
+
+  toolActivity(days: number) {
+    const { period, bounds } = this.activityRange(days);
+    const from = "FROM turn_usage_items WHERE kind = 'tool' AND started_at >= ? AND started_at < ?";
+    const counters = "SUM(calls) AS calls, SUM(errors) AS errors, SUM(duration_ms) AS duration_ms";
+    const items = this.all<JsonObject>(`
+      SELECT name, ${counters}, COUNT(DISTINCT turn_id) AS turns, MAX(started_at) AS last_used_at
+      ${from} GROUP BY name ORDER BY calls DESC, name
+    `, ...bounds);
+    const daily = this.all<JsonObject>(`
+      SELECT date(started_at, 'unixepoch', 'localtime') AS day, ${counters}
+      ${from} GROUP BY day ORDER BY day
+    `, ...bounds);
+    return { ...period, items, daily };
   }
 
   toolUsageStats(days: number): JsonObject[] {
-    const cutoff = Date.now() / 1_000 - Math.max(1, Math.min(Math.trunc(days), 365)) * 86_400;
-    const rows = this.all<Record<string, unknown>>(`
-      SELECT name, COALESCE(SUM(calls), 0) AS calls, COALESCE(SUM(errors), 0) AS errors,
-             COALESCE(SUM(duration_ms), 0) AS duration_ms, COUNT(DISTINCT turn_id) AS turns,
-             MAX(started_at) AS last_used_at
-      FROM turn_usage_items WHERE kind = 'tool' AND started_at >= ?
-      GROUP BY name ORDER BY calls DESC, name ASC
-    `, cutoff);
-    return rows.map((row) => ({
-      name: text(row.name), calls: Number(row.calls ?? 0), errors: Number(row.errors ?? 0),
-      duration_ms: Number(row.duration_ms ?? 0), turns: Number(row.turns ?? 0), last_used_at: Number(row.last_used_at ?? 0),
-    }));
+    return this.toolActivity(days).items;
+  }
+
+  skillActivity(days: number, name = "") {
+    const { period, bounds } = this.activityRange(days);
+    const skillName = text(name);
+    const params = skillName ? [...bounds, skillName] : bounds;
+    const from = `FROM turn_usage_items WHERE kind IN ('skill_activation', 'skill_use')
+      AND started_at >= ? AND started_at < ?${skillName ? " AND name = ?" : ""}`;
+    const counters = `SUM(CASE WHEN kind = 'skill_activation' THEN calls ELSE 0 END) AS activations,
+      SUM(CASE WHEN kind = 'skill_use' THEN calls ELSE 0 END) AS uses`;
+    const items = this.all<JsonObject>(`
+      SELECT name, MAX(${statisticsModule}) AS module, ${counters},
+             COALESCE(MAX(CASE WHEN kind = 'skill_use' THEN started_at END), MAX(started_at)) AS last_used_at
+      ${from} GROUP BY name ORDER BY uses DESC, activations DESC, name
+    `, ...params);
+    const daily = this.all<JsonObject>(`
+      SELECT date(started_at, 'unixepoch', 'localtime') AS day, ${counters}
+      ${from} GROUP BY day ORDER BY day
+    `, ...params);
+    return { ...period, items, daily };
   }
 
   skillUsageStats(days: number, name = ""): JsonObject[] {
-    const cutoff = Date.now() / 1_000 - Math.max(1, Math.min(Math.trunc(days), 365)) * 86_400;
-    const skillName = text(name);
-    const rows = this.all<Record<string, unknown>>(`
-      SELECT name, MAX(${statisticsModule}) AS module,
-             SUM(calls) AS activations, MAX(started_at) AS last_used_at
-      FROM turn_usage_items
-      WHERE kind = 'skill_activation' AND started_at >= ? AND (? = '' OR name = ?)
-      GROUP BY name ORDER BY activations DESC, name ASC
-    `, cutoff, skillName, skillName);
-    return rows.map((row) => ({
-      name: text(row.name), module: text(row.module), activations: Number(row.activations ?? 0),
-      last_used_at: Number(row.last_used_at ?? 0),
-    }));
+    return this.skillActivity(days, name).items;
   }
 
   skillUsageDetail(name: string, days: number): JsonObject {
-    const skillName = text(name);
-    const cutoff = Date.now() / 1_000 - Math.max(1, Math.min(Math.trunc(days), 365)) * 86_400;
-    const daily = this.all<Record<string, unknown>>(`
-      SELECT date(started_at, 'unixepoch', 'localtime') AS day, SUM(calls) AS activations
-      FROM turn_usage_items
-      WHERE name = ? AND kind = 'skill_activation' AND started_at >= ?
-      GROUP BY day ORDER BY day ASC
-    `, skillName, cutoff);
-    return {
-      name: skillName,
-      daily: daily.map((row) => ({ day: text(row.day), activations: Number(row.activations ?? 0) })),
-    };
+    return { name: text(name), daily: this.skillActivity(days, name).daily };
   }
 
   exportTurnUsage(days: number, limit = 5_000): JsonObject[] {

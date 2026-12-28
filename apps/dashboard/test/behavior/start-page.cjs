@@ -157,7 +157,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   await step("Activity opens on its statistics", async () => {
     await open("&section=activity&stats=1");
     await waitFor("document.querySelectorAll('.usage-chart-day').length === 30", "activity data ready");
-    assert.equal(await js("document.querySelector('.workspace-view-content').firstElementChild.classList.contains('usage-page')"), true);
+    assert.deepEqual(await js("[...document.querySelectorAll('.activity-theme [role=tab]')].map(tab => tab.ariaSelected)"),
+      ["true", "false", "false"]);
+    assert.equal(await js("document.querySelector('.activity-theme [role=tabpanel] .usage-details h3').textContent"), "模型用量");
     await themes("activity");
   });
 };

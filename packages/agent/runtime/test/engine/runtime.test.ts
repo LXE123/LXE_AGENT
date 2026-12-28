@@ -27,9 +27,11 @@ import {
   type RuntimeProviderSnapshot,
 } from "../../src/providers/provider";
 import { ToolExecutionError, ToolRegistry } from "../../src/tooling/registry";
+import { adaptMcpTools } from "../../src/tooling/mcp";
 import { UserQuestionService, registerUserQuestionTool } from "../../src/tooling/user-questions";
 import { WorkspaceSearchService } from "../../src/tooling/workspace-search";
 import type {
+  MediaUsageRecord,
   RuntimeHandle,
   RuntimeArtifactRecord,
   RuntimeImageViewRecord,
@@ -678,6 +680,45 @@ describe("TypeScriptAgentRuntime", () => {
     ]));
     expect(changes).toEqual(["messages", "attachments", "messages", "messages", "usage", "messages"]);
     await runtime.stop();
+  });
+
+  test("a direct MCP result reaches the media store before the next model call, separate from turn tokens", async () => {
+    const saved: MediaUsageRecord[] = [];
+    const store = Object.assign(new MemoryStore(), { recordMediaUsage(record: MediaUsageRecord) { saved.push(record); } });
+    const tools = new ToolRegistry();
+    const [draw] = adaptMcpTools({
+      name: "images", enabled: true, transport: "stdio", command: "fixture", args: [], env: {}, cwd: "",
+      url: "", headers: {}, envHeaders: {}, bearerTokenEnvVar: "", connectorId: "", connectorName: "", connectorDescription: "",
+      startupTimeoutMs: 1000, toolTimeoutMs: 1000, enabledTools: new Set(), disabledTools: new Set(),
+      exposure: "direct", mediaUsageKind: "image",
+    }, [{ name: "draw" }], async () => ({
+      content: [{ type: "text", text: "created" }],
+      meta: { "lxe/usage": { kind: "image", provider: "fixture", model: "draw", input_images: 0, generated_images: 1,
+        credential_source: "company", usage: { total_tokens: 55 } } },
+    }));
+    tools.register(draw!);
+    let calls = 0;
+    const runtime = new TypeScriptAgentRuntime({
+      permissionPolicy, store, tools, systemPrompt: "test",
+      provider: { summarize, turn: async () => {
+        if (++calls === 1) return messageFixture({
+          content: [{ type: "tool_call", id: "img", name: draw!.name, arguments: {} }],
+          stopReason: "toolUse", usage: { input_tokens: 1, output_tokens: 2 },
+        });
+        expect(saved).toMatchObject([{ session_id: "s1", turn_id: "j1", tool_call_id: "img", usage: { total_tokens: 55 } }]);
+        expect(store.metrics).toHaveLength(0);
+        return messageFixture({ content: [{ type: "text", text: "done" }], stopReason: "stop", usage: { input_tokens: 0, output_tokens: 1 } });
+      } },
+      emitter: { emit: async () => undefined, typing: async () => undefined },
+    });
+    await runtime.start();
+    try {
+      await runtime.runTurn(job(), handle());
+      expect(store.metrics[0]).toMatchObject({ status: "completed", tool_calls: 1, input_tokens: 1, output_tokens: 3 });
+      expect(saved).toHaveLength(1);
+    } finally {
+      await runtime.stop();
+    }
   });
 
   test("sums cached input tokens across steps into the recorded turn usage", async () => {
