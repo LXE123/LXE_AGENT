@@ -31,7 +31,10 @@ export const desktopCloudShortcutAvailable = (
   identity = cloudIdentity(cloud),
 ): boolean => {
   if (identity.expired) return false;
-  if (identity.accountMode && cloud.account_web_destinations !== undefined && !cloud.account_web_destinations.includes(destination)) return false;
+  if (identity.accountMode && cloud.account_web_destinations !== undefined) {
+    if (!cloud.account_web_destinations.includes(destination)) return false;
+    if (destination === "agent_dashboard") return true;
+  }
   if (destination === "agent_dashboard" || destination === "admin_dashboard") {
     return identity.isAdmin;
   }

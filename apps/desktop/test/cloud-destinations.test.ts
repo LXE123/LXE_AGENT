@@ -71,12 +71,17 @@ describe("cloud destination URLs", () => {
   test.each([
     ["agent_dashboard", "/workbench?open=statistics", "只有管理员可以打开 Agent 数据看板"],
     ["admin_dashboard", "/workbench?open=admin", "只有管理员可以打开云端管理后台"],
-  ] as const)("%s requires an explicit admin role even with wildcard features", (destination, path, error) => {
+  ] as const)("%s keeps the admin requirement without explicit account destinations", (destination, path, error) => {
     for (const dataServerUrl of [connectedInput.dataServerUrl, "https://www.leixiuer.com"]) {
       const input = { ...connectedInput, dataServerUrl, destination };
       const wildcard = { configured: true, connection: input.connection, dataServerUrl, destination, desktopFeatures: ["*"] };
       expect(() => resolveCloudDestinationUrl(wildcard)).toThrow(error);
-      expect(() => resolveCloudDestinationUrl({ ...wildcard, isAdmin: false, allowedDestinations: [destination] })).toThrow(error);
+      const member = { ...wildcard, isAdmin: false, allowedDestinations: [destination] };
+      if (destination === "agent_dashboard") {
+        expect(resolveCloudDestinationUrl(member)).toBe(dataServerUrl + path);
+      } else {
+        expect(() => resolveCloudDestinationUrl(member)).toThrow(error);
+      }
       expect(resolveCloudDestinationUrl({ ...input, desktopFeatures: [] })).toBe(dataServerUrl + path);
     }
   });

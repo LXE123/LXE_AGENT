@@ -30,7 +30,8 @@ export function resolveCloudDestinationUrl(input: CloudDestinationUrlInput): str
     && !input.desktopFeatures.includes("erp_dashboard")) {
     throw new Error("当前账号或设备没有 FBA ERP 访问权限");
   }
-  if (input.destination === "agent_dashboard" && input.isAdmin !== true) {
+  // Only a signed-in account supplies the server's list. Devices and legacy servers keep the admin check.
+  if (input.destination === "agent_dashboard" && input.allowedDestinations === undefined && input.isAdmin !== true) {
     throw new Error("只有管理员可以打开 Agent 数据看板");
   }
   if (input.destination === "admin_dashboard" && input.isAdmin !== true) {

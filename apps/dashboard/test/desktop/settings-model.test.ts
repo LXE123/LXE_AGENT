@@ -37,7 +37,7 @@ describe("desktop settings navigation model", () => {
     }
   });
 
-  test.each(["agent_dashboard", "admin_dashboard"] as const)("%s requires an admin in the active mode", destination => {
+  test.each(["agent_dashboard", "admin_dashboard"] as const)("%s without a list requires an admin in the active mode", destination => {
     const device = cloudState({ account_role: "admin", is_admin: true, desktop_features: ["*"] });
     const nativeAdmin = { ...device.native_access!, is_admin: true };
     expect(desktopCloudShortcutAvailable(destination, device)).toBe(false);
@@ -61,11 +61,11 @@ describe("desktop settings navigation model", () => {
     }
   });
 
-  test("listed account destinations still require the role and ERP feature", () => {
+  test("members see listed statistics while admin and ERP keep their own checks", () => {
     const destinations: DesktopCloudDestination[] = ["agent_dashboard", "erp_dashboard", "admin_dashboard"];
     const cloud = cloudState({ auth_mode: "account", account_role: "member", desktop_features: [],
       account_web_destinations: destinations });
-    expect(destinations.filter(destination => desktopCloudShortcutAvailable(destination, cloud))).toEqual([]);
+    expect(destinations.filter(destination => desktopCloudShortcutAvailable(destination, cloud))).toEqual(["agent_dashboard"]);
   });
 
   test("device shortcuts ignore account web destinations", () => {
