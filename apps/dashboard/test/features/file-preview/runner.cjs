@@ -563,7 +563,7 @@ app.whenReady().then(async () => {
       await js("Promise.allSettled(document.querySelector('dialog:modal .image-preview-stage img').getAnimations().map(a => a.finished)).then(() => true)");
       assert.ok(await js(`(() => {
         const r = document.querySelector('dialog:modal .image-preview-stage img').getBoundingClientRect();
-        const name = document.querySelector('.image-preview-name');
+        const name = document.querySelector('dialog:modal .image-preview-name');
         return r.width === 96 && r.height === 96 && Math.abs(r.x + 48 - innerWidth / 2) < 1
           && Math.abs(r.y + 48 - innerHeight / 2) < 1
           && name.title === name.textContent && name.firstElementChild.scrollWidth > name.firstElementChild.clientWidth
