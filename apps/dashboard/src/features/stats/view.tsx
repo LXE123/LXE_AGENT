@@ -47,7 +47,7 @@ export function StatsView({ data, ...chart }: { data: ActivityData } & ChartCont
     case "models":
       return <>
         <UsageChartSection {...chart} period={data} label={t.tokensTitle}
-          daily={data.daily.map(row => ({ day: row.day, value: row.total_tokens }))} />
+          daily={data.daily.map(row => ({ day: row.day, value: row.total_tokens, tokens: row }))} />
         <Details title={t.modelsTable} hint={t.modelsHint}><ModelsTable rows={data.items} /></Details>
       </>;
     case "skills": {

@@ -41,16 +41,20 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("document.querySelector('.usage-period > span').textContent"),
       await js("[':first-child', ':last-child'].map(end => document.querySelector('.usage-chart-day' + end).dataset.day).join(' – ')"));
     assert.equal(await js("document.querySelector('.usage-details-head span').textContent"), "总 Token 包含非缓存输入、输出、缓存读取和缓存写入。");
-    assert.deepEqual(await headings(), ["模型", "总 Token", "非缓存输入", "输出", "缓存读取", "缓存写入"]);
+    assert.deepEqual(await headings(), ["模型", "总 Token", "非缓存输入", "输出", "缓存读取", "缓存写入", "缓存命中率"]);
+    assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tbody td:last-child')].map(e=>e.textContent)"),
+      ["88.89%", "88.89%"]);
     assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tfoot td')].map(e=>e.textContent)"),
-      ["合计", "637.44万", "26.56万", "39.84万", "531.2万", "39.84万"]);
+      ["合计", "637.44万", "26.56万", "39.84万", "531.2万", "39.84万", "88.89%"]);
     assert.ok(await js("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('Token 消耗: 134,400')"));
     await screenshot("activity-models");
     // Start the hover after the initial layout settles, also in runs without screenshots.
     win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
     await settleLayout();
     const point = await js(`(() => {
-      const r = document.querySelector('.usage-summary-value strong').getBoundingClientRect();
+      const target = document.querySelector('.usage-summary-value strong');
+      const r = target.getBoundingClientRect();
+      if (!target.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2))) throw new Error('Obscured usage metric');
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
     })()`);
     win.webContents.sendInputEvent({ type: "mouseMove", ...point });
@@ -70,14 +74,24 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await focus('.usage-chart-day[tabindex="0"]');
     await waitFor("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))", "focused day data");
     assert.ok(await js("document.querySelector('.usage-chart-tooltip[role=tooltip]').textContent.includes(document.activeElement.dataset.day)"));
+    assert.equal(await js("document.querySelector('.usage-chart-tooltip b').textContent"), "13.44万");
+    assert.equal(await js("document.querySelector('.usage-chart-tooltip small').textContent"), "(134,400)");
+    assert.deepEqual(await js("[...document.querySelectorAll('.usage-chart-breakdown span')].map(e=>e.textContent)"),
+      ["缓存命中率88.89%", "非缓存输入5,600", "输出8,400", "缓存读取11.2万", "缓存写入8,400"]);
+    await screenshot("activity-cache");
     await key("Left");
     assert.equal(await js("document.activeElement.dataset.day===document.querySelectorAll('.usage-chart-day')[28].dataset.day"), true);
     await key("Home");
     assert.equal(await js("document.activeElement===document.querySelector('.usage-chart-day')"), true);
+    assert.equal(await js("document.querySelector('.usage-chart-tooltip b').textContent"), "0");
+    assert.equal(await js("document.querySelector('.usage-chart-breakdown')"), null);
     await key("Escape");
     await waitFor("!document.querySelector('.usage-chart-tooltip[role=tooltip]')", "Escape dismissed the day tooltip");
     await click('.usage-chart-side input[value=line]');
     assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 1);
+    await focus(".usage-chart-day:last-child");
+    await waitFor("document.querySelector('.usage-chart-breakdown b')?.textContent === '88.89%'", "line chart cache breakdown");
+    await key("Escape");
     for (const days of [7, 90, 30]) {
       await click(`.usage-range input[value="${days}"]`);
       await waitFor(`document.querySelectorAll('.usage-chart-day').length===${days} && !document.querySelector('.dashboard-refresh-indicator')`, "range ready");
@@ -162,12 +176,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await click(".usage-chart-side input[value=line]");
       await screenshot("activity-line-dark");
       await focus('.usage-chart-day[tabindex="0"]'); await key("Left");
+      assert.equal(await js("document.querySelector('.usage-chart-breakdown')"), null);
       await screenshot("activity-keyboard-dark");
       await win.setContentSize(480, 900);
       await open("activity", "en");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "narrow chart");
       assert.equal(await js("document.documentElement.dataset.motion"), "off");
       assert.equal((await values())[0], "6.37M");
+      await focus(".usage-chart-day:last-child");
+      await waitFor("document.querySelector('.usage-chart-tooltip b')?.textContent === '134.4K'", "English compact daily tokens");
+      assert.equal(await js("document.querySelector('.usage-chart-breakdown span').textContent"), "Cache hit rate88.89%");
+      assert.ok(await js(`(() => {
+        const r = document.querySelector('.usage-chart-tooltip').getBoundingClientRect();
+        return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+      })()`), "the enlarged tooltip fits at the right edge of a narrow window");
+      await screenshot("activity-cache-narrow");
+      await key("Escape");
       await click(".usage-range input[value='90']");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===90 && !document.querySelector('.dashboard-refresh-indicator')", "90 days");
       await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-chart, .activity-theme [role=tablist], .activity-theme [role=tab], .usage-summary-value");

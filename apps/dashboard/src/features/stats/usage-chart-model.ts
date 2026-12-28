@@ -1,4 +1,6 @@
-export type DailyPoint = { day: string; value: number };
+import type { TokenCounts } from "./token-usage";
+
+export type DailyPoint = { day: string; value: number; tokens?: TokenCounts };
 
 const CHART_TICK_COUNT = 4;
 

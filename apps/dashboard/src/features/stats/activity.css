@@ -270,9 +270,11 @@
 .usage-chart-tooltip {
   position: fixed;
   z-index: var(--layer-overlay);
-  transform: translate(-50%, calc(-100% - 10px));
   display: grid;
+  width: max-content;
   min-width: 164px;
+  max-width: calc(100vw - var(--space-16));
+  font-variant-numeric: tabular-nums;
   gap: var(--space-8);
   padding: var(--space-12);
   border: 1px solid var(--border);
@@ -287,7 +289,6 @@
 .usage-chart-tooltip strong {
   color: var(--text);
   font-size: var(--font-size-small);
-  font-variant-numeric: tabular-nums;
 }
 
 .usage-chart-tooltip span {
@@ -300,8 +301,21 @@
   margin-left: auto;
   padding-left: var(--space-12);
   color: var(--text);
-  font-variant-numeric: tabular-nums;
 }
+
+.usage-chart-tooltip small {
+  color: var(--text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.usage-chart-breakdown {
+  display: grid;
+  gap: var(--space-6);
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--border);
+}
+
+.usage-chart-breakdown b { font-weight: var(--font-weight-medium); }
 
 /* Detail tables */
 .usage-details {

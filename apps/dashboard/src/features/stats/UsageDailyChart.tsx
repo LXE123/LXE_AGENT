@@ -1,20 +1,64 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ActivityPeriod } from "@lxe/desktop-protocol";
 import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { animateTransition, useMotion } from "../../shared/motion";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { chartTicks, fillDailyRange, type DailyPoint } from "./usage-chart-model";
+import { formatCacheHitRate } from "./token-usage";
 import { UsageNumber } from "./UsageNumber";
 
 const FLIP_DURATION_MS = 380;
 
-type ChartTip = {
-  x: number;
-  y: number;
-  day: string;
-  value: number;
-};
+type ChartTip = { anchor: HTMLButtonElement; entry: DailyPoint };
+
+function DailyTooltip({ tip, label, detailsId }: { tip: ChartTip; label: string; detailsId: string }) {
+  const { usage } = useUiText();
+  const ref = useRef<HTMLDivElement>(null);
+  const { anchor, entry: { day, value, tokens } } = tip;
+  const compact = usage.formatCount(value);
+  const exact = formatNumber(value);
+
+  useLayoutEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const position = () => {
+      const rect = anchor.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      const gap = 8;
+      const above = rect.top - box.offsetHeight - gap;
+      const left = above >= gap ? x - box.offsetWidth / 2
+        : x < window.innerWidth / 2 ? rect.right + gap : rect.left - box.offsetWidth - gap;
+      const top = above >= gap ? above : rect.top;
+      box.style.left = `${Math.max(gap, Math.min(left, window.innerWidth - box.offsetWidth - gap))}px`;
+      box.style.top = `${Math.max(gap, Math.min(top, window.innerHeight - box.offsetHeight - gap))}px`;
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    return () => {
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+    };
+  }, [anchor]);
+
+  return <div ref={ref} className="usage-chart-tooltip" role="tooltip">
+    <strong>{day}</strong>
+    <span>
+      <i className="usage-legend-dot" />
+      {label}
+      <b>{compact}</b>
+      {compact !== exact && <small>({exact})</small>}
+    </span>
+    {tokens && <div className="usage-chart-breakdown" id={detailsId}>
+      <span>{usage.cacheHitRate}<b>{formatCacheHitRate(tokens)}</b></span>
+      <span>{usage.nonCached}<b>{usage.formatCount(tokens.input_tokens)}</b></span>
+      <span>{usage.output}<b>{usage.formatCount(tokens.output_tokens)}</b></span>
+      <span>{usage.cacheRead}<b>{usage.formatCount(tokens.cache_read_input_tokens)}</b></span>
+      <span>{usage.cacheWrite}<b>{usage.formatCount(tokens.cache_creation_input_tokens)}</b></span>
+    </div>}
+  </div>;
+}
 
 function UsageDailyChart({
   daily,
@@ -32,6 +76,7 @@ function UsageDailyChart({
   const t = useUiText();
   const motion = useMotion();
   const [tip, setTip] = useState<ChartTip | null>(null);
+  const detailsId = useId();
   const [chartWidth, setChartWidth] = useState(0);
   const [focusedDay, setFocusedDay] = useState<string | null>(null);
   const chartRef = useRef<HTMLDivElement | null>(null);
@@ -180,14 +225,6 @@ function UsageDailyChart({
       })
       .join(" ");
   const points = linePoints(filled.map((entry) => entry.value));
-  const showTip = (
-    element: HTMLButtonElement,
-    entry: typeof filled[number]
-  ) => {
-    const rect = element.getBoundingClientRect();
-    const x = Math.max(100, Math.min(window.innerWidth - 100, rect.left + rect.width / 2));
-    setTip({ x, y: rect.top, day: entry.day, value: entry.value });
-  };
   const moveFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = event.key === "ArrowRight" ? Math.min(index + 1, filled.length - 1)
       : event.key === "ArrowLeft" ? Math.max(index - 1, 0)
@@ -217,11 +254,12 @@ function UsageDailyChart({
             key={entry.day}
             tabIndex={index === (tabStop < 0 ? filled.length - 1 : tabStop) ? 0 : -1}
             aria-label={`${entry.day}, ${label}: ${formatNumber(entry.value)}`}
-            onFocus={(event) => { setFocusedDay(entry.day); showTip(event.currentTarget, entry); }}
+            aria-describedby={entry.tokens && tip?.entry === entry ? detailsId : undefined}
+            onFocus={(event) => { setFocusedDay(entry.day); setTip({ anchor: event.currentTarget, entry }); }}
             onBlur={() => setTip(null)}
-            onClick={(event) => showTip(event.currentTarget, entry)}
+            onClick={(event) => setTip({ anchor: event.currentTarget, entry })}
             onKeyDown={(event) => moveFocus(event, index)}
-            onMouseEnter={(event) => showTip(event.currentTarget, entry)}
+            onMouseEnter={(event) => setTip({ anchor: event.currentTarget, entry })}
             onMouseLeave={() => setTip(null)}
           >
             <span className="usage-chart-bars" aria-hidden="true">
@@ -272,16 +310,7 @@ function UsageDailyChart({
           ) : null}
         </>
       ) : null}
-      {tip ? (
-        <div className="usage-chart-tooltip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
-          <strong>{tip.day}</strong>
-          <span>
-            <i className="usage-legend-dot" />
-            {label}
-            <b>{formatNumber(tip.value)}</b>
-          </span>
-        </div>
-      ) : null}
+      {tip && <DailyTooltip tip={tip} label={label} detailsId={detailsId} />}
     </div>
   );
 }

@@ -5,13 +5,19 @@ import { ICON } from "../../shared/icon-size";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import { Table } from "../../shared/ui/table";
 import { Tooltip } from "../../shared/ui/tooltip";
+import { formatCacheHitRate, sumTokenCounts, tokenFields, type TokenCounts } from "./token-usage";
 import { UsageNumber } from "./UsageNumber";
 
-const tokenFields = ["total_tokens", "input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"] as const;
+function TokenCells({ counts }: { counts: TokenCounts }) {
+  return <>
+    {tokenFields.map(field => <td key={field} data-numeric><UsageNumber value={counts[field]} /></td>)}
+    <td data-numeric>{formatCacheHitRate(counts)}</td>
+  </>;
+}
 
 export function ModelsTable({ rows }: { rows: ModelStatsPayload["items"] }) {
   const { usage: t } = useUiText();
-  return <Table label={t.modelsTable} minWidth={660} stickyHeader maxHeight={360}>
+  return <Table label={t.modelsTable} minWidth={750} stickyHeader maxHeight={360}>
     <thead><tr>
       <th scope="col">{t.model}</th>
       <th scope="col" data-numeric>{t.totalsTokens}</th>
@@ -19,6 +25,9 @@ export function ModelsTable({ rows }: { rows: ModelStatsPayload["items"] }) {
       <th scope="col" data-numeric>{t.output}</th>
       <th scope="col" data-numeric>{t.cacheRead}</th>
       <th scope="col" data-numeric>{t.cacheWrite}</th>
+      <th scope="col" data-numeric>
+        <Tooltip content={t.cacheHitHint}><span className="usage-token-detail" tabIndex={0}>{t.cacheHitRate}</span></Tooltip>
+      </th>
     </tr></thead>
     <tbody>{rows.map(row => <tr key={JSON.stringify([row.provider, row.model])}>
       <td><Tooltip content={row.provider || undefined}>
@@ -26,13 +35,11 @@ export function ModelsTable({ rows }: { rows: ModelStatsPayload["items"] }) {
           <ProviderBrandMark provider={row.provider} size={ICON.md} />{row.model || "—"}
         </span>
       </Tooltip></td>
-      {tokenFields.map(field => <td key={field} data-numeric><UsageNumber value={row[field]} /></td>)}
+      <TokenCells counts={row} />
     </tr>)}</tbody>
     {rows.length > 1 && <tfoot><tr>
       <td>{t.total}</td>
-      {tokenFields.map(field => <td key={field} data-numeric>
-        <UsageNumber value={rows.reduce((total, row) => total + row[field], 0)} />
-      </td>)}
+      <TokenCells counts={sumTokenCounts(rows)} />
     </tr></tfoot>}
   </Table>;
 }
