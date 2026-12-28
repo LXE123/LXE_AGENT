@@ -35,7 +35,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.ok(await js("document.querySelector('.activity-theme [aria-selected=true]').textContent.includes('Token 消耗')"));
     const initial = (await state()).calls.filter(c => c.operation.startsWith("stats.")).map(c => c.operation);
     assert.deepEqual([...new Set(initial)].sort(), ["stats.models", "stats.summary"]);
-    assert.ok(await js("document.querySelector('.usage-period').textContent.includes(document.querySelector('.usage-chart-day').dataset.day)"));
+    assert.equal(await js("document.querySelector('.usage-period > span').textContent"),
+      await js("[':first-child', ':last-child'].map(end => document.querySelector('.usage-chart-day' + end).dataset.day).join(' – ')"));
+    assert.equal(await js("document.querySelector('.usage-details-head').textContent"), "模型用量");
     assert.deepEqual(await headings(), ["模型", "总 Token", "非缓存输入", "输出", "缓存读取", "缓存写入"]);
     assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tfoot td')].map(e=>e.textContent)"),
       ["合计", "637.44万", "26.56万", "39.84万", "531.2万", "39.84万"]);

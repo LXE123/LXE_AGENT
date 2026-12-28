@@ -48,7 +48,7 @@ export function ActivityPage({ enabled }: { enabled: boolean }) {
       <header className="workspace-view-header">
         <h1>{t.nav.activity}</h1>
         <div className="usage-period">
-          {period && <span>{u.localDays} · {period.start_day} – {period.end_day}</span>}
+          {period && <span>{period.start_day} – {period.end_day}</span>}
           <SegmentedControl className="usage-range" label={u.rangeAria} value={String(days)}
             options={[7, 30, 90].map(option => ({ value: String(option), label: u.rangeDays(String(option)) }))}
             onChange={value => setDays(Number(value))} />

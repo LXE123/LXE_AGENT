@@ -32,9 +32,9 @@ export function StatsSkeleton() {
 
 type ActivityData = NonNullable<ReturnType<typeof useActivityQuery>["detail"]["data"]>;
 
-function Details({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+function Details({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return <section className="usage-details">
-    <div className="usage-details-head"><h3>{title}</h3><span>{hint}</span></div>
+    <div className="usage-details-head"><h3>{title}</h3>{hint && <span>{hint}</span>}</div>
     {children}
   </section>;
 }
@@ -48,7 +48,7 @@ export function StatsView({ data, ...chart }: { data: ActivityData } & ChartCont
       return <>
         <UsageChartSection {...chart} period={data} label={t.tokensTitle}
           daily={data.daily.map(row => ({ day: row.day, value: row.total_tokens }))} />
-        <Details title={t.modelsTable} hint={t.modelsHint}><ModelsTable rows={data.items} /></Details>
+        <Details title={t.modelsTable}><ModelsTable rows={data.items} /></Details>
       </>;
     case "skills": {
       const rows = data.items.filter(item => item.uses > 0);
