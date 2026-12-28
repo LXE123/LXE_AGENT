@@ -11,6 +11,7 @@ const contract = new RegExp("^/api/v1/erp/contracts/" + UUID + "/download$");
 const reconciliation = new RegExp("^/api/v1/erp/reconciliations/" + UUID + "$");
 const postPaths = new Set([
   "/api/v1/lxeskill/command-calls", "/api/v1/agent-data/turn-usage/batches",
+  "/api/v1/agent-data/media-usage/batches",
   "/api/v1/erp/purchase-batches/preview", "/api/v1/erp/purchase-batches/import",
   "/api/v1/erp/customs-declarations/preview", "/api/v1/erp/packing-snapshots/preview",
   "/api/v1/erp/packing-snapshots/confirm",
@@ -26,6 +27,7 @@ function allowed(method: string | undefined, target: string): boolean {
     || /^\/api\/v1\/data-sources\/(?:mabang|saihu)\/apis(?:\/[^/]+)?$/u.test(path)
     || /^\/api\/v1\/erp\/purchase-batches\/by-number\/[^/]+\/artifact-snapshot$/u.test(path)
     || contract.test(path) || reconciliation.test(path);
+  if (method === "PUT") return path === "/api/v1/agent-data/team-skill-inventory";
   if (method !== "POST") return false;
   if (postPaths.has(path)) return true;
   const source = /^\/api\/v1\/data-sources\/(mabang|saihu)\/(.+)$/u.exec(path);
@@ -123,7 +125,7 @@ export class DesktopCloudProxy {
         if (req.headers[name]) headers.set(name, req.headers[name]!);
       }
       const upstream = await this.fetch(this.account.serverOrigin + path, {
-        method: req.method!, headers, body: req.method === "POST" ? Buffer.concat(chunks) : null,
+        method: req.method!, headers, body: req.method === "GET" ? null : Buffer.concat(chunks),
         redirect: "error", cache: "no-store", credentials: "omit", signal: abort.signal,
       });
       if (upstream.status === 401) this.account.markSessionExpired(token);

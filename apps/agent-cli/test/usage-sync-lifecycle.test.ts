@@ -3,19 +3,19 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { repositoryRoot } from "@lxe/core";
-import { TurnUsageSyncService } from "@lxe/runtime";
+import { UsageSyncService } from "@lxe/runtime";
 import { createAgentRuntimeHost } from "../src/runtime-host";
 
 test("usage sync starts independently without a CLI executable", async () => {
   const root = mkdtempSync(join(tmpdir(), "lxe-usage-lifecycle-"));
   const skills = join(root, "skills"); mkdirSync(skills);
   const order: string[] = [];
-  const originalStart = TurnUsageSyncService.prototype.start;
-  const start = spyOn(TurnUsageSyncService.prototype, "start").mockImplementation(async function (this: TurnUsageSyncService) {
+  const originalStart = UsageSyncService.prototype.start;
+  const start = spyOn(UsageSyncService.prototype, "start").mockImplementation(async function (this: UsageSyncService) {
     order.push("usage");
     await originalStart.call(this);
   });
-  const stop = spyOn(TurnUsageSyncService.prototype, "stop");
+  const stop = spyOn(UsageSyncService.prototype, "stop");
   const host = createAgentRuntimeHost({
     dataRoot: root, legacyWorkspace: { directory: root, worktree: root },
     skillsRoot: skills, userSkillsRoot: join(root, "user"),

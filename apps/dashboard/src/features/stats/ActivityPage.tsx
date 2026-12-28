@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Inbox } from "lucide-react";
-import { queryError, useActivityQuery, type ActivityTab, type ImageSource } from "../../api/queries";
+import { queryError, useActivityQuery, type ActivityTab, type UsageSource } from "../../api/queries";
 import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { SegmentedControl } from "../../shared/ui/choice";
@@ -16,7 +16,7 @@ export function ActivityPage({ enabled }: { enabled: boolean }) {
   const u = t.usage;
   const [tab, setTab] = useState<ActivityTab>("models");
   const [days, setDays] = useState(30);
-  const [source, setSource] = useState<ImageSource>("all");
+  const [source, setSource] = useState<UsageSource>("all");
   const [mode, setMode] = useState<ChartMode>("bars");
   const { summary, detail } = useActivityQuery(tab, days, source, enabled);
   const totals = summary.data;
@@ -25,10 +25,11 @@ export function ActivityPage({ enabled }: { enabled: boolean }) {
   const error = summary.error ?? detail.error;
   // A new record may arrive between refreshes. Match the selected total
   // to the visible series, keeping the other two totals from the summary.
-  const tokens = data?.tab === "models" ? data.daily.reduce((sum, row) => sum + row.total_tokens, 0) : totals?.total_tokens;
+  const tokens = data?.tab === "models" ? data.daily.reduce((sum, row) => sum + row.total_tokens, 0)
+    : tab === "models" && source !== "all" ? undefined : totals?.total_tokens;
   const uses = data?.tab === "skills" ? data.daily.reduce((sum, row) => sum + row.uses, 0) : totals?.skill_uses;
   const images = data?.tab === "images" ? data.totals.generated_images
-    : source === "all" ? totals?.generated_images : undefined;
+    : tab === "images" && source !== "all" ? undefined : totals?.generated_images;
 
   function metric(id: ActivityTab, label: string, value: number | undefined, unit = "") {
     const short = value === undefined ? "—" : u.formatCount(value);
@@ -63,10 +64,11 @@ export function ActivityPage({ enabled }: { enabled: boolean }) {
             metric("images", u.imagesTitle, images, u.imageUnit(images)),
           ]}>
           <div className="usage-page">
-            {tab === "images" && <div className="usage-source">
+            {tab !== "skills" && <div className="usage-source">
               <span>{u.source}</span>
               <SegmentedControl size="sm" label={u.source} value={source} onChange={setSource}
-                options={[{ value: "all", label: u.all }, { value: "company", label: u.company }, { value: "personal", label: u.personal }]} />
+                options={[{ value: "all", label: u.all }, { value: "company", label: u.company }, { value: "personal", label: u.personal },
+                  { value: "unknown", label: u.unknown }]} />
             </div>}
             {error ? <Notice tone="danger">
               {t.common.errorPrefix(u.errorLabel, queryError(error))}

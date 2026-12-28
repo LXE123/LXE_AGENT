@@ -23,9 +23,14 @@ describe("desktop agent protocol", () => {
     expect(parseDashboardRpcCall({ operation: "stats.summary", input: {} }).input).toEqual({ days: 30 });
     expect(() => parseDashboardRpcCall({ operation: "stats.summary", input: { credential_source: "personal" } })).toThrow();
     expect(parseDashboardRpcCall({ operation: "stats.models", input: {} }).input).toEqual({ days: 30 });
+    for (const op of ["stats.models", "stats.images"]) {
+      for (const credential_source of ["personal", "company", "unknown"] as const) {
+        expect(parseDashboardRpcCall({ operation: op, input: { days: 7, credential_source } }).input)
+          .toEqual({ days: 7, credential_source });
+      }
+      expect(() => parseDashboardRpcCall({ operation: op, input: { credential_source: "local" } })).toThrow();
+    }
     const operation = "stats.images";
-    expect(parseDashboardRpcCall({ operation, input: { days: 7, credential_source: "company" } }).input)
-      .toEqual({ days: 7, credential_source: "company" });
     expect(parseDashboardRpcCall({ operation, input: { days: 0 } }).input).toEqual({ days: 1 });
     expect(parseDashboardRpcCall({ operation, input: { days: 366 } }).input).toEqual({ days: 365 });
     for (const input of [{ credential_source: "local" }, { source: "personal" }]) {

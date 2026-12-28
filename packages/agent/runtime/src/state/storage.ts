@@ -1264,6 +1264,7 @@ export class SqliteRuntimeStore implements RuntimeStore {
   async recordTurn(sessionId: string, metrics: RuntimeTurnUsageRecord): Promise<void> {
     const safeSessionId = text(sessionId);
     this.db().transaction(() => {
+      const delta = this.usage().recordTurn(safeSessionId, metrics);
       this.db().query(`
         UPDATE agent_sessions SET
           last_active_at = ?, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
@@ -1271,10 +1272,8 @@ export class SqliteRuntimeStore implements RuntimeStore {
         WHERE session_id = ?
       `).run(
         Date.now() / 1_000,
-        Number(metrics.input_tokens ?? 0), Number(metrics.output_tokens ?? 0),
-        Number(metrics.tool_calls ?? 0), Number(metrics.api_calls ?? metrics.llm_calls ?? 0), safeSessionId,
+        delta.input_tokens, delta.output_tokens, delta.tool_calls, delta.llm_calls, safeSessionId,
       );
-      this.usage().recordTurn(safeSessionId, metrics);
     })();
   }
 
@@ -1290,11 +1289,11 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return this.usage().activitySummary(days);
   }
 
-  modelUsageStats(days: number): JsonObject {
-    return this.usage().modelUsageStats(days);
+  modelUsageStats(days: number, source?: RuntimeTurnUsageRecord["credential_source"]): JsonObject {
+    return this.usage().modelUsageStats(days, source);
   }
 
-  imageUsageStats(days: number, source?: "personal" | "company"): JsonObject {
+  imageUsageStats(days: number, source?: RuntimeTurnUsageRecord["credential_source"]): JsonObject {
     return this.usage().imageUsageStats(days, source);
   }
 
@@ -1326,21 +1325,24 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return this.usage().nextInventoryRevision();
   }
 
-  exportTurnUsageBatch(
-    targetUrl: string,
-    cutoff: number,
-    limit = 200,
-    uploadOwner = "device",
-  ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
-    return this.usage().exportTurnUsageBatch(targetUrl, cutoff, limit, uploadOwner);
+  exportMediaUsageBatch(cutoff: number, limit: number, owner: string) {
+    return this.usage().exportMediaUsageBatch(cutoff, limit, owner);
   }
 
-  acknowledgeTurnUsage(targetUrl: string, sequence: number, uploadOwner = "device"): void {
-    this.usage().acknowledgeTurnUsage(targetUrl, sequence, uploadOwner);
+  exportTurnUsageBatch(cutoff: number, limit = 200, owner = "device") {
+    return this.usage().exportTurnUsageBatch(cutoff, limit, owner);
   }
 
-  turnUsageAcknowledgedSequence(targetUrl: string, uploadOwner = "device"): number | undefined {
-    return this.usage().turnUsageAcknowledgedSequence(targetUrl, uploadOwner);
+  acknowledgeUsage(...args: Parameters<UsageStore["acknowledgeUsage"]>): void {
+    this.usage().acknowledgeUsage(...args);
+  }
+
+  quarantineUsage(...args: Parameters<UsageStore["quarantineUsage"]>): void {
+    this.usage().quarantineUsage(...args);
+  }
+
+  turnUsageAcknowledgedSequence(owner = "device") {
+    return this.usage().turnUsageAcknowledgedSequence(owner);
   }
 
   private ensureWorkspace(directory: string): void {

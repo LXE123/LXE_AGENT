@@ -189,6 +189,7 @@ export interface SkillUse extends JsonObject {
 }
 
 export interface RuntimeTurnUsageRecord extends JsonObject {
+  credential_source?: "personal" | "company" | "unknown";
   upload_owner?: string;
   turn_id: string;
   started_at: number;
@@ -268,6 +269,7 @@ export interface MessageWriteReceipt {
 }
 
 export interface MediaUsageRecord extends MediaUsage {
+  upload_owner?: string;
   session_id: string;
   turn_id: string;
   tool_call_id: string;

@@ -27,7 +27,7 @@ SQLite 保存适合查询和更新的状态、索引及统计，消息和工具�
 
 session、route 和 usage 更新使用各自数据库事务。Gateway 创建 session 时，会同时让 Gateway store 和 Agent store 建立对应记录；response route 留在 Gateway，usage 留在 Agent。两边通过稳定的 session id 关联，不通过共享 SQLite 表通信。
 
-Agent 的 `media_usage` 表按 `turn_id` 和 `tool_call_id` 去重，记录[图像调用](../harness/runtime/tools/mcp.md#在-codemode-中查找和调用工具)的时间、会话、供应商、型号、密钥来源、输入与生成张数、token 明细、耗时和工具状态。只保存在本地，不随回合用量上传。表中不保存密钥内容、提示词、图片或文件路径。
+Agent 的 `media_usage` 表按 `turn_id` 和 `tool_call_id` 去重，记录[图像调用](../harness/runtime/tools/mcp.md#在-codemode-中查找和调用工具)的时间、会话、供应商、型号、密钥来源、输入与生成张数、token 明细、耗时和工具状态。`media_usage_uploads` 保存每次调用的上传序号和归属。`usage_sync_progress` 按身份和用量类型保存处理进度，`usage_sync_rejections` 记录被隔离的序号和原因。图像和聊天[分批上传](../harness/runtime/native-statistics-upload.md)，各自记录 `credential_source`。表中不保存密钥内容、提示词、图片或文件路径。
 
 独立 CLI 为每个持久化 thread 使用单独的数据库，并用独占锁保证同一时刻只有一个 `exec resume` 写入。`--ephemeral` 改用临时存储并在结束时删除，具体规则见 [Agent CLI exec](../harness/runtime/agent_cli_exec.md#会话与存储)。
 

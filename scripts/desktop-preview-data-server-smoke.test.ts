@@ -6,7 +6,7 @@ import { configureLogging } from "../packages/foundation/core/src/index";
 import { resolveDataServerRuntimeEnvironment } from "../apps/desktop/src/main/cloud/data-server-policy";
 import { usesPackagedRuntime } from "../apps/desktop/src/main/app-shell/launch-mode";
 import { DesktopConfigStore } from "../apps/desktop/src/main/config-store";
-import { TurnUsageSyncService } from "../packages/agent/runtime/src/operations/turn-usage-sync";
+import { UsageSyncService } from "../packages/agent/runtime/src/operations/usage-sync/service";
 import { SqliteRuntimeStore } from "../packages/agent/runtime/src/state/storage";
 
 test.each(["packaged", "preview", "development"] as const)("%s schedules native turn uploads with scoped desktop configuration", async (mode) => {
@@ -78,7 +78,7 @@ test.each(["packaged", "preview", "development"] as const)("%s schedules native 
   });
   const intervals: unknown[] = [];
   const initialTasks: Array<() => void> = [];
-  const scheduler = new TurnUsageSyncService({
+  const scheduler = new UsageSyncService({
     environment,
     store,
     gatewayId: "preview-gateway",

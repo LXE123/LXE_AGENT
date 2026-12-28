@@ -30,6 +30,7 @@ export function activityFixture(operation: string, days: number, source?: unknow
     ...period, total_tokens: chat(turns).total_tokens, skill_uses: 4, generated_images: days,
   };
   const secondary = Math.min(10, Math.floor(turns / 2));
+  if (operation === "stats.models" && source === "unknown") return { ...period, items: [], daily: [] };
   if (operation === "stats.models") return {
     ...period, daily: daily.map(row => ({ day: row.day, ...chat(row.turns) })),
     items: [

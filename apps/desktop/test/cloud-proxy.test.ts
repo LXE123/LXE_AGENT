@@ -53,6 +53,7 @@ test("admits public APIs only for their declared methods", async () => {
     "/api/v1/erp/purchase-batches/by-number/AB-123/artifact-snapshot", "/api/v1/erp/contracts/"+uuid+"/download",
     "/api/v1/erp/reconciliations/"+uuid];
   const post = ["/api/v1/lxeskill/command-calls", "/api/v1/agent-data/turn-usage/batches",
+    "/api/v1/agent-data/media-usage/batches",
     ...["purchase-batches/preview", "purchase-batches/import", "customs-declarations/preview", "packing-snapshots/preview",
       "packing-snapshots/confirm"].map(s=>"/api/v1/erp/"+s),
     "/api/v1/data-sources/mabang/shops/list", "/api/v1/data-sources/saihu/orders/list"];
@@ -68,7 +69,11 @@ test("admits public APIs only for their declared methods", async () => {
   expect((await send("POST",path)).status).toBe(403);
   expect((await send("DELETE",post[1])).status).toBe(403);
   expect((await send("GET","/api/v1/erp/contracts/not-a-uuid/download")).status).toBe(403);
-  expect(calls.length).toBe(get.length+post.length);
+  const inventory = "/api/v1/agent-data/team-skill-inventory";
+  expect((await send("PUT", inventory)).status).toBe(200);
+  expect((await send("POST", inventory)).status).toBe(403);
+  expect((await send("PUT", post[2])).status).toBe(403);
+  expect(calls.length).toBe(get.length+post.length+1);
 });
 
 test("uses current account, forwards bytes and safe headers, and rejects stale credentials", async () => {
