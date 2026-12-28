@@ -120,7 +120,6 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle }) => {
       for (const mode of ["bars", "line"]) {
         await click(`.usage-chart-side input[value=${mode}]`);
         await ready(mode === "line" ? ".usage-chart-lines polyline" : ".usage-chart-bar");
-        await js(`document.querySelectorAll('.usage-breakdown').forEach(el => el.open = ${mode === "line"})`);
         await capture(`activity/${days}/${mode}`);
         if (days === 30 && mode === "bars") {
           await js("document.querySelector('.usage-chart-day').click()");

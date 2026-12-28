@@ -433,6 +433,7 @@ export type SkillStatPayload = {
   name: string;
   module: string;
   activations: number;
+  uses: number;
   last_used_at: number;
 };
 
@@ -442,6 +443,7 @@ export type SkillUsageDetailPayload = {
   daily: Array<{
     day: string;
     activations: number;
+    uses: number;
   }>;
 };
 
@@ -472,8 +474,35 @@ export type ImageStatPayload = {
   output_text_tokens: number | null;
 };
 
-export type StatsOverviewPayload = {
+export type ActivityPeriod = {
   days: number;
+  /** Inclusive local calendar dates, YYYY-MM-DD. */
+  start_day: string;
+  end_day: string;
+};
+
+type ChatCounters = {
+  llm_calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_input_tokens: number;
+  cache_creation_input_tokens: number;
+  total_tokens: number;
+};
+
+export type ModelStatsPayload = ActivityPeriod & {
+  daily: Array<ChatCounters & { day: string }>;
+  items: Array<ChatCounters & { provider: string; model: string }>;
+};
+
+type ImageCounters = Pick<ImageStatPayload, "calls" | "input_images" | "generated_images" | "duration_ms">;
+export type ImageStatsPayload = ActivityPeriod & {
+  totals: ImageCounters;
+  daily: Array<ImageCounters & { day: string }>;
+  items: ImageStatPayload[];
+};
+
+export type StatsOverviewPayload = ActivityPeriod & {
   /** Local hour of day the operator is busiest in, or null when nothing ran. */
   peak_hour: number | null;
   totals: {
@@ -483,15 +512,16 @@ export type StatsOverviewPayload = {
     llm_calls: number;
     input_tokens: number;
     output_tokens: number;
-    skill_activations?: number;
-    generated_images?: number;
+    cache_read_input_tokens: number;
+    cache_creation_input_tokens: number;
+    skill_activations: number;
+    active_days: number;
   };
-  images?: ImageStatPayload[];
   daily: Array<{
     day: string;
     turns: number;
     tool_calls: number;
-    generated_images?: number;
+    error_turns: number;
   }>;
 };
 
@@ -624,9 +654,15 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   "channels.feishu.owner.pair": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
   "channels.feishu.reconnect": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
   "stats.overview": { input: { days?: number }; result: StatsOverviewPayload };
-  "stats.skills.list": { input: { days?: number }; result: ApiList<SkillStatPayload> & { days: number } };
+  "stats.models": { input: { days?: number }; result: ModelStatsPayload };
+  "stats.images": { input: { days?: number; credential_source?: ImageStatPayload["credential_source"] }; result: ImageStatsPayload };
+  "stats.skills.list": { input: { days?: number }; result: ApiList<SkillStatPayload> & ActivityPeriod & {
+    daily: SkillUsageDetailPayload["daily"];
+  } };
   "stats.skills.detail": { input: { name: string; days?: number }; result: SkillUsageDetailPayload };
-  "stats.tools.list": { input: { days?: number }; result: ApiList<ToolStatPayload> & { days: number } };
+  "stats.tools.list": { input: { days?: number }; result: ApiList<ToolStatPayload> & ActivityPeriod & {
+    daily: Array<Pick<ToolStatPayload, "calls" | "errors" | "duration_ms"> & { day: string }>;
+  } };
   "models.list": { input: DashboardRpcEmptyInput; result: ApiList<ModelPayload> };
   "models.current": { input: { session_id?: string }; result: ModelPayload };
   "models.update": {
@@ -1059,6 +1095,16 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
         name: textValue(input.name, `${operation}.name`)!,
         enabled: booleanValue(input.enabled, `${operation}.enabled`),
       } };
+    case "stats.images":
+      exactKeys(input, ["days", "credential_source"], `${operation}.input`);
+      if (input.credential_source !== undefined && input.credential_source !== "personal" && input.credential_source !== "company") {
+        return rpcError(`${operation}.credential_source must be personal or company`);
+      }
+      return { operation, input: {
+        days: integerValue(input.days, `${operation}.days`, 30, 1, 365),
+        ...(input.credential_source === undefined ? {} : { credential_source: input.credential_source }),
+      } };
+    case "stats.models":
     case "stats.overview":
     case "stats.skills.list":
     case "stats.tools.list":

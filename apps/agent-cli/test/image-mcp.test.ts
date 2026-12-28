@@ -120,9 +120,9 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
     expect(denied.content[0]?.text).toContain("read-only");
     expect(calls.at(-1)?.meta?.["lxe/usage"]).toBeUndefined();
     expect(denied.files).toBeUndefined();
-    expect(store.usageOverview(7)).toMatchObject({
-      totals: { turns: 0, generated_images: 4, input_tokens: 0, output_tokens: 0 },
-      images: [
+    expect(store.imageUsageStats(7)).toMatchObject({
+      totals: { generated_images: 4 },
+      items: [
         { provider: "openai", model: "gpt-image-2.6-flare", credential_source: source, calls: 2, errors: 1,
           total_tokens: 110, input_text_tokens: 10, input_image_tokens: 0, output_image_tokens: null },
         { provider: "openai", model: "gpt-image-2.6-sunburst", credential_source: source, calls: 1 },
@@ -134,7 +134,7 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
       await Promise.all([draw({prompt:"first"}), draw({prompt:"second"})]);
       throw Error("script stopped after paid calls");
     `, "workspace-write")).rejects.toThrow("script stopped after paid calls");
-    expect(store.usageOverview(7)).toMatchObject({ totals: { generated_images: 6 } });
+    expect(store.imageUsageStats(7)).toMatchObject({ totals: { generated_images: 6 } });
     expect(exposure.schemas().map(t => t.name)).toEqual(["codemode"]);
   } finally {
     await manager.stop();

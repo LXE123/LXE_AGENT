@@ -1040,7 +1040,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
     } else if (suite === "readiness") {
       for (const [section, expected] of [
         ["workbench", ["sessions.list", "skills.list"]],
-        ["activity", ["sessions.list", "stats.overview", "stats.skills.list", "stats.tools.list"]],
+        ["activity", ["sessions.list", "stats.overview"]],
         ["sessions", ["sessions.list", "models.current", "models.list", "sessions.create"]],
       ]) {
         await step(`${section}: both runtime processes gate requests and recovery loads data`, async () => {

@@ -497,8 +497,16 @@ tasks:
       .toMatchObject({ name: "inventory", enabled: false });
     expect(await call({ operation: "stats.overview", input: { days: 7 } })).toMatchObject({
       days: 7,
-      totals: { turns: 1, input_tokens: 3, skill_activations: 1, generated_images: 2 },
-      images: [{ provider: "volcengine", model: "seed", credential_source: "company", input_tokens: null, total_tokens: 200 }],
+      totals: { turns: 1, input_tokens: 3, skill_activations: 1, active_days: 1 },
+    });
+    expect(await call({ operation: "stats.models", input: { days: 7 } })).toMatchObject({
+      daily: [{ llm_calls: 1, total_tokens: 5 }], items: [{ input_tokens: 3, output_tokens: 2, cache_read_input_tokens: 0 }],
+    });
+    expect(await call({ operation: "stats.images", input: { days: 7, credential_source: "personal" } }))
+      .toMatchObject({ items: [], daily: [], totals: { generated_images: 0 } });
+    expect(await call({ operation: "stats.images", input: { days: 7 } })).toMatchObject({
+      totals: { generated_images: 2 },
+      items: [{ provider: "volcengine", model: "seed", credential_source: "company", input_tokens: null, total_tokens: 200 }],
     });
     expect(await call({ operation: "stats.skills.list", input: { days: 7 } })).toMatchObject({
       days: 7,

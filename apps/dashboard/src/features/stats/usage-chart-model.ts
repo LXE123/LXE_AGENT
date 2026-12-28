@@ -1,4 +1,4 @@
-import type { StatsOverviewPayload } from "../../api/payloads";
+export type DailyPoint = { day: string; value: number };
 
 const CHART_TICK_COUNT = 4;
 
@@ -18,14 +18,15 @@ export function chartTicks(maxValue: number): { max: number; ticks: number[] } {
 }
 
 export function fillDailyRange(
-  daily: StatsOverviewPayload["daily"],
+  daily: DailyPoint[],
   days: number,
-  today = new Date()
-): StatsOverviewPayload["daily"] {
+  endDay: string
+): DailyPoint[] {
   // The backend only returns days that have activity; pad the rest of the
   // selected window with zeros so the axis always spans the full range.
+  const today = new Date(endDay + "T12:00:00");
   const byDay = new Map(daily.map((entry) => [entry.day, entry]));
-  const filled: StatsOverviewPayload["daily"] = [];
+  const filled: DailyPoint[] = [];
   for (let offset = days - 1; offset >= 0; offset -= 1) {
     const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - offset);
     const key = [
@@ -33,7 +34,7 @@ export function fillDailyRange(
       String(date.getMonth() + 1).padStart(2, "0"),
       String(date.getDate()).padStart(2, "0")
     ].join("-");
-    filled.push(byDay.get(key) ?? { day: key, turns: 0, tool_calls: 0 });
+    filled.push(byDay.get(key) ?? { day: key, value: 0 });
   }
   return filled;
 }

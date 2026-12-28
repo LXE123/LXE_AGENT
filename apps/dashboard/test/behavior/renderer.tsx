@@ -356,7 +356,7 @@ const dashboard = {
     }
     if (call.operation === "automations.list" || call.operation === "skills.user.list") return { items: [], total: 0 };
     if (activityMode) {
-      const result = activityFixture(call.operation, Number(call.input.days ?? 30));
+      const result = activityFixture(call.operation, Number(call.input.days ?? 30), call.input.credential_source);
       if (result !== undefined) return result;
     }
     if (contractMode) {
@@ -440,12 +440,8 @@ const dashboard = {
           pairing: feishuPairing?.appId === appId ? { code: feishuPairing.code, expires_at: feishuPairing.expires_at } : null,
         };
       }
-      case "stats.skills.list": case "stats.tools.list": return { items: [], days: call.input.days };
-      case "stats.overview": return {
-        days: call.input.days, peak_hour: null, daily: [],
-        totals: { turns: 7, error_turns: 0, tool_calls: 0, llm_calls: 0, input_tokens: 0,
-          output_tokens: 0 },
-      };
+      case "stats.skills.list": case "stats.tools.list": case "stats.models": case "stats.images":
+      case "stats.overview": return activityFixture(call.operation, Number(call.input.days ?? 30), call.input.credential_source);
       default: throw new Error(`Unexpected fixture RPC: ${call.operation}`);
     }
   },

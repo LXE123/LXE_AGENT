@@ -1,36 +1,26 @@
-import { observeActivity } from "../../shared/motion";
-import { EmptyState } from "../../shared/ui/feedback";
-import { SegmentedControl } from "../../shared/ui/choice";
-import { Table } from "../../shared/ui/table";
-import { Notice } from "../../shared/ui/notice";
-import { useState } from "react";
-import { Inbox, BookOpen, Coins, Images, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-
-import { ICON } from "../../shared/icon-size";
+import type { ReactNode } from "react";
 import {
-  queryError,
-  useSkillStatsQuery,
-  useStatsOverviewQuery,
-  useToolStatsQuery,
-} from "../../api/queries";
-import { FailureCount } from "../../shared/components";
+  ArrowDownToLine, ArrowUpFromLine, BookOpen, CalendarDays, CheckCircle2, Clock, Coins,
+  Database, Files, Images, Layers, MessagesSquare, MousePointerClick, Timer, TriangleAlert, Wrench,
+  type LucideIcon,
+} from "lucide-react";
+import type { useActivityQuery } from "../../api/queries";
 import { formatDate, formatDurationMs, formatNumber } from "../../shared/format";
+import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
-import { UsageChartSection } from "./UsageDailyChart";
+import { observeActivity } from "../../shared/motion";
+import { UsageChartSection, type ChartControls } from "./UsageDailyChart";
 import { ImageUsageTable } from "./ImageUsageTable";
-
-export const USAGE_RANGE_OPTIONS = [7, 30, 90];
+import { DaysTable, ModelsTable, ToolsTable, SkillsTable } from "./ActivityTables";
 
 const SKELETON_BAR_HEIGHTS = [42, 68, 30, 82, 56, 74, 46, 88, 60, 36, 70, 52];
 
-function StatsSkeleton() {
+export function StatsSkeleton() {
   const t = useUiText();
   return (
     <div ref={observeActivity} className="usage-page usage-skeleton" aria-busy="true" aria-label={t.usage.loading}>
-      <span className="usage-skel-block usage-skel-range" />
       <div className="usage-summary-strip">
-        {Array.from({ length: 6 }, (_, index) => (
+        {Array.from({ length: 4 }, (_, index) => (
           <div className="usage-skel-cell" key={index}>
             <span className="usage-skel-block usage-skel-label" />
             <span className="usage-skel-block usage-skel-value" />
@@ -53,148 +43,118 @@ function StatsSkeleton() {
   );
 }
 
-export function StatsView({ enabled = true }: { enabled?: boolean }) {
-  const t = useUiText();
-  const [days, setDays] = useState(30);
-  const [chartMode, setChartMode] = useState<"bars" | "line">("bars");
-  const overviewQuery = useStatsOverviewQuery(days, enabled);
-  const skillStatsQuery = useSkillStatsQuery(days, enabled);
-  const toolStatsQuery = useToolStatsQuery(days, enabled);
-  const overview = overviewQuery.data;
-  const skillStats = skillStatsQuery.data?.items ?? [];
-  const toolStats = toolStatsQuery.data?.items ?? [];
-  const loading = !overview
-    && (overviewQuery.isPending || skillStatsQuery.isPending || toolStatsQuery.isPending);
-  const firstError = overviewQuery.error || skillStatsQuery.error || toolStatsQuery.error;
-  const error = !overview ? queryError(firstError) : "";
-  const backgroundError = [overviewQuery, skillStatsQuery, toolStatsQuery]
-    .find((current) => current.isRefetchError)?.error;
-  const refreshing = [overviewQuery, skillStatsQuery, toolStatsQuery]
-    .some((current) => current.isFetching && !current.isPending);
+type ActivityData = NonNullable<ReturnType<typeof useActivityQuery>["data"]>;
+type Metric = { label: string; value: number | string; icon: LucideIcon; danger?: boolean };
 
-  if (!enabled) {
-    return <EmptyState icon={Inbox}>{t.conversation.unavailable}</EmptyState>;
+function Summary({ metrics }: { metrics: Metric[] }) {
+  const { usage } = useUiText();
+  return <div className="usage-summary-strip" data-count={metrics.length} aria-label={usage.title}>
+    {metrics.map(({ label, value, icon: Icon, danger }) => {
+      const display = typeof value === "number" ? formatNumber(value) : value;
+      return <div className={danger ? "usage-summary-item tone-danger" : "usage-summary-item"} key={label}>
+        <span className="usage-summary-label"><Icon size={ICON.sm} aria-hidden="true" />{label}</span>
+        <strong className="usage-summary-value" title={display}>{display}</strong>
+      </div>;
+    })}
+  </div>;
+}
+
+function Details({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+  return <section className="usage-details">
+    <div className="usage-details-head"><h3>{title}</h3><span>{hint}</span></div>
+    {children}
+  </section>;
+}
+
+function sum<K extends string>(rows: ReadonlyArray<Record<K, number>>, key: K) {
+  return rows.reduce((total, row) => total + row[key], 0);
+}
+
+export function StatsView({ data, ...chart }: { data: ActivityData } & ChartControls) {
+  const { usage: t, stats } = useUiText();
+  switch (data.tab) {
+    case "overview": {
+      const { totals } = data;
+      return <>
+        <Summary metrics={[
+          { label: t.totalsTurns, value: totals.turns, icon: MessagesSquare },
+          { label: t.activeDays, value: totals.active_days, icon: CalendarDays },
+          { label: t.totalsErrorTurns, value: totals.error_turns, icon: TriangleAlert, danger: totals.error_turns > 0 },
+          { label: t.totalsToolCalls, value: totals.tool_calls, icon: Wrench },
+        ]} />
+        <UsageChartSection<typeof data.daily[number]> data={data} {...chart} metrics={[
+          { value: "turns", label: t.totalsTurns }, { value: "error_turns", label: t.totalsErrorTurns },
+          { value: "tool_calls", label: t.totalsToolCalls },
+        ]} />
+        <Details title={t.dailyDetails} hint={t.overviewHint}><DaysTable rows={data.daily} /></Details>
+      </>;
+    }
+    case "models": {
+      const { items } = data;
+      return <>
+        <Summary metrics={[
+          { label: stats.apiCalls, value: sum(items, "llm_calls"), icon: MousePointerClick },
+          { label: t.totalsTokens, value: sum(items, "total_tokens"), icon: Coins },
+          { label: t.nonCached, value: sum(items, "input_tokens"), icon: ArrowDownToLine },
+          { label: t.output, value: sum(items, "output_tokens"), icon: ArrowUpFromLine },
+          { label: t.cacheRead, value: sum(items, "cache_read_input_tokens"), icon: Database },
+          { label: t.cacheWrite, value: sum(items, "cache_creation_input_tokens"), icon: Layers },
+        ]} />
+        <UsageChartSection<typeof data.daily[number]> data={data} {...chart} metrics={[
+          { value: "total_tokens", label: t.totalsTokens }, { value: "llm_calls", label: stats.apiCalls },
+          { value: "input_tokens", label: t.nonCached }, { value: "output_tokens", label: t.output },
+          { value: "cache_read_input_tokens", label: t.cacheRead }, { value: "cache_creation_input_tokens", label: t.cacheWrite },
+        ]} />
+        <Details title={t.modelsTable} hint={t.modelsHint}><ModelsTable rows={items} /></Details>
+      </>;
+    }
+    case "images": {
+      const { totals } = data;
+      return <>
+        <Summary metrics={[
+          { label: t.generatedImages, value: totals.generated_images, icon: Images },
+          { label: t.inputImages, value: totals.input_images, icon: Files },
+          { label: stats.apiCalls, value: totals.calls, icon: MousePointerClick },
+          { label: t.columnAvgDuration, value: formatDurationMs(totals.duration_ms / totals.calls), icon: Timer },
+        ]} />
+        <UsageChartSection<typeof data.daily[number]> data={data} {...chart} metrics={[
+          { value: "generated_images", label: t.generatedImages }, { value: "input_images", label: t.inputImages },
+          { value: "calls", label: stats.apiCalls },
+        ]} />
+        <Details title={t.imagesTable} hint={t.imagesHint}><ImageUsageTable rows={data.items} /></Details>
+      </>;
+    }
+    case "tools": {
+      const calls = sum(data.items, "calls");
+      const errors = sum(data.items, "errors");
+      return <>
+        <Summary metrics={[
+          { label: t.totalsToolCalls, value: calls, icon: Wrench },
+          { label: t.columnErrors, value: errors, icon: TriangleAlert, danger: errors > 0 },
+          { label: t.successRate, value: calls ? `${Number(((calls - errors) * 100 / calls).toFixed(2))}%` : "—", icon: CheckCircle2 },
+          { label: t.columnAvgDuration, value: calls ? formatDurationMs(sum(data.items, "duration_ms") / calls) : "—", icon: Timer },
+        ]} />
+        <UsageChartSection<typeof data.daily[number]> data={data} {...chart} metrics={[
+          { value: "calls", label: t.columnCalls }, { value: "errors", label: t.columnErrors },
+        ]} />
+        <Details title={t.toolsTable} hint={t.toolsHint}><ToolsTable rows={data.items} /></Details>
+      </>;
+    }
+    case "skills": {
+      const { items } = data;
+      const last = items.reduce((time, item) => Math.max(time, item.last_used_at), 0);
+      return <>
+        <Summary metrics={[
+          { label: t.uses, value: sum(items, "uses"), icon: MousePointerClick },
+          { label: t.totalsReads, value: sum(items, "activations"), icon: BookOpen },
+          { label: t.skillCount, value: items.length, icon: Layers },
+          { label: t.lastActivity, value: formatDate(last), icon: Clock },
+        ]} />
+        <UsageChartSection<typeof data.daily[number]> data={data} {...chart} metrics={[
+          { value: "uses", label: t.uses }, { value: "activations", label: t.totalsReads },
+        ]} />
+        <Details title={t.skillsTable} hint={t.skillsHint}><SkillsTable rows={items} /></Details>
+      </>;
+    }
   }
-  if (loading) {
-    return <StatsSkeleton />;
-  }
-  if (error) {
-    return <Notice tone="danger">{t.common.errorPrefix(t.usage.errorLabel, error)}</Notice>;
-  }
-  const rangeControl = (
-    <SegmentedControl className="usage-range" label={t.usage.rangeAria} value={String(days)}
-      options={USAGE_RANGE_OPTIONS.map(option => ({ value: String(option), label: t.usage.rangeDays(String(option)) }))}
-      onChange={value => setDays(Number(value))} />
-  );
-  if (!overview || (!overview.totals.turns && !overview.images?.length)) {
-    return (
-      <div className="usage-page">
-        {rangeControl}
-        <EmptyState icon={Inbox}>{t.usage.empty}</EmptyState>
-      </div>
-    );
-  }
-
-  const totals = overview.totals;
-  const dangerTone = (value: number) => (value > 0 ? "tone-danger" : "tone-zero");
-  const totalCards: Array<{ label: string; value: string; tone: string; icon: LucideIcon }> = [
-    { label: t.usage.totalsTurns, value: formatNumber(totals.turns), tone: "", icon: MessagesSquare },
-    { label: t.usage.totalsErrorTurns, value: formatNumber(totals.error_turns), tone: dangerTone(totals.error_turns), icon: TriangleAlert },
-    { label: t.usage.totalsToolCalls, value: formatNumber(totals.tool_calls), tone: "", icon: Wrench },
-    { label: t.usage.totalsReads, value: formatNumber(totals.skill_activations ?? 0), tone: "", icon: BookOpen },
-    { label: t.usage.totalsTokens, value: formatNumber(totals.input_tokens + totals.output_tokens), tone: "", icon: Coins },
-    { label: t.usage.generatedImages, value: formatNumber(totals.generated_images ?? 0), tone: "", icon: Images },
-  ];
-
-  return (
-    <div className="usage-page">
-      {backgroundError ? (
-        <Notice tone="danger" className="dashboard-query-notice">
-          {t.common.errorPrefix(t.errors.api, queryError(backgroundError))}
-        </Notice>
-      ) : refreshing ? (
-        <div className="dashboard-refresh-indicator" role="status">{t.common.updating}</div>
-      ) : null}
-      {rangeControl}
-
-      <div className="usage-summary-strip" aria-label={t.usage.title}>
-        {totalCards.map((card) => (
-          <div className={card.tone ? `usage-summary-item ${card.tone}` : "usage-summary-item"} key={card.label}>
-            <span className="usage-summary-label">
-              <card.icon size={ICON.sm} strokeWidth={2} aria-hidden="true" />
-              {card.label}
-            </span>
-            <strong className="usage-summary-value">{card.value}</strong>
-          </div>
-        ))}
-      </div>
-
-      <UsageChartSection daily={overview.daily} days={days} chartMode={chartMode} setChartMode={setChartMode} />
-
-      <div className="usage-breakdowns">
-        {overview.images?.length ? (
-          <ImageUsageTable rows={overview.images} total={totals.generated_images ?? 0} />
-        ) : null}
-        {skillStats.length ? (
-          <details className="usage-section usage-breakdown">
-            <summary>
-              <span>{t.usage.skillsTitle}</span>
-              <small>{t.common.countItems(formatNumber(skillStats.length), t.usage.skillsTitle)}</small>
-            </summary>
-            <Table label={t.usage.skillsTitle} minWidth={720} stickyHeader maxHeight={360}>
-              <thead>
-                <tr>
-                  <th scope="col">{t.usage.columnName}</th>
-                  <th scope="col" data-numeric>{t.usage.columnActivations}</th>
-                  <th scope="col">{t.usage.columnLastUsed}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {skillStats.map((skill) => (
-                  <tr key={skill.name}>
-                    <td title={skill.name}>{t.skillDisplayName(skill.name, skill.name_zh)}</td>
-                    <td data-numeric>{formatNumber(skill.activations)}</td>
-                    <td>{formatDate(skill.last_used_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </details>
-        ) : null}
-
-        {toolStats.length ? (
-          <details className="usage-section usage-breakdown">
-            <summary>
-              <span>{t.usage.toolsTitle}</span>
-              <small>{t.common.countItems(formatNumber(toolStats.length), t.usage.toolsTitle)}</small>
-            </summary>
-            <Table label={t.usage.toolsTitle} minWidth={720} stickyHeader maxHeight={360}>
-              <thead>
-                <tr>
-                  <th scope="col">{t.usage.columnName}</th>
-                  <th scope="col" data-numeric>{t.usage.columnCalls}</th>
-                  <th scope="col" data-numeric>{t.usage.columnErrors}</th>
-                  <th scope="col" data-numeric>{t.usage.columnTurns}</th>
-                  <th scope="col" data-numeric>{t.usage.columnAvgDuration}</th>
-                  <th scope="col">{t.usage.columnLastUsed}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {toolStats.map((tool) => (
-                  <tr key={tool.name}>
-                    <td>{tool.name}</td>
-                    <td data-numeric>{formatNumber(tool.calls)}</td>
-                    <td data-numeric><FailureCount value={tool.errors} /></td>
-                    <td data-numeric>{formatNumber(tool.turns)}</td>
-                    <td data-numeric>{formatDurationMs(tool.calls > 0 ? tool.duration_ms / tool.calls : 0)}</td>
-                    <td>{formatDate(tool.last_used_at)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </Table>
-          </details>
-        ) : null}
-      </div>
-    </div>
-  );
 }

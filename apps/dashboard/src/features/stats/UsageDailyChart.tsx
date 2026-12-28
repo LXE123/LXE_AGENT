@@ -1,10 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import type { StatsOverviewPayload } from "../../api/payloads";
-import { formatNumber } from "../../shared/format";
+import type { ActivityPeriod } from "@lxe/desktop-protocol";
+import { Select } from "../../shared/ui/field";
+import { formatCompactNumber, formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { animateTransition, useMotion } from "../../shared/motion";
 import { SegmentedControl } from "../../shared/ui/choice";
-import { chartTicks, fillDailyRange } from "./usage-chart-model";
+import { chartTicks, fillDailyRange, type DailyPoint } from "./usage-chart-model";
 
 const FLIP_DURATION_MS = 380;
 
@@ -18,12 +19,14 @@ type ChartTip = {
 function UsageDailyChart({
   daily,
   days,
-  metric,
+  label,
+  endDay,
   mode
 }: {
-  daily: StatsOverviewPayload["daily"];
+  daily: DailyPoint[];
   days: number;
-  metric: "turns" | "generated_images";
+  label: string;
+  endDay: string;
   mode: "bars" | "line";
 }) {
   const t = useUiText();
@@ -34,10 +37,7 @@ function UsageDailyChart({
   const chartRef = useRef<HTMLDivElement | null>(null);
   const previousRectsRef = useRef<Map<string, { left: number; width: number }> | null>(null);
   const lastDaysRef = useRef(days);
-  const label = metric === "turns" ? t.usage.dailyLegendTurns : t.usage.generatedImages;
-  const filled = useMemo(() => fillDailyRange(daily, days).map(entry => ({
-    day: entry.day, value: entry[metric] ?? 0,
-  })), [daily, days, metric]);
+  const filled = useMemo(() => fillDailyRange(daily, days, endDay), [daily, days, endDay]);
   const tabStop = filled.findIndex((entry) => entry.day === focusedDay);
   useLayoutEffect(() => {
     const chart = chartRef.current;
@@ -46,7 +46,7 @@ function UsageDailyChart({
     observer.observe(chart);
     return () => observer.disconnect();
   }, [daily.length > 0]);
-  useLayoutEffect(() => { setTip(null); }, [days, mode, daily, metric]);
+  useLayoutEffect(() => { setTip(null); }, [days, mode, daily, label]);
   const { max, ticks } = chartTicks(
     Math.max(1, ...filled.map((entry) => entry.value))
   );
@@ -164,8 +164,10 @@ function UsageDailyChart({
   if (!daily.length) {
     return null;
   }
-  const labelCount = Math.max(2, Math.min(15, Math.floor(chartWidth / 56)));
-  const labelStep = Math.max(1, Math.ceil(filled.length / labelCount));
+  const labelCount = Math.min(filled.length, Math.max(2, Math.min(15, Math.floor(chartWidth / 56))));
+  // Always label the endpoints, even when the window is not divisible by the tick interval.
+  const labelIndices = new Set(Array.from({ length: labelCount }, (_, i) =>
+    Math.round(i * (filled.length - 1) / Math.max(1, labelCount - 1))));
   const barMaxWidth = days <= 7 ? 24 : days <= 30 ? 16 : 8;
   // Column centers in percent of the chart width, so the SVG overlay can use a
   // squashed 100x100 viewBox and still land on the right day.
@@ -202,11 +204,11 @@ function UsageDailyChart({
         <span style={{ bottom: "0%" }}>0</span>
         {ticks.map((tick, index) => (
           <span key={tick} style={{ bottom: `${((index + 1) / ticks.length) * 100}%` }}>
-            {formatNumber(tick)}
+            {formatCompactNumber(tick)}
           </span>
         ))}
       </div>
-      <div className="usage-chart" role="group" aria-label={t.usage.dailyTitle} ref={chartRef}>
+      <div className="usage-chart" data-dense={chartWidth / days < 40 || undefined} role="group" aria-label={t.usage.dailyTitle} ref={chartRef}>
         {filled.map((entry, index) => (
           <button
             className="usage-chart-day"
@@ -235,7 +237,7 @@ function UsageDailyChart({
               ) : null}
             </span>
             <span className="usage-chart-label" aria-hidden="true">
-              {index % labelStep === 0 ? entry.day.slice(5) : ""}
+              {labelIndices.has(index) ? entry.day.slice(5) : ""}
             </span>
           </button>
         ))}
@@ -284,28 +286,40 @@ function UsageDailyChart({
   );
 }
 
-export function UsageChartSection({ daily, days, chartMode, setChartMode }: {
-  daily: StatsOverviewPayload["daily"];
-  days: number;
-  chartMode: "bars" | "line";
-  setChartMode: (mode: "bars" | "line") => void;
+export type ChartMode = "bars" | "line";
+
+export type ChartControls = {
+  mode: ChartMode;
+  onModeChange: (mode: ChartMode) => void;
+  selected: string;
+  onSelect: (key: string) => void;
+};
+
+export function UsageChartSection<Row extends { day: string }>({
+  data, metrics, mode, onModeChange, selected, onSelect,
+}: ChartControls & {
+  data: ActivityPeriod & { daily: Row[] };
+  metrics: { value: Exclude<keyof Row, "day"> & string; label: string }[];
 }) {
-  const t = useUiText();
-  const [metric, setMetric] = useState<"turns" | "generated_images">("turns");
+  const { usage: t } = useUiText();
+  const metric = metrics.find(option => option.value === selected) ?? metrics[0]!;
+  const field = metric.value;
+  const daily = useMemo(() => data.daily.map(row => ({ day: row.day, value: Number(row[field]) })), [data.daily, field]);
   return (
     <section className="usage-section usage-chart-section">
       <div className="usage-chart-head">
-        <h3>{t.usage.dailyTitle}</h3>
+        <h3>{t.dailyTitle}</h3>
         <div className="usage-chart-side">
-          <SegmentedControl label={t.usage.metricAria} value={metric}
-            options={[{ value: "turns", label: t.usage.dailyLegendTurns }, { value: "generated_images", label: t.usage.generatedImages }]}
-            onChange={setMetric} />
-          <SegmentedControl label={t.usage.chartModeAria} value={chartMode}
-            options={[{ value: "bars", label: t.usage.chartModeBars }, { value: "line", label: t.usage.chartModeLine }]}
-            onChange={setChartMode} />
+          <Select size="sm" className="usage-metric" aria-label={t.metricAria} value={field}
+            onChange={event => onSelect(event.currentTarget.value)}>
+            {metrics.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </Select>
+          <SegmentedControl size="sm" label={t.chartModeAria} value={mode}
+            options={[{ value: "bars", label: t.chartModeBars }, { value: "line", label: t.chartModeLine }]}
+            onChange={onModeChange} />
         </div>
       </div>
-      <UsageDailyChart daily={daily} days={days} mode={chartMode} metric={metric} />
+      <UsageDailyChart daily={daily} days={data.days} endDay={data.end_day} mode={mode} label={metric.label} />
     </section>
   );
 }

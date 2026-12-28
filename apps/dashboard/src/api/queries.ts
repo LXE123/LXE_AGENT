@@ -30,10 +30,7 @@ import type {
   SkillContentPayload,
   SkillPayload,
   SkillReferenceContentPayload,
-  SkillStatPayload,
-  StatsOverviewPayload,
   ToolsetPayload,
-  ToolStatPayload,
 } from "./payloads";
 
 export const SESSION_LIST_PAGE_SIZE = 10;
@@ -371,36 +368,27 @@ export function useConversationActivityQuery(sessionId: string, enabled = true) 
   });
 }
 
-export function useStatsOverviewQuery(days: number, enabled = true) {
-  return useQuery({
-    queryKey: dashboardQueryKeys.stats.byType("overview", days),
-    queryFn: () => callDashboard({ operation: "stats.overview", input: { days } }),
-    enabled,
-    refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
-    refetchIntervalInBackground: false,
-    placeholderData: keepPreviousData,
-  });
-}
+export type ActivityTab = "overview" | "models" | "images" | "tools" | "skills";
+export type ImageSource = "all" | "personal" | "company";
 
-export function useSkillStatsQuery(days: number, enabled = true) {
+export function useActivityQuery(tab: ActivityTab, days: number, source: ImageSource, enabled: boolean) {
+  const key = dashboardQueryKeys.stats.byType(tab, days);
   return useQuery({
-    queryKey: dashboardQueryKeys.stats.byType("skills", days),
-    queryFn: () => callDashboard({ operation: "stats.skills.list", input: { days } }),
+    queryKey: tab === "images" ? [...key, source] : key,
+    queryFn: async () => {
+      switch (tab) {
+        case "overview": return { tab, ...await callDashboard({ operation: "stats.overview", input: { days } }) };
+        case "models": return { tab, ...await callDashboard({ operation: "stats.models", input: { days } }) };
+        case "images": return { tab, ...await callDashboard({
+          operation: "stats.images", input: source === "all" ? { days } : { days, credential_source: source },
+        }) };
+        case "tools": return { tab, ...await callDashboard({ operation: "stats.tools.list", input: { days } }) };
+        case "skills": return { tab, ...await callDashboard({ operation: "stats.skills.list", input: { days } }) };
+      }
+    },
     enabled,
     refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
     refetchIntervalInBackground: false,
-    placeholderData: keepPreviousData,
-  });
-}
-
-export function useToolStatsQuery(days: number, enabled = true) {
-  return useQuery({
-    queryKey: dashboardQueryKeys.stats.byType("tools", days),
-    queryFn: () => callDashboard({ operation: "stats.tools.list", input: { days } }),
-    enabled,
-    refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
-    refetchIntervalInBackground: false,
-    placeholderData: keepPreviousData,
   });
 }
 

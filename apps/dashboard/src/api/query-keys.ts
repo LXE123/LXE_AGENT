@@ -18,7 +18,7 @@ export const dashboardQueryKeys = {
   },
   stats: {
     all: ["stats"] as const,
-    byType: (type: "overview" | "skills" | "tools", days: number) =>
+    byType: (type: "overview" | "models" | "images" | "skills" | "tools", days: number) =>
       ["stats", type, days] as const,
   },
   channelHealth: {
