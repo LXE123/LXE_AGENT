@@ -95,7 +95,7 @@ export const desktopCloudZh = {
       }
     },
     shortcuts: {
-      title: "公司页面",
+      title: "LXE Web",
       unavailable: "连接后可用",
       agentTitle: "Agent 数据看板",
       agentDescription: "查看运行数据与使用统计",
@@ -253,7 +253,7 @@ export const desktopCloudEn: typeof desktopCloudZh = {
       }
     },
     shortcuts: {
-      title: "Company pages",
+      title: "LXE Web",
       unavailable: "Available when connected",
       agentTitle: "Agent dashboard",
       agentDescription: "View runtime data and usage statistics",
