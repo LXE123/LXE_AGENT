@@ -493,6 +493,31 @@ describe("SqliteRuntimeStore", () => {
     await store.stop();
   });
 
+  test("turn corrections normalize identities before checking ownership and counting session deltas", async () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-turn-identity-"));
+    roots.push(root);
+    const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
+    await store.start();
+    try {
+      await store.ensureSession({ session_id: "s1", source: {}, workspace: testWorkspace });
+      const turn = { turn_id: "abc", started_at: Date.now() / 1000, status: "completed", elapsed_ms: 10,
+        input_tokens: 10, output_tokens: 4, tool_calls: 2, api_calls: 1, tools: [], activations: [] };
+      await store.recordTurn("s1", turn);
+      const update = { ...turn, turn_id: " abc ", upload_owner: "  ", input_tokens: 15,
+        output_tokens: 2, tool_calls: 1, api_calls: 3 };
+      await store.recordTurn("s1", update);
+      await expect(store.recordTurn("s1", { ...update, upload_owner: "account:b" })).rejects.toThrow("identity");
+      await expect(store.recordTurn("s2", update)).rejects.toThrow("identity");
+      const db = new Database(store.path, { readonly: true });
+      try {
+        expect(db.query("SELECT input_tokens, output_tokens, tool_call_count, api_call_count FROM agent_sessions").all())
+          .toEqual([{ input_tokens: 15, output_tokens: 2, tool_call_count: 1, api_call_count: 3 }]);
+        expect(db.query("SELECT turn_id, upload_owner, sequence, input_tokens FROM turn_usage").all())
+          .toEqual([{ turn_id: "abc", upload_owner: "device", sequence: 2, input_tokens: 15 }]);
+      } finally { db.close(); }
+    } finally { await store.stop(); }
+  });
+
   test("reports skill activations from turn usage", async () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-runtime-lifecycle-store-"));
     roots.push(root);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { normalizeUsageOwner } from "../statistics/usage-owner";
 import { MediaUsageStore } from "./media-usage-store";
 import { UsageProgress, type UsageStream } from "./usage-progress";
 import type { JsonObject } from "@lxe/protocol";
@@ -7,6 +8,13 @@ import type { MediaUsageRecord, RuntimeTurnUsageRecord } from "../engine/types";
 import { allPrepared, clippedText, getPrepared, parseObject, text } from "./sql";
 
 const credentialSource = (value: unknown) => value === "personal" || value === "company" ? value : "unknown";
+
+interface TurnCounters {
+  input_tokens: number;
+  output_tokens: number;
+  llm_calls: number;
+  tool_calls: number;
+}
 
 // Read-only statistics normalization. Uploads and stored events retain their original values.
 const chatTokens = "input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens";
@@ -164,13 +172,26 @@ export class UsageStore {
     `).get(sessionId, resetAt) as import("@lxe/protocol").ContextDisplayUsage | null;
   }
 
-  recordTurn(sessionId: string, metrics: RuntimeTurnUsageRecord): void {
+  // Return only the change to apply to the enclosing session, including corrections.
+  recordTurn(sessionId: string, metrics: RuntimeTurnUsageRecord): TurnCounters {
     const safeSessionId = text(sessionId);
     const turnId = text(metrics.turn_id) || randomUUID().replaceAll("-", "");
+    const owner = normalizeUsageOwner(metrics.upload_owner);
+    const input = Number(metrics.input_tokens ?? 0);
+    const output = Number(metrics.output_tokens ?? 0);
+    const calls = Number(metrics.api_calls ?? metrics.llm_calls ?? 0);
+    const toolsCalled = Number(metrics.tool_calls ?? 0);
     const startedAt = Number(metrics.started_at ?? Date.now() / 1_000);
     const tools = Array.isArray(metrics.tools) ? metrics.tools.map(parseObject) : [];
     const activations = Array.isArray(metrics.activations) ? metrics.activations.map(parseObject) : [];
-    this.database.transaction(() => {
+    return this.database.transaction(() => {
+      const previous = this.get<TurnCounters & { session_id: string; upload_owner: string }>(`
+        SELECT session_id, upload_owner, input_tokens, output_tokens, tool_calls, llm_calls
+        FROM turn_usage WHERE turn_id = ?
+      `, turnId);
+      if (previous && (previous.session_id !== safeSessionId || previous.upload_owner !== owner)) {
+        throw new Error("Cannot change the identity of a recorded turn");
+      }
       this.database.query(`
         INSERT INTO turn_usage
           (sequence, turn_id, upload_owner, credential_source, session_id, started_at, platform, bot_app_id, bot_id, bot_name,
@@ -179,7 +200,6 @@ export class UsageStore {
         VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(turn_id) DO UPDATE SET
           sequence = excluded.sequence,
-          session_id = excluded.session_id,
           credential_source = CASE WHEN excluded.credential_source = 'unknown'
             THEN turn_usage.credential_source ELSE excluded.credential_source END,
           started_at = excluded.started_at,
@@ -198,13 +218,12 @@ export class UsageStore {
           cache_read_input_tokens = excluded.cache_read_input_tokens,
           cache_creation_input_tokens = excluded.cache_creation_input_tokens
       `).run(
-        turnId, clippedText(metrics.upload_owner, 128) || "device", credentialSource(metrics.credential_source), safeSessionId, startedAt,
+        turnId, owner, credentialSource(metrics.credential_source), safeSessionId, startedAt,
         clippedText(metrics.platform, 64), clippedText(metrics.bot_app_id, 256),
         clippedText(metrics.bot_id, 256), clippedText(metrics.bot_name, 256),
         clippedText(metrics.provider, 128), clippedText(metrics.model, 256),
         text(metrics.status), Number(metrics.elapsed_ms ?? 0),
-        Number(metrics.api_calls ?? metrics.llm_calls ?? 0), Number(metrics.tool_calls ?? 0),
-        Number(metrics.input_tokens ?? 0), Number(metrics.output_tokens ?? 0),
+        calls, toolsCalled, input, output,
         Number(metrics.cache_read_input_tokens ?? 0),
         Number(metrics.cache_creation_input_tokens ?? 0),
       );
@@ -250,6 +269,12 @@ export class UsageStore {
         `).run(turnId, safeSessionId, startedAt, use.skill, use.module, use.source,
           use.team_skill_id ?? null, use.team_skill_version ?? null);
       }
+      return {
+        input_tokens: input - (previous?.input_tokens ?? 0),
+        output_tokens: output - (previous?.output_tokens ?? 0),
+        llm_calls: calls - (previous?.llm_calls ?? 0),
+        tool_calls: toolsCalled - (previous?.tool_calls ?? 0),
+      };
     })();
   }
 
@@ -478,14 +503,15 @@ export class UsageStore {
   }
 
   exportMediaUsageBatch(cutoff: number, limit: number, uploadOwner: string) {
-    return this.media.exportBatch(cutoff, limit, uploadOwner);
+    return this.media.exportBatch(cutoff, limit, normalizeUsageOwner(uploadOwner));
   }
 
   exportTurnUsageBatch(
     cutoff: number,
     limit = 200,
-    uploadOwner = "device",
+    owner = "device",
   ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
+    const uploadOwner = normalizeUsageOwner(owner);
     if (uploadOwner === "unattributed") return { turns: [], acknowledged_sequence: 0, has_more: false };
     const safeCutoff = Number.isFinite(cutoff) ? cutoff : Date.now() / 1_000 - 365 * 86_400;
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
@@ -571,15 +597,15 @@ export class UsageStore {
   }
 
   acknowledgeUsage(stream: UsageStream, sequence: number, owner = "device"): void {
-    this.progress.advance(stream, owner, sequence);
+    this.progress.advance(stream, normalizeUsageOwner(owner), sequence);
   }
 
   quarantineUsage(stream: UsageStream, sequence: number, owner: string, reason: string): void {
-    this.progress.quarantine(stream, owner, sequence, reason);
+    this.progress.quarantine(stream, normalizeUsageOwner(owner), sequence, reason);
   }
 
   turnUsageAcknowledgedSequence(owner = "device"): number | undefined {
-    return this.progress.current("turns", owner);
+    return this.progress.current("turns", normalizeUsageOwner(owner));
   }
 
   private all<T>(sql: string, ...bindings: SQLQueryBindings[]): T[] {

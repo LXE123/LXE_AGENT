@@ -211,7 +211,8 @@ describe("UsageStore", () => {
         tools: [], activations: [],
       });
 
-      const onTheHour = startedAt - (startedAt % 3_600);
+      // Both samples must remain inside the calendar window even late at night.
+      const onTheHour = startedAt - (startedAt % 3_600) - 86_400;
       const later = onTheHour + 2 * 3_600;
       // The fixtures are only meaningful if they land in different hours.
       expect(localHour(onTheHour)).not.toBe(localHour(later));
@@ -240,7 +241,8 @@ describe("UsageStore", () => {
         tools: [], activations: [],
       });
 
-      const onTheHour = startedAt - (startedAt % 3_600);
+      // Both samples must remain inside the calendar window even late at night.
+      const onTheHour = startedAt - (startedAt % 3_600) - 86_400;
       const later = onTheHour + 2 * 3_600;
       turn("turn-1", onTheHour);
       turn("turn-2", later);

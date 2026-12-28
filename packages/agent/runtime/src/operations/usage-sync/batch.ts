@@ -84,10 +84,13 @@ export async function uploadBatches(source: BatchSource, { store }: UsageSyncSer
     result.quarantined++;
   };
 
-  let limit = PAGE;
+  // A 413 lowers this round's ceiling. A 422 only narrows the next probe.
+  let batchLimit = PAGE;
+  let probeLimit: number | undefined;
   for (let attempt = 0; attempt < MAX_BATCHES; attempt++) {
     signal.throwIfAborted();
-    const { rows, more } = source.load(cutoff, limit, owner);
+    const { rows, more } = source.load(cutoff, probeLimit ?? batchLimit, owner);
+    probeLimit = undefined;
     if (!rows.length) { result.has_more = false; break; }
     const payload = pack(source, rows);
     result.has_more = true;
@@ -103,17 +106,16 @@ export async function uploadBatches(source: BatchSource, { store }: UsageSyncSer
         // Send a valid prefix first. Only skip an individually rejected row,
         // and never skip data on auth failure or incompatible schemas.
         if (error.status === 413 && payload.count > 1) {
-          limit = Math.ceil(payload.count / 2);
+          batchLimit = Math.ceil(payload.count / 2);
           continue;
         }
         const index = error.invalidRow;
         if (index === undefined || index < 0 || index >= payload.count) throw error;
         if (payload.count > 1) {
-          limit = Math.max(1, index);
+          probeLimit = Math.max(1, index);
           continue;
         }
         quarantine(payload.last, error.message);
-        limit = PAGE;
         continue;
       }
       signal.throwIfAborted();
@@ -127,7 +129,6 @@ export async function uploadBatches(source: BatchSource, { store }: UsageSyncSer
       });
     }
     if (!result.has_more) break;
-    limit = PAGE;
     await new Promise<void>(resolve => setTimeout(resolve, 0));
   }
   if (result.accepted_count) logger.info("data_sync_uploaded", { target: "cloud", stream, ...result });

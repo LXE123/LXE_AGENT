@@ -1,4 +1,5 @@
-import { sanitizeLogValue } from "@lxe/core";
+import { createLogger, sanitizeLogValue } from "@lxe/core";
+import { normalizeUsageOwner } from "../../statistics/usage-owner";
 import { nativeCloudFetch, readCloudReceipt } from "../../tooling/cloud-http";
 
 export type Environment = Record<string, string | undefined>;
@@ -20,10 +21,17 @@ export class UploadError extends Error {
   }
 }
 
-function retryAfter(value: string | null): number | undefined {
+const logger = createLogger("runtime.usage-sync");
+const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+
+function retryAfter(value: string | null, stream: keyof typeof endpoints): number | undefined {
   if (!value) return;
   const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
-  if (Number.isFinite(ms)) return Math.min(2_147_483_647, Math.max(1000, ms));
+  if (ms > MAX_RETRY_AFTER_MS) {
+    logger.warn("usage_retry_after_capped", { stream, delay_ms: MAX_RETRY_AFTER_MS });
+    return MAX_RETRY_AFTER_MS;
+  }
+  if (Number.isFinite(ms)) return Math.max(1000, ms);
 }
 
 // Only an indexed value error is evidence against a row. Missing fields, new
@@ -79,7 +87,7 @@ export class UsageTransport {
   ) {}
 
   get serverUrl() { return envText(this.env, "LXE_DATA_SERVER_URL").replace(/\/+$/, ""); }
-  get owner() { return envText(this.env, "LXE_USAGE_OWNER") || "device"; }
+  get owner() { return normalizeUsageOwner(this.env.LXE_USAGE_OWNER); }
   get enabled() {
     return envBoolean(this.env, "LXE_DATA_SERVER_ENABLED") && !!this.serverUrl && this.owner !== "unattributed";
   }
@@ -112,7 +120,7 @@ export class UsageTransport {
       throw new UploadError(
         "cloud data server returned HTTP " + response.status + ": " + sanitizeLogValue(raw.text),
         response.status,
-        response.status === 429 ? retryAfter(response.headers.get("Retry-After")) : undefined,
+        response.status === 429 ? retryAfter(response.headers.get("Retry-After"), kind) : undefined,
         response.status === 422 && !raw.truncated ? invalidRow(raw.text, kind === "turns" ? "turns" : "events") : undefined,
       );
     }

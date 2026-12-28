@@ -217,6 +217,38 @@ describe("UsageSyncService", () => {
       expect(store.exportTurnUsageBatch(0, 10, "account:a").turns).toHaveLength(0);
     } finally { await store.stop(); }
   });
+
+  test("long owner IDs sharing a prefix keep separate turn and media queues", async () => {
+    const store = await createStore("usage-long-owners-");
+    const prefix = "account:" + "x".repeat(120);
+    const a = prefix + "a", b = prefix + "b";
+    try {
+      for (const [id, owner] of [["one", a], ["two", b]] as const) {
+        await recordTurn(store, id, { owner: " " + owner });
+        store.recordMediaUsage({ turn_id: id, tool_call_id: "img", session_id: "s1", upload_owner: owner + " ",
+          created_at: Date.now() / 1000, kind: "image", provider: "openai", model: id, credential_source: "personal",
+          input_images: 0, generated_images: 1, duration_ms: 1, status: "success" });
+      }
+      await recordTurn(store, " one ", { owner: a });
+      await expect(recordTurn(store, " one ", { owner: b })).rejects.toThrow("identity");
+      const sent: string[] = [];
+      const sync = (owner: string) => schedulerFor(store, async (_, init) => {
+        const { turns, events } = JSON.parse(String(init!.body));
+        const rows = turns ?? events;
+        for (const row of rows) sent.push(turns ? "turn-" + row.turn_id : "image-" + row.model);
+        return receipt(rows);
+      }, { environment: { LXE_USAGE_OWNER: owner } }).syncDataServer();
+      expect((await sync(prefix)).uploaded).toBe(false);
+      await sync(" " + a + " ");
+      expect(sent.sort()).toEqual(["image-one", "turn-one"]);
+      expect((await sync(a)).uploaded).toBe(false);
+      expect(store.turnUsageAcknowledgedSequence(a + " ")).toBe(3);
+      await sync(b);
+      expect(sent.sort()).toEqual(["image-one", "image-two", "turn-one", "turn-two"]);
+      expect((await sync(b)).uploaded).toBe(false);
+    } finally { await store.stop(); }
+  });
+
   test("disabled sync schedules no work", async () => {
     const store = await createStore("lxe-usage-sync-disabled-");
     const clock = new ManualUsageSyncClock();
@@ -646,8 +678,50 @@ describe("UsageSyncService", () => {
     expect(uploads).toHaveLength(10);
     expect(clock.timeouts.map((timer) => timer.delayMs)).toContain(60_000);
     await scheduler.stop();
+    expect(uploads).toHaveLength(11);
+    expect(uploads.at(-1)?.body.turns).toMatchObject([{ sequence: 2_001 }]);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(2_001);
+    expect(clock.timeouts).toHaveLength(0);
     await store.stop();
   }, 15_000);
+
+  test("413 reduces the ceiling for one round, then the next round starts at the normal size", async () => {
+    const store = await createStore("usage-413-");
+    try {
+      seedTurnUsage(store, 600);
+      const sizes: number[] = [];
+      let limited = true;
+      const sync = schedulerFor(store, async (_, init) => {
+        const { turns } = JSON.parse(String(init!.body));
+        sizes.push(turns.length);
+        return limited && turns.length > 50 ? new Response("size", { status: 413 }) : receipt(turns);
+      });
+      expect(await sync.syncDataServer()).toMatchObject({ accepted_count: 400, has_more: true });
+      expect(sizes).toEqual([200, 100, 50, 50, 50, 50, 50, 50, 50, 50]);
+      limited = false;
+      expect(await sync.syncDataServer()).toMatchObject({ accepted_count: 200, has_more: false });
+      expect(sizes.at(-1)).toBe(200);
+    } finally { await store.stop(); }
+  });
+
+  test("422 probes restore the reduced 413 ceiling after isolating a rejected row", async () => {
+    const store = await createStore("usage-413-422-");
+    try {
+      seedTurnUsage(store, 200);
+      const sizes: number[] = [];
+      const sync = schedulerFor(store, async (_, init) => {
+        const { turns } = JSON.parse(String(init!.body));
+        sizes.push(turns.length);
+        if (turns.length > 50) return new Response("size", { status: 413 });
+        const i = turns.findIndex((t: { sequence: number }) => t.sequence === 3);
+        return i < 0 ? receipt(turns) : Response.json({ detail: [{
+          loc: ["body", "chat", "turns", i, "input_tokens"], type: "greater_than_equal",
+        }] }, { status: 422 });
+      });
+      expect(await sync.syncDataServer()).toMatchObject({ accepted_count: 199, quarantined: 1, has_more: false });
+      expect(sizes).toEqual([200, 100, 50, 2, 50, 1, 50, 50, 50, 47]);
+    } finally { await store.stop(); }
+  });
 
   test("keeps data ticks single-flight and performs one coalesced rerun", async () => {
     const store = await createStore("lxe-maintenance-single-flight-");
@@ -1020,8 +1094,33 @@ test("independent retries respect Retry-After and keep both failure diagnostics"
     expect(seen).toEqual(["turns", "media", "turns"]);
     await sync.stop();
     expect(clock.timeouts).toHaveLength(0);
+    expect(seen).toEqual(["turns", "media", "turns"]);
     const oneShot = schedulerFor(store, async url => new Response(String(url).includes("media-usage") ? "media outage" : "turn outage", { status: 503 }));
     await expect(oneShot.syncDataServer()).rejects.toThrow(/turn outage[\s\S]+media outage/);
+  } finally { await sync.stop(); await store.stop(); }
+});
+
+test.each([
+  ["9999999", 86_400_000],
+  [new Date(Date.now() + 3 * 86_400_000).toUTCString(), 86_400_000],
+  ["invalid", 30_000],
+] as const)("Retry-After %s uses bounded backoff even on shutdown", async (header, expected) => {
+  const store = await createStore("usage-429-");
+  const clock = new ManualUsageSyncClock();
+  let requests = 0;
+  const sync = schedulerFor(store, async () => {
+    requests++;
+    return new Response("limited", { status: 429, headers: { "Retry-After": header } });
+  }, { clock });
+  try {
+    await recordTurn(store, "a");
+    await sync.start();
+    await clock.fireTimeout();
+    expect(clock.timeouts.map(timer => timer.delayMs)).toEqual([expected]);
+    await clock.fireInterval();
+    await sync.stop();
+    expect(requests).toBe(1);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
   } finally { await sync.stop(); await store.stop(); }
 });
 

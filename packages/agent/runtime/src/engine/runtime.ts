@@ -1,4 +1,5 @@
 import { directoryRevisions, latestPromptState, sameTools, withMcpDirectory } from "./prompt-state";
+import { normalizeUsageOwner } from "../statistics/usage-owner";
 import { TurnStatistics } from "../statistics/turn-statistics";
 import type { SessionTitleService } from "../state/session-title";
 import { ExecutionPaths } from "../permissions/execution-paths";
@@ -383,7 +384,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         });
       } catch (error) { this.logger.warn("context_display_persist_failed", { error }); }
     };
-    const uploadOwner = String(this.options.environment?.LXE_USAGE_OWNER ?? "").trim() || "device";
+    const uploadOwner = normalizeUsageOwner(this.options.environment?.LXE_USAGE_OWNER);
     let usageRecorded = false;
     const accountedMessages = new Set<string>();
     const accountMessage = (message: AssistantMessage): void => {

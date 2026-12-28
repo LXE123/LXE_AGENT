@@ -3,7 +3,8 @@ import type { Database } from "bun:sqlite";
 import { mediaUsageSchema } from "@lxe/protocol/media-usage";
 import type { JsonObject } from "@lxe/protocol";
 import type { MediaUsageRecord } from "../engine/types";
-import { allPrepared, clippedText, parseObject } from "./sql";
+import { normalizeUsageOwner } from "../statistics/usage-owner";
+import { allPrepared, parseObject } from "./sql";
 import type { UsageProgress } from "./usage-progress";
 
 const imageCounters = mediaUsageSchema.pick({ usage: true, svg_usage: true });
@@ -73,7 +74,7 @@ export class MediaUsageStore {
       );
       if (result.changes) this.database.query(`
         INSERT INTO media_usage_uploads(turn_id, tool_call_id, upload_owner) VALUES (?, ?, ?)
-      `).run(record.turn_id, record.tool_call_id, clippedText(record.upload_owner, 128) || "device");
+      `).run(record.turn_id, record.tool_call_id, normalizeUsageOwner(record.upload_owner));
     })();
   }
 

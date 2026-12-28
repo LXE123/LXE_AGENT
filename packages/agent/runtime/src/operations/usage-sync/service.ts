@@ -10,11 +10,12 @@ import { systemClock, type UsageSyncClock, type UsageSyncServiceOptions } from "
 export type { UsageSyncClock } from "./types";
 const logger = createLogger("runtime.usage-sync");
 const PERIOD = 600_000;
+type ScheduleReason = "backlog" | "retry";
 
 // Each stream owns its flight and retry clock. A regular tick cannot bypass a
 // Retry-After, and a slow media upload never delays the next turn batch.
 class StreamTask {
-  private pending?: unknown;
+  private pending: { timer: unknown; reason: ScheduleReason } | undefined;
   private flight: Promise<UploadResult> | undefined;
   private again = false;
   private failures = 0;
@@ -29,12 +30,13 @@ class StreamTask {
     void this.run().catch(() => { /* Logged with its stream in run(). */ });
   }
 
-  private schedule(ms: number) {
+  private schedule(reason: ScheduleReason, ms: number) {
     if (this.signal.aborted) return;
-    this.pending = this.clock.setTimeout(() => {
+    const timer = this.clock.setTimeout(() => {
       this.pending = undefined;
       this.tick();
     }, ms);
+    this.pending = { timer, reason };
   }
 
   run(): Promise<UploadResult> {
@@ -42,7 +44,7 @@ class StreamTask {
     this.clear();
     const work = uploadBatches(this.source, this.options, this.transport, this.signal).then(result => {
       this.failures = 0;
-      if (result.has_more) this.schedule(60_000);
+      if (result.has_more) this.schedule("backlog", 60_000);
       return result;
     }).catch(error => {
       if (!this.signal.aborted) {
@@ -51,7 +53,7 @@ class StreamTask {
         const delay = status === 401 || status === 403 || status === 422 || status === 404 || status === 405
           ? PERIOD : error instanceof UploadError ? error.retryMs ?? backoff : backoff;
         logger.warn("data_sync_failed", { stream: this.source.stream, status, delay_ms: delay, error });
-        this.schedule(delay);
+        this.schedule("retry", delay);
       }
       throw error;
     }).finally(() => {
@@ -65,12 +67,13 @@ class StreamTask {
   async flush() {
     // Drain an existing request, then check for rows added while it was in flight.
     if (this.flight) await this.flight;
-    if (this.pending === undefined && !this.signal.aborted) await this.run();
+    // Skip the backlog pause on shutdown, but respect failures and rate limits.
+    if (this.pending?.reason !== "retry" && !this.signal.aborted) await this.run();
   }
 
   clear() {
     this.again = false;
-    if (this.pending !== undefined) this.clock.clearTimeout(this.pending);
+    if (this.pending !== undefined) this.clock.clearTimeout(this.pending.timer);
     this.pending = undefined;
   }
 }
