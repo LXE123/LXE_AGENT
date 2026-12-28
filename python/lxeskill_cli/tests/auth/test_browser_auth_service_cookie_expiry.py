@@ -25,11 +25,10 @@ def _valid_private_amz_cookies() -> list[dict[str, object]]:
     return [
         _cookie("PHPSESSID", NOW_TS + 600),
         _cookie("signed", NOW_TS + 600),
-        _cookie("route", -1),
     ]
 
 
-def test_private_amz_required_cookies_are_valid_when_fresh(monkeypatch) -> None:
+def test_private_amz_session_is_valid_without_route(monkeypatch) -> None:
     monkeypatch.setattr(service.time, "time", lambda: NOW_TS)
     payload = _private_amz_payload(*_valid_private_amz_cookies())
 
@@ -40,7 +39,7 @@ def test_private_amz_required_cookies_are_valid_when_fresh(monkeypatch) -> None:
     ) == []
 
 
-@pytest.mark.parametrize("missing", ["PHPSESSID", "signed", "route"])
+@pytest.mark.parametrize("missing", ["PHPSESSID", "signed"])
 def test_private_amz_required_cookies_report_missing_cookie(monkeypatch, missing) -> None:
     monkeypatch.setattr(service.time, "time", lambda: NOW_TS)
     cookies = [
@@ -57,10 +56,11 @@ def test_private_amz_required_cookies_report_missing_cookie(monkeypatch, missing
     ) == [f"{missing}(missing)"]
 
 
-def test_expired_optional_member_cookies_do_not_invalidate_private_amz_session(monkeypatch) -> None:
+def test_expired_optional_cookies_do_not_invalidate_private_amz_session(monkeypatch) -> None:
     monkeypatch.setattr(service.time, "time", lambda: NOW_TS)
     payload = _private_amz_payload(
         *_valid_private_amz_cookies(),
+        _cookie("route", NOW_TS - 1),
         _cookie("MABANG_ERP_PRO_MEMBERINFO_LOGIN_COOKIE", NOW_TS - 1),
         _cookie("MABANG_ERP_PRO_MEMBERINFO_LOGIN_PLUS", NOW_TS - 1),
     )
@@ -95,14 +95,23 @@ def test_private_amz_required_cookies_report_cookie_expiring_within_skew(monkeyp
     ) == ["signed(expires_soon)"]
 
 
-def test_private_amz_required_cookies_reject_empty_session_cookie_value(monkeypatch) -> None:
+def test_private_amz_required_cookies_accept_session_cookie_with_value(monkeypatch) -> None:
     monkeypatch.setattr(service.time, "time", lambda: NOW_TS)
-    cookies = _valid_private_amz_cookies()
-    cookies[2] = _cookie("route", -1, value="")
-    payload = _private_amz_payload(*cookies)
+    payload = _private_amz_payload(_cookie("PHPSESSID", NOW_TS + 600), _cookie("signed", -1))
 
     assert service._invalid_cookie_status_labels_for_host(
         payload,
         service.PRIVATE_AMZ_HOST,
         service.PRIVATE_AMZ_REQUIRED_COOKIE_NAMES,
-    ) == ["route(value_missing)"]
+    ) == []
+
+
+def test_private_amz_required_cookies_reject_empty_session_cookie_value(monkeypatch) -> None:
+    monkeypatch.setattr(service.time, "time", lambda: NOW_TS)
+    payload = _private_amz_payload(_cookie("PHPSESSID", NOW_TS + 600), _cookie("signed", -1, value=""))
+
+    assert service._invalid_cookie_status_labels_for_host(
+        payload,
+        service.PRIVATE_AMZ_HOST,
+        service.PRIVATE_AMZ_REQUIRED_COOKIE_NAMES,
+    ) == ["signed(value_missing)"]

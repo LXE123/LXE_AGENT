@@ -293,7 +293,7 @@ Bun 和 pytest 表中的时间取测试工具输出的中位数。清理后的�
 
 ### 发生过失败又改动的用例
 
-核对本地和 CI 记录后，有 7 个曾失败的用例名在清理后不再出现。逐项检查它们保护的行为。
+核对本地和 CI 记录后，计时对照时有 7 个曾失败的用例名不再出现。下表记录各自保护的行为和后续调整。
 
 | 用例 | 处理 |
 | --- | --- |
@@ -301,7 +301,7 @@ Bun 和 pytest 表中的时间取测试工具输出的中位数。清理后的�
 | [control-scale.test.ts](../../apps/dashboard/test/control-scale.test.ts)，2 项 | 合并为一处检查共享控件确实使用四档高度，其他源码只能引用规定尺寸。 |
 | [input-assets.test.ts](../../apps/desktop/test/input-assets.test.ts)，1 项 | 分别检查业务错误和下层管道行为，避免让 stdout、stderr 争先。 |
 | [router.test.ts](../../apps/gateway/test/orchestration/router.test.ts)，1 项 | 改为直接检查无法追加消息时按照各自路由排队。 |
-| [test_browser_auth_service_cookie_expiry.py](../../python/lxeskill_cli/tests/auth/test_browser_auth_service_cookie_expiry.py)，1 项 | 有效会话的重复样本由同文件的完整用例覆盖，仍检查失效和过期。 |
+| [test_browser_auth_service_cookie_expiry.py](../../python/lxeskill_cli/tests/auth/test_browser_auth_service_cookie_expiry.py)，1 项 | 计时对照时移除了重复的有效会话样本。[#396](https://github.com/LXE123/LXE_AGENT/pull/396) 将它改为单独检查没有固定过期时间的 `signed` Cookie，合入最新主分支后保留这项测试。 |
 
 ## 有效测试（good tests）
 
@@ -325,7 +325,7 @@ Bun 和 pytest 表中的时间取测试工具输出的中位数。清理后的�
 | [renderer.test.ts](../../apps/dashboard/test/behavior/renderer.test.ts) · `Chromium renderer behavior: conversation-content` | 缺少宽高但有 viewBox 的 SVG 图片解码成功后，仍须有实际显示尺寸。 | [#340](https://github.com/LXE123/LXE_AGENT/pull/340) |
 | [deepseek-images.test.ts](../../packages/agent/runtime/test/providers/deepseek-images.test.ts) · `release its exclusive lock handle` | Windows 上，图片缓存必须等待另一个写入进程释放文件锁。 | [#270](https://github.com/LXE123/LXE_AGENT/pull/270) |
 | [test_skill_creator.py](../../python/lxeskill_cli/tests/lxeskill/test_skill_creator.py) · `test_creator_and_validator_support_chinese_skill_names` | 中文技能名原先无法通过校验。三个旧验证器会拒绝的输入都必须可创建。 | [#389](https://github.com/LXE123/LXE_AGENT/pull/389) |
-| [test_browser_auth_service_cookie_expiry.py](../../python/lxeskill_cli/tests/auth/test_browser_auth_service_cookie_expiry.py) · `test_expired_optional_member_cookies` | 不需要的会员 Cookie 过期，不应使可用的马帮会话失效。 | [#393](https://github.com/LXE123/LXE_AGENT/pull/393) |
+| [test_browser_auth_service_cookie_expiry.py](../../python/lxeskill_cli/tests/auth/test_browser_auth_service_cookie_expiry.py) · `test_expired_optional_cookies` | 可选的会员 Cookie 或 `route` 过期，不应使可用的马帮会话失效。 | [#393](https://github.com/LXE123/LXE_AGENT/pull/393)、[#396](https://github.com/LXE123/LXE_AGENT/pull/396) |
 | [test_browser_auth_service_locking.py](../../python/lxeskill_cli/tests/auth/test_browser_auth_service_locking.py) · `test_three_concurrent_ensure_calls_start_one_refresh` | 三路认证只应刷新一次。#322 报告过的文件锁权限错误已在本轮 Windows 对照实验中复现。 | [#322](https://github.com/LXE123/LXE_AGENT/pull/322) · [#322 作业](https://github.com/LXE123/LXE_AGENT/actions/runs/48892923940/job/150363896006) |
 | [test_filesystem_paths.py](../../python/lxeskill_cli/tests/infra/test_filesystem_paths.py) · `test_lock_through_symlink_parent_contends_with_real_path` | 目录链接和真实目录必须竞争同一把锁。 | [8aefd3bb](https://github.com/LXE123/LXE_AGENT/commit/8aefd3bbd8d131993f3193ca3acdd28b20769816) |
 | [test_mabang_stock_sku_export.py](../../python/lxeskill_cli/tests/mabang/test_mabang_stock_sku_export.py) · `test_repeat_stock_sku_download_preserves_mode` | 再次下载 SKU 库存时保留文件权限。 | [8aefd3bb](https://github.com/LXE123/LXE_AGENT/commit/8aefd3bbd8d131993f3193ca3acdd28b20769816) |

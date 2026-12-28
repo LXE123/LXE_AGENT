@@ -76,7 +76,8 @@ BROWSER_AUTH_HEADLESS=0 uv run --frozen python -m browser_auth_service.main refr
 若 Chromium 返回已实测的 `Network.getResponseBody: No resource with given identifier found` 错误，
 保留原始诊断，并额外要求有效的 ERP 会员 Cookie 才继续；其他响应读取错误直接报错。
 库存 SKU 页面加载后每 250 毫秒检查一次，最多等待 12 秒。主站会话有效且 `private-amz` 的
-`PHPSESSID`、`signed`、`route` 齐全时就继续。会员 Cookie 可能只在主站下发，
+`PHPSESSID` 和 `signed` 均有效时就继续。`route` 可选，有效时仍随匹配域的请求发送。
+会员 Cookie 可能只在主站下发，
 `private-amz` 上的 `MABANG_ERP_PRO_MEMBERINFO_LOGIN_COOKIE` 和 `MABANG_ERP_PRO_MEMBERINFO_LOGIN_PLUS`
 有就保留，缺少时不阻断认证。
 FBA 仍等待目标域的 `freeToken`，WMS 跳转和最后 1 秒等待保持原样。
