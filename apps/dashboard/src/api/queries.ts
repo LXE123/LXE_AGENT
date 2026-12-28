@@ -1,5 +1,5 @@
 import { clearResetStreams } from "../features/sessions/context-display";
-import type { ApprovalDecision, DesktopConversationActivityPayload, PermissionMode, SubmitUserQuestionAnswer, UserSkillPayload } from "@lxe/desktop-protocol";
+import type { ApprovalDecision, DesktopConversationActivityPayload, PermissionMode, SubmitUserQuestionAnswer, UsageCredentialSource, UserSkillPayload } from "@lxe/desktop-protocol";
 import {
   keepPreviousData,
   queryOptions,
@@ -369,9 +369,9 @@ export function useConversationActivityQuery(sessionId: string, enabled = true) 
 }
 
 export type ActivityTab = "models" | "skills" | "images";
-export type ImageSource = "all" | "personal" | "company";
+export type UsageSource = "all" | UsageCredentialSource;
 
-export function useActivityQuery(tab: ActivityTab, days: number, source: ImageSource, enabled: boolean) {
+export function useActivityQuery(tab: ActivityTab, days: number, source: UsageSource, enabled: boolean) {
   const refresh = {
     enabled,
     refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
@@ -383,15 +383,14 @@ export function useActivityQuery(tab: ActivityTab, days: number, source: ImageSo
     queryFn: () => callDashboard({ operation: "stats.summary", input: { days } }),
   });
   const key = dashboardQueryKeys.stats.byType(tab, days);
+  const input = source === "all" ? { days } : { days, credential_source: source };
   const detail = useQuery({
     ...refresh,
-    queryKey: tab === "images" ? [...key, source] : key,
+    queryKey: tab === "skills" ? key : [...key, source],
     queryFn: async () => {
       switch (tab) {
-        case "models": return { tab, ...await callDashboard({ operation: "stats.models", input: { days } }) };
-        case "images": return { tab, ...await callDashboard({
-          operation: "stats.images", input: source === "all" ? { days } : { days, credential_source: source },
-        }) };
+        case "models": return { tab, ...await callDashboard({ operation: "stats.models", input }) };
+        case "images": return { tab, ...await callDashboard({ operation: "stats.images", input }) };
         case "skills": return { tab, ...await callDashboard({ operation: "stats.skills.list", input: { days } }) };
       }
     },

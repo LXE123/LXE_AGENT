@@ -811,3 +811,77 @@ test("unconfirmed identity withholds inventory and a rejected inventory never bl
   }
   await store.stop();
 });
+
+test("independent image ACKs preserve the caller, redact local IDs and survive a lost response", async () => {
+  const store = await createStore("lxe-image-ack-");
+  try {
+    const now = Date.now() / 1000;
+    await store.recordTurn("s1", { turn_id: "turn", credential_source: "company", upload_owner: "account:a",
+      started_at: now, status: "completed", elapsed_ms: 2, input_tokens: 5, output_tokens: 9,
+      tool_calls: 1, api_calls: 1, tools: [], activations: [] });
+    const row = {
+      turn_id: "turn", tool_call_id: "secret-tool/1", upload_owner: "account:a",
+      session_id: "private-session", created_at: now, kind: "image", credential_source: "personal",
+      provider: "openai", model: "image", input_images: 0, generated_images: 2, duration_ms: 100, status: "success",
+      usage: { total_tokens: 12, input_tokens_details: { text_tokens: 5, image_tokens: 0 } },
+    } as const;
+    store.recordMediaUsage(row);
+    store.recordMediaUsage({ ...row, tool_call_id: "secret-tool/2", credential_source: "company", status: "error" });
+    store.recordMediaUsage({ ...row, turn_id: "other", upload_owner: "account:b" });
+    const db = new Database(store.path);
+    db.run("UPDATE media_usage SET usage_json=json_set(usage_json, '$.usage.prompt', 'forbidden')");
+    db.close();
+    const attempts: any[] = [];
+    const sync = schedulerFor(store, async (_url, init) => {
+      const batch = JSON.parse(String(init?.body));
+      attempts.push(batch);
+      if (batch.images && attempts.length === 2) throw Error("lost response");
+      return Response.json({ status: "ok", accepted_count: (batch.images ?? batch.turns).length,
+        accepted_through_sequence: (batch.images ?? batch.turns).at(-1).sequence });
+    }, { environment: { LXE_USAGE_OWNER: "account:a" } });
+    await expect(sync.syncDataServer()).rejects.toThrow("lost response");
+    expect(attempts[0].turns[0].credential_source).toBe("company");
+    expect(attempts[1].images).toMatchObject([
+      { credential_source: "personal", generated_images: 2, usage: row.usage },
+      { credential_source: "company", status: "error" },
+    ]);
+    const [one, two] = attempts[1].images;
+    expect(one.event_id).toMatch(/^[0-9a-f]{64}$/);
+    expect(one.event_id).not.toBe(two.event_id);
+    expect(JSON.stringify(attempts[1])).not.toMatch(/private-session|secret-tool|forbidden|account:|turn_id/);
+    await expect(sync.syncDataServer()).resolves.toMatchObject({ uploaded: true, image_usage: { accepted_count: 2 } });
+    expect(attempts[2]).toEqual(attempts[1]);
+    await expect(sync.syncDataServer()).resolves.toMatchObject({ uploaded: false });
+    expect(attempts).toHaveLength(3);
+    expect(store.exportImageUsageBatch("https://cloud.example", 0, 200, "account:b")).toHaveLength(1);
+    expect(store.exportImageUsageBatch("https://another.example", 0, 200, "account:a")).toEqual(attempts[1].images);
+    expect(store.exportImageUsageBatch("https://cloud.example", 0, 200, "unattributed")).toHaveLength(0);
+  } finally { await store.stop(); }
+});
+
+test("a rejected chat upload does not block images and invalid image ACKs never advance the cursor", async () => {
+  const store = await createStore("lxe-image-batches-");
+  try {
+    await recordTurn(store, "turn");
+    for (let i = 0; i < 201; i++) {
+      store.recordMediaUsage({
+        turn_id: "turn", tool_call_id: String(i), session_id: "s1", created_at: Date.now() / 1000,
+        kind: "image", credential_source: "personal", provider: "volcengine", model: "seedream",
+        input_images: 1, generated_images: 1, duration_ms: 8, status: "success",
+      });
+    }
+    const sizes: number[] = [];
+    const sync = schedulerFor(store, async (_url, init) => {
+      const { images } = JSON.parse(String(init?.body));
+      if (!images) return Response.json({ detail: "unsupported" }, { status: 422 });
+      sizes.push(images.length);
+      return Response.json({ status: "ok", accepted_count: images.length,
+        accepted_through_sequence: sizes.length === 1 ? 999 : images.at(-1).sequence });
+    });
+    await expect(sync.syncDataServer()).rejects.toThrow("422");
+    await expect(sync.syncDataServer()).rejects.toThrow("422");
+    expect(sizes).toEqual([200, 200, 1]);
+    expect(store.exportImageUsageBatch("https://cloud.example", 0, 200, "device")).toHaveLength(0);
+    expect(store.exportTurnUsageBatch("https://cloud.example", 0).turns).toHaveLength(1);
+  } finally { await store.stop(); }
+});

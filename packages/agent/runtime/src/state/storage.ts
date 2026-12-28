@@ -1290,11 +1290,11 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return this.usage().activitySummary(days);
   }
 
-  modelUsageStats(days: number): JsonObject {
-    return this.usage().modelUsageStats(days);
+  modelUsageStats(days: number, source?: RuntimeTurnUsageRecord["credential_source"]): JsonObject {
+    return this.usage().modelUsageStats(days, source);
   }
 
-  imageUsageStats(days: number, source?: "personal" | "company"): JsonObject {
+  imageUsageStats(days: number, source?: RuntimeTurnUsageRecord["credential_source"]): JsonObject {
     return this.usage().imageUsageStats(days, source);
   }
 
@@ -1324,6 +1324,14 @@ export class SqliteRuntimeStore implements RuntimeStore {
 
   nextInventoryRevision(): { installation_id: string; revision: number } {
     return this.usage().nextInventoryRevision();
+  }
+
+  exportImageUsageBatch(targetUrl: string, cutoff: number, limit: number, uploadOwner: string) {
+    return this.usage().exportImageUsageBatch(targetUrl, cutoff, limit, uploadOwner);
+  }
+
+  acknowledgeImageUsage(targetUrl: string, sequence: number, uploadOwner: string): void {
+    this.usage().acknowledgeImageUsage(targetUrl, sequence, uploadOwner);
   }
 
   exportTurnUsageBatch(

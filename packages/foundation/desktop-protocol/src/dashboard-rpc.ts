@@ -456,10 +456,12 @@ export type ToolStatPayload = {
   last_used_at: number;
 };
 
+export type UsageCredentialSource = "personal" | "company" | "unknown";
+
 export type ImageStatPayload = {
   provider: string;
   model: string;
-  credential_source: "personal" | "company";
+  credential_source: UsageCredentialSource;
   calls: number;
   errors: number;
   duration_ms: number;
@@ -659,8 +661,8 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
     skill_uses: number;
     generated_images: number;
   } };
-  "stats.models": { input: { days?: number }; result: ModelStatsPayload };
-  "stats.images": { input: { days?: number; credential_source?: ImageStatPayload["credential_source"] }; result: ImageStatsPayload };
+  "stats.models": { input: { days?: number; credential_source?: UsageCredentialSource }; result: ModelStatsPayload };
+  "stats.images": { input: { days?: number; credential_source?: UsageCredentialSource }; result: ImageStatsPayload };
   "stats.skills.list": { input: { days?: number }; result: ApiList<SkillStatPayload> & ActivityPeriod & {
     daily: SkillUsageDetailPayload["daily"];
   } };
@@ -1100,17 +1102,17 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
         name: textValue(input.name, `${operation}.name`)!,
         enabled: booleanValue(input.enabled, `${operation}.enabled`),
       } };
+    case "stats.models":
     case "stats.images":
       exactKeys(input, ["days", "credential_source"], `${operation}.input`);
-      if (input.credential_source !== undefined && input.credential_source !== "personal" && input.credential_source !== "company") {
-        return rpcError(`${operation}.credential_source must be personal or company`);
+      if (input.credential_source !== undefined && input.credential_source !== "personal" && input.credential_source !== "company" && input.credential_source !== "unknown") {
+        return rpcError(`${operation}.credential_source must be personal, company or unknown`);
       }
       return { operation, input: {
         days: integerValue(input.days, `${operation}.days`, 30, 1, 365),
         ...(input.credential_source === undefined ? {} : { credential_source: input.credential_source }),
       } };
     case "stats.summary":
-    case "stats.models":
     case "stats.overview":
     case "stats.skills.list":
     case "stats.tools.list":

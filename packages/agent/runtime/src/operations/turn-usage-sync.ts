@@ -228,7 +228,7 @@ export class TurnUsageSyncService {
       this.lastInventory = undefined;
       this.inventoryRevision = snapshot.revision;
       const body = JSON.stringify({ protocol_version: 1, team_skill_inventory: snapshot });
-      await this.uploadTurnUsageBatch({ name: "cloud", serverUrl }, body, 0, 0);
+      await this.uploadUsageBatch({ name: "cloud", serverUrl }, body, 0, 0);
       if (snapshot.revision === this.inventoryRevision) this.lastInventory = signature;
     };
     const task = run().catch(error => {
@@ -248,9 +248,20 @@ export class TurnUsageSyncService {
     if (this.backlogTimer !== undefined) this.clock.clearTimeout(this.backlogTimer);
     this.backlogTimer = undefined;
     try {
-      const result = await this.syncTurnUsageTarget({ name: "cloud", serverUrl }, uploadOwner);
+      const target = { name: "cloud", serverUrl } as const;
+      // Finish both streams before retrying. A rejected batch cannot starve the other stream.
+      const [turns, images] = await Promise.allSettled([
+        this.syncTurnUsageTarget(target, uploadOwner),
+        this.syncImageUsageTarget(target, uploadOwner),
+      ]);
+      if (turns.status === "rejected") throw turns.reason;
+      if (images.status === "rejected") throw images.reason;
       this.uploadFailures = 0;
-      return result;
+      if (!images.value.accepted_count) return turns.value;
+      return {
+        ...(turns.value.uploaded ? turns.value : { uploaded: true, target: target.name }),
+        image_usage: images.value, has_more: Boolean(turns.value.has_more || images.value.has_more),
+      };
     }
     catch (error) {
       // The server checks each attempt; a previous refusal must not latch locally.
@@ -306,7 +317,7 @@ export class TurnUsageSyncService {
       }
       const lastSequence = Number(turns.at(-1)?.sequence ?? 0);
       const legacyBody = () => JSON.stringify({ ...envelope, turns: exported.turns.slice(0, turns.length).map(legacyTurn) });
-      const acknowledged = await this.uploadTurnUsageBatch(target, body, turns.length, lastSequence, hasHints ? legacyBody : undefined);
+      const acknowledged = await this.uploadUsageBatch(target, body, turns.length, lastSequence, hasHints ? legacyBody : undefined);
       this.options.store.acknowledgeTurnUsage(target.serverUrl, acknowledged.acceptedThroughSequence, uploadOwner);
       acceptedCount += acknowledged.acceptedCount;
       acceptedThroughSequence = acknowledged.acceptedThroughSequence;
@@ -341,10 +352,39 @@ export class TurnUsageSyncService {
     return result;
   }
 
-  private async uploadTurnUsageBatch(
+  private async syncImageUsageTarget(target: DataServerTarget, owner: string) {
+    const cutoff = Date.now() / 1_000 - TURN_USAGE_RETENTION_SECONDS;
+    let acceptedCount = 0;
+    for (let batch = 0; batch < TURN_USAGE_MAX_BATCHES_PER_RUN; batch++) {
+      const rows = this.options.store.exportImageUsageBatch(target.serverUrl, cutoff, TURN_USAGE_BATCH_LIMIT + 1, owner);
+      if (!rows.length) break;
+      const images = rows.slice(0, TURN_USAGE_BATCH_LIMIT);
+      let body = JSON.stringify({ protocol_version: 1, images });
+      while (Buffer.byteLength(body) > TURN_USAGE_BATCH_TARGET_BYTES) {
+        if (images.length === 1) throw new DataServerUploadError(target.name, "image usage record exceeds 1 MiB client batch limit");
+        images.length = Math.ceil(images.length / 2);
+        body = JSON.stringify({ protocol_version: 1, images });
+      }
+      const ack = await this.uploadUsageBatch(target, body, images.length, images.at(-1)!.sequence);
+      this.options.store.acknowledgeImageUsage(target.serverUrl, ack.acceptedThroughSequence, owner);
+      acceptedCount += ack.acceptedCount;
+      this.logger.info("image_usage_batch_uploaded", {
+        target: target.name, accepted_count: ack.acceptedCount,
+        accepted_through_sequence: ack.acceptedThroughSequence, batch_bytes: ack.batchBytes,
+      });
+      if (rows.length === images.length) break;
+      if (batch + 1 === TURN_USAGE_MAX_BATCHES_PER_RUN) {
+        this.scheduleBacklogSync();
+        return { accepted_count: acceptedCount, has_more: true };
+      }
+    }
+    return { accepted_count: acceptedCount, has_more: false };
+  }
+
+  private async uploadUsageBatch(
     target: DataServerTarget,
     body: string,
-    turnCount: number,
+    recordCount: number,
     lastSequence: number,
     legacyBody?: () => string,
   ): Promise<{ acceptedCount: number; acceptedThroughSequence: number; batchBytes: number }> {
@@ -402,7 +442,8 @@ export class TurnUsageSyncService {
       }
       const acceptedCount = Number(payload.accepted_count);
       const acceptedThroughSequence = Number(payload.accepted_through_sequence);
-      if (!Number.isSafeInteger(acceptedCount) || acceptedCount !== turnCount ||
+      if ((payload.status !== undefined && payload.status !== "ok") ||
+        !Number.isSafeInteger(acceptedCount) || acceptedCount !== recordCount ||
         !Number.isSafeInteger(acceptedThroughSequence) || acceptedThroughSequence !== lastSequence) {
         throw new DataServerUploadError(target.name, `${target.name} data server returned an invalid ACK: ${sanitizeLogValue(raw.text)}`, undefined);
       }

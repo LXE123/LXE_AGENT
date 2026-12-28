@@ -80,7 +80,7 @@ describe("UsageStore", () => {
     }
   });
 
-  test("media calls persist independently, deduplicate per turn and nested ID, and stay local", () => {
+  test("media calls persist independently, deduplicate per turn and nested ID, and upload separately", () => {
     const database = usageDatabase();
     try {
       const store = new UsageStore(database);
@@ -124,12 +124,53 @@ describe("UsageStore", () => {
       });
       const batch = store.exportTurnUsageBatch("https://cloud.example", call.created_at - 1, 10);
       expect(batch.turns).toHaveLength(1);
-      for (const field of ["image-model", "credential_source", "generated_images", "input_tokens_details"]) {
+      expect(batch.turns[0]!.credential_source).toBe("unknown");
+      for (const field of ["image-model", "generated_images", "input_tokens_details"]) {
         expect(JSON.stringify(batch.turns)).not.toContain(field);
       }
     } finally {
       database.close(true);
     }
+  });
+
+  test("legacy image backfill uses only matching turns, regardless of prior turn ACKs", () => {
+    const db = usageDatabase();
+    try {
+      const store = new UsageStore(db);
+      const owner = "account:original";
+      const turn = {
+        turn_id: "known", upload_owner: owner, started_at: startedAt, status: "completed",
+        elapsed_ms: 40, api_calls: 1, tool_calls: 1, tools: [], activations: [], input_tokens: 4, output_tokens: 2,
+      };
+      store.recordTurn("s", turn);
+      const row = {
+        session_id: "s", turn_id: "known", tool_call_id: "1", created_at: startedAt,
+        provider: "openai", model: "image", kind: "image", credential_source: "personal",
+        input_images: 1, generated_images: 3, status: "success", duration_ms: 15,
+      } as const;
+      store.recordMediaUsage(row);
+      store.recordMediaUsage({ ...row, tool_call_id: "2", session_id: "other" });
+      store.recordMediaUsage({ ...row, turn_id: "orphan" });
+      store.exportTurnUsageBatch("server", 0, 10, owner);
+      store.acknowledgeTurnUsage("server", 1, owner);
+      db.exec("DROP TABLE image_usage_uploads; DROP TABLE image_usage_sync_cursors; ALTER TABLE turn_usage DROP COLUMN credential_source;");
+      UsageStore.migrate(db);
+      expect(store.exportTurnUsageBatch("server", 0, 10, owner).turns).toHaveLength(0);
+      expect(store.exportImageUsageBatch("server", 0, 10, "device")).toHaveLength(0);
+      expect(store.exportImageUsageBatch("server", 0, 10, "account:other")).toHaveLength(0);
+      const images = store.exportImageUsageBatch("server", 0, 10, owner);
+      expect(images).toMatchObject([{ credential_source: "personal", generated_images: 3 }]);
+      store.acknowledgeImageUsage("server", images[0]!.sequence, owner);
+      UsageStore.migrate(db);
+      expect(store.exportImageUsageBatch("server", 0, 10, owner)).toHaveLength(0);
+      expect(store.imageUsageStats(7).totals.generated_images).toBe(9);
+      store.recordTurn("s", { ...turn, turn_id: "next", credential_source: "personal", input_tokens: 5 });
+      store.recordTurn("s", { ...turn, turn_id: "company", credential_source: "company", input_tokens: 6 });
+      expect(store.modelUsageStats(7, "personal").items).toMatchObject([{ total_tokens: 7 }]);
+      expect(store.modelUsageStats(7, "company").daily).toMatchObject([{ total_tokens: 8 }]);
+      expect(store.modelUsageStats(7, "unknown").daily).toMatchObject([{ total_tokens: 6 }]);
+      expect(store.modelUsageStats(7).items).toMatchObject([{ total_tokens: 21 }]);
+    } finally { db.close(); }
   });
 
   test("migrates without agent_sessions so usage stands on its own", () => {
@@ -470,7 +511,7 @@ describe("UsageStore", () => {
       expect(store.turnUsageAcknowledgedSequence("old-target")).toBe(1);
       expect(store.turnUsageAcknowledgedSequence("old-target", "account:a")).toBeUndefined();
       expect(batch.turns).toEqual([expect.objectContaining({
-        sequence: 1, turn_id: "legacy-turn", platform: "feishu", bot_id: "bot-9", model: "deepseek-chat",
+        sequence: 1, turn_id: "legacy-turn", credential_source: "unknown", platform: "feishu", bot_id: "bot-9", model: "deepseek-chat",
       })]);
 
       store.recordTurn("s1", {

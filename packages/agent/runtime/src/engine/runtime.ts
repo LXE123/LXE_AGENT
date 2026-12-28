@@ -383,6 +383,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         });
       } catch (error) { this.logger.warn("context_display_persist_failed", { error }); }
     };
+    const uploadOwner = String(this.options.environment?.LXE_USAGE_OWNER ?? "").trim() || "device";
     let usageRecorded = false;
     const accountedMessages = new Set<string>();
     const accountMessage = (message: AssistantMessage): void => {
@@ -417,7 +418,9 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       const elapsedMs = Math.max(0, Math.trunc((Date.now() / 1_000 - startedAt) * 1_000));
       try {
         await this.options.store.recordTurn(job.session_id, {
-          upload_owner: String(this.options.environment?.LXE_USAGE_OWNER ?? "").trim() || "device",
+          upload_owner: uploadOwner,
+          credential_source: descriptor?.credentialSource === "cloud" ? "company"
+            : descriptor?.credentialSource === "local" ? "personal" : "unknown",
           turn_id: job.job_id,
           started_at: startedAt,
           platform: turnPlatform,
@@ -905,7 +908,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
               turn_id: job.job_id,
               tool_call_id: call.id,
               exposureState: toolExposure,
-              recordMediaUsage: (record: MediaUsageRecord) => this.options.store.recordMediaUsage?.(record),
+              recordMediaUsage: (record: MediaUsageRecord) => this.options.store.recordMediaUsage?.({ ...record, upload_owner: uploadOwner }),
               skill_names: skillNames,
               workspace,
               ...(workspaceLease ? { workspaceSearch: workspaceLease.search } : {}),

@@ -105,6 +105,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
         return day.querySelector('.usage-chart-label').textContent === day.dataset.day.slice(5);
       })`));
     }
+    await click(".usage-source input[value=unknown]");
+    await waitFor("document.querySelector('.usage-summary-value strong').textContent === '0'", "empty unknown chat source");
+    assert.ok((await state()).calls.some(c => c.operation === "stats.models" && c.input.credential_source === "unknown"));
+    assert.equal(await js("document.querySelectorAll('.usage-summary-value strong')[2].textContent"), "30");
     await focus('.activity-theme [role=tab][aria-selected=true]');
     await key("Right");
     await waitFor("document.querySelector('.usage-details h3')?.textContent === '技能明细'", "keyboard switches to skill uses");

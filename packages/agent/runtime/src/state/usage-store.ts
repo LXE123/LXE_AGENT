@@ -1,8 +1,12 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { Database, SQLQueryBindings } from "bun:sqlite";
+import { mediaUsageSchema } from "@lxe/protocol/media-usage";
 import type { JsonObject } from "@lxe/protocol";
 import type { MediaUsageRecord, RuntimeTurnUsageRecord } from "../engine/types";
 import { allPrepared, clippedText, getPrepared, parseObject, text } from "./sql";
+
+const imageCounters = mediaUsageSchema.pick({ usage: true, svg_usage: true });
+const credentialSource = (value: unknown) => value === "personal" || value === "company" ? value : "unknown";
 
 // Read-only statistics normalization. Uploads and stored events retain their original values.
 const chatTokens = "input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens";
@@ -26,6 +30,7 @@ export class UsageStore {
       CREATE TABLE IF NOT EXISTS turn_usage (
         turn_id TEXT PRIMARY KEY,
         upload_owner TEXT NOT NULL DEFAULT 'device',
+        credential_source TEXT NOT NULL DEFAULT 'unknown',
         sequence INTEGER,
         session_id TEXT NOT NULL,
         started_at REAL NOT NULL,
@@ -77,6 +82,20 @@ export class UsageStore {
         PRIMARY KEY (turn_id, tool_call_id)
       );
       CREATE INDEX IF NOT EXISTS idx_media_usage_kind_created ON media_usage (kind, created_at);
+      CREATE TABLE IF NOT EXISTS image_usage_uploads (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        turn_id TEXT NOT NULL,
+        tool_call_id TEXT NOT NULL,
+        upload_owner TEXT NOT NULL,
+        UNIQUE(turn_id, tool_call_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_image_owner_sequence ON image_usage_uploads(upload_owner, sequence);
+      CREATE TABLE IF NOT EXISTS image_usage_sync_cursors (
+        target_url TEXT NOT NULL,
+        upload_owner TEXT NOT NULL,
+        acknowledged_sequence INTEGER NOT NULL,
+        PRIMARY KEY(target_url, upload_owner)
+      );
       CREATE TABLE IF NOT EXISTS team_skill_inventory_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         installation_id TEXT NOT NULL,
@@ -123,6 +142,7 @@ export class UsageStore {
     for (const [name, declaration] of [
       ["sequence", "INTEGER"],
       ["upload_owner", "TEXT NOT NULL DEFAULT 'device'"],
+      ["credential_source", "TEXT NOT NULL DEFAULT 'unknown'"],
       ["platform", "TEXT NOT NULL DEFAULT ''"],
       ["bot_app_id", "TEXT NOT NULL DEFAULT ''"],
       ["bot_id", "TEXT NOT NULL DEFAULT ''"],
@@ -137,6 +157,14 @@ export class UsageStore {
       }
     }
     database.exec(`
+      -- Legacy image records predate the queue. Derive identity only from the matching
+      -- turn, never from today's logged-in user. A prior turn ACK does not cover images.
+      INSERT INTO image_usage_uploads(turn_id, tool_call_id, upload_owner)
+        SELECT m.turn_id, m.tool_call_id, t.upload_owner FROM media_usage m
+        JOIN turn_usage t ON t.turn_id = m.turn_id AND t.session_id = m.session_id
+        WHERE m.kind = 'image' AND NOT EXISTS (
+          SELECT 1 FROM image_usage_uploads q WHERE q.turn_id = m.turn_id AND q.tool_call_id = m.tool_call_id
+        ) ORDER BY m.created_at, m.rowid;
       UPDATE turn_usage SET sequence = rowid WHERE sequence IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_turn_usage_sequence ON turn_usage (sequence);
       CREATE INDEX IF NOT EXISTS idx_turn_usage_owner_sequence ON turn_usage (upload_owner, sequence);
@@ -203,12 +231,14 @@ export class UsageStore {
     this.database.transaction(() => {
       this.database.query(`
         INSERT INTO turn_usage
-          (sequence, turn_id, upload_owner, session_id, started_at, platform, bot_app_id, bot_id, bot_name,
+          (sequence, turn_id, upload_owner, credential_source, session_id, started_at, platform, bot_app_id, bot_id, bot_name,
            provider, model, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
            cache_read_input_tokens, cache_creation_input_tokens)
-        VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(turn_id) DO UPDATE SET
           session_id = excluded.session_id,
+          credential_source = CASE WHEN excluded.credential_source = 'unknown'
+            THEN turn_usage.credential_source ELSE excluded.credential_source END,
           started_at = excluded.started_at,
           platform = excluded.platform,
           bot_app_id = excluded.bot_app_id,
@@ -225,7 +255,7 @@ export class UsageStore {
           cache_read_input_tokens = excluded.cache_read_input_tokens,
           cache_creation_input_tokens = excluded.cache_creation_input_tokens
       `).run(
-        turnId, clippedText(metrics.upload_owner, 128) || "device", safeSessionId, startedAt,
+        turnId, clippedText(metrics.upload_owner, 128) || "device", credentialSource(metrics.credential_source), safeSessionId, startedAt,
         clippedText(metrics.platform, 64), clippedText(metrics.bot_app_id, 256),
         clippedText(metrics.bot_id, 256), clippedText(metrics.bot_name, 256),
         clippedText(metrics.provider, 128), clippedText(metrics.model, 256),
@@ -283,18 +313,23 @@ export class UsageStore {
   // Independent of recordTurn: a completed call survives a failed or cancelled script.
   recordMediaUsage(record: MediaUsageRecord): void {
     const { usage, svg_usage } = record;
-    this.database.query(`
-      INSERT INTO media_usage (
-        turn_id, tool_call_id, session_id, created_at, kind, provider, model, credential_source,
-        input_images, generated_images, input_tokens, output_tokens, total_tokens, usage_json, duration_ms, status
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT(turn_id, tool_call_id) DO NOTHING
-    `).run(
-      record.turn_id, record.tool_call_id, record.session_id, record.created_at, record.kind,
-      record.provider, record.model, record.credential_source, record.input_images, record.generated_images,
-      usage?.input_tokens ?? null, usage?.output_tokens ?? null, usage?.total_tokens ?? null,
-      JSON.stringify({ usage, svg_usage }), record.duration_ms, record.status,
-    );
+    this.database.transaction(() => {
+      const result = this.database.query(`
+        INSERT INTO media_usage (
+          turn_id, tool_call_id, session_id, created_at, kind, provider, model, credential_source,
+          input_images, generated_images, input_tokens, output_tokens, total_tokens, usage_json, duration_ms, status
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(turn_id, tool_call_id) DO NOTHING
+      `).run(
+        record.turn_id, record.tool_call_id, record.session_id, record.created_at, record.kind,
+        record.provider, record.model, record.credential_source, record.input_images, record.generated_images,
+        usage?.input_tokens ?? null, usage?.output_tokens ?? null, usage?.total_tokens ?? null,
+        JSON.stringify({ usage, svg_usage }), record.duration_ms, record.status,
+      );
+      if (result.changes) this.database.query(`
+        INSERT INTO image_usage_uploads(turn_id, tool_call_id, upload_owner) VALUES (?, ?, ?)
+      `).run(record.turn_id, record.tool_call_id, clippedText(record.upload_owner, 128) || "device");
+    })();
   }
 
   // Use the same local clock as SQLite's day buckets. Convert each midnight
@@ -328,7 +363,7 @@ export class UsageStore {
     return { ...period, ...counts };
   }
 
-  imageUsageStats(days: number, source?: "personal" | "company") {
+  imageUsageStats(days: number, source?: RuntimeTurnUsageRecord["credential_source"]) {
     const { period, bounds } = this.activityRange(days);
     const where = "kind = 'image' AND created_at >= ? AND created_at < ?"
       + (source ? " AND credential_source = ?" : "");
@@ -370,22 +405,23 @@ export class UsageStore {
     return { ...period, totals, daily, items };
   }
 
-  modelUsageStats(days: number) {
+  modelUsageStats(days: number, source?: RuntimeTurnUsageRecord["credential_source"]) {
     const { period, bounds } = this.activityRange(days);
     const counters = `SUM(llm_calls) AS llm_calls, SUM(input_tokens) AS input_tokens,
       SUM(output_tokens) AS output_tokens, SUM(cache_read_input_tokens) AS cache_read_input_tokens,
       SUM(cache_creation_input_tokens) AS cache_creation_input_tokens,
       SUM(${chatTokens}) AS total_tokens`;
     const from = `FROM turn_usage WHERE started_at >= ? AND started_at < ?
-      AND (llm_calls > 0 OR ${chatTokens} > 0)`;
+      AND (llm_calls > 0 OR ${chatTokens} > 0)` + (source ? " AND credential_source = ?" : "");
+    const params = source ? [...bounds, source] : bounds;
     const daily = this.all<JsonObject>(`
       SELECT date(started_at, 'unixepoch', 'localtime') AS day, ${counters}
       ${from} GROUP BY day ORDER BY day
-    `, ...bounds);
+    `, ...params);
     const items = this.all<JsonObject>(`
       SELECT provider, model, ${counters}
       ${from} GROUP BY provider, model ORDER BY total_tokens DESC, llm_calls DESC, provider, model
-    `, ...bounds);
+    `, ...params);
     return { ...period, daily, items };
   }
 
@@ -471,12 +507,13 @@ export class UsageStore {
   exportTurnUsage(days: number, limit = 5_000): JsonObject[] {
     const cutoff = Date.now() / 1_000 - Math.max(1, Math.min(Math.trunc(days), 365)) * 86_400;
     const rows = this.all<Record<string, unknown>>(`
-      SELECT turn_id, session_id, started_at, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
+      SELECT turn_id, session_id, credential_source, started_at, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
              cache_read_input_tokens, cache_creation_input_tokens
       FROM turn_usage WHERE started_at >= ? ORDER BY started_at ASC LIMIT ?
     `, cutoff, Math.max(1, Math.min(Math.trunc(limit), 50_000)));
     const turns = rows.map((row) => ({
       turn_id: text(row.turn_id), session_id: text(row.session_id), started_at: Number(row.started_at ?? 0),
+      credential_source: credentialSource(row.credential_source),
       status: text(row.status), elapsed_ms: Number(row.elapsed_ms ?? 0), llm_calls: Number(row.llm_calls ?? 0),
       tool_calls: Number(row.tool_calls ?? 0), input_tokens: Number(row.input_tokens ?? 0), output_tokens: Number(row.output_tokens ?? 0),
       cache_read_input_tokens: Number(row.cache_read_input_tokens ?? 0),
@@ -515,6 +552,43 @@ export class UsageStore {
     `, randomUUID())!;
   }
 
+  exportImageUsageBatch(targetUrl: string, cutoff: number, limit: number, uploadOwner: string) {
+    if (!targetUrl.trim()) throw new Error("image usage sync target URL required");
+    if (uploadOwner === "unattributed") return [];
+    this.database.query(`
+      INSERT OR IGNORE INTO image_usage_sync_cursors(target_url, upload_owner, acknowledged_sequence)
+      VALUES (?, ?, COALESCE((
+        SELECT MIN(q.sequence) - 1 FROM image_usage_uploads q
+        JOIN media_usage m USING(turn_id, tool_call_id)
+        WHERE q.upload_owner = ? AND m.created_at >= ?
+      ), (SELECT MAX(sequence) FROM image_usage_uploads), 0))
+    `).run(targetUrl, uploadOwner, uploadOwner, cutoff);
+    const rows = this.all<{
+      sequence: number; turn_id: string; tool_call_id: string; usage_json: string;
+      created_at: number; provider: string; model: string; credential_source: string;
+      input_images: number; generated_images: number; duration_ms: number; status: string;
+    }>(`
+      SELECT q.sequence, m.turn_id, m.tool_call_id, m.created_at, m.provider, m.model,
+             m.credential_source, m.input_images, m.generated_images, m.duration_ms, m.status, m.usage_json
+      FROM image_usage_uploads q JOIN media_usage m USING(turn_id, tool_call_id)
+      WHERE q.upload_owner = ? AND q.sequence > (
+        SELECT acknowledged_sequence FROM image_usage_sync_cursors WHERE target_url = ? AND upload_owner = ?
+      ) ORDER BY q.sequence LIMIT ?
+    `, uploadOwner, targetUrl, uploadOwner, limit);
+    return rows.map(({ turn_id, tool_call_id, usage_json, ...fields }) => ({
+      ...fields, credential_source: credentialSource(fields.credential_source),
+      event_id: createHash("sha256").update(JSON.stringify([turn_id, tool_call_id])).digest("hex"),
+      ...imageCounters.parse(parseObject(usage_json)),
+    }));
+  }
+
+  acknowledgeImageUsage(targetUrl: string, sequence: number, uploadOwner: string): void {
+    this.database.query(`
+      UPDATE image_usage_sync_cursors SET acknowledged_sequence = MAX(acknowledged_sequence, ?)
+      WHERE target_url = ? AND upload_owner = ?
+    `).run(sequence, targetUrl, uploadOwner);
+  }
+
   exportTurnUsageBatch(
     targetUrl: string,
     cutoff: number,
@@ -540,7 +614,7 @@ export class UsageStore {
     `).run(safeTargetUrl, uploadOwner, uploadOwner, safeCutoff, Date.now() / 1_000);
     const acknowledgedSequence = this.turnUsageAcknowledgedSequence(safeTargetUrl, uploadOwner) ?? 0;
     const rows = this.all<Record<string, unknown>>(`
-      SELECT sequence, turn_id, started_at, platform, bot_app_id, bot_id, bot_name,
+      SELECT sequence, turn_id, credential_source, started_at, platform, bot_app_id, bot_id, bot_name,
              provider, model, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
              cache_read_input_tokens, cache_creation_input_tokens
       FROM turn_usage
@@ -550,6 +624,7 @@ export class UsageStore {
     const turns = rows.map((row) => ({
       sequence: Number(row.sequence ?? 0),
       turn_id: clippedText(row.turn_id, 256),
+      credential_source: credentialSource(row.credential_source),
       started_at: Number(row.started_at ?? 0),
       platform: clippedText(row.platform, 64),
       bot_app_id: clippedText(row.bot_app_id, 256),

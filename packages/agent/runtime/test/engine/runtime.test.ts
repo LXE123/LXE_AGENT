@@ -699,13 +699,13 @@ describe("TypeScriptAgentRuntime", () => {
     tools.register(draw!);
     let calls = 0;
     const runtime = new TypeScriptAgentRuntime({
-      permissionPolicy, store, tools, systemPrompt: "test",
+      permissionPolicy, store, tools, systemPrompt: "test", environment: { LXE_USAGE_OWNER: "account:x" },
       provider: { summarize, turn: async () => {
         if (++calls === 1) return messageFixture({
           content: [{ type: "tool_call", id: "img", name: draw!.name, arguments: {} }],
           stopReason: "toolUse", usage: { input_tokens: 1, output_tokens: 2 },
         });
-        expect(saved).toMatchObject([{ session_id: "s1", turn_id: "j1", tool_call_id: "img", usage: { total_tokens: 55 } }]);
+        expect(saved).toMatchObject([{ upload_owner: "account:x", credential_source: "company", session_id: "s1", turn_id: "j1", tool_call_id: "img", usage: { total_tokens: 55 } }]);
         expect(store.metrics).toHaveLength(0);
         return messageFixture({ content: [{ type: "text", text: "done" }], stopReason: "stop", usage: { input_tokens: 0, output_tokens: 1 } });
       } },
@@ -1282,6 +1282,7 @@ describe("TypeScriptAgentRuntime", () => {
         model: "kimi-for-coding",
         apiStyle: "anthropic_messages",
         baseURL: "https://secret.invalid",
+        credentialSource: "local",
         apiKey: "must-not-be-persisted",
         maxTokens: 4096,
         defaultHeaders: { Authorization: "secret" },
@@ -1322,6 +1323,7 @@ describe("TypeScriptAgentRuntime", () => {
       ts: expect.any(Number),
     }]);
     expect(store.operations.slice(0, 2)).toEqual(["turn_context", "message"]);
+    expect(store.metrics[0]?.credential_source).toBe("personal");
     expect(JSON.stringify(store.turnContexts)).not.toContain("must-not-be-persisted");
     expect(JSON.stringify(store.turnContexts)).not.toContain("secret.invalid");
     await runtime.stop();
@@ -2803,6 +2805,7 @@ describe("TypeScriptAgentRuntime", () => {
     await runtime.stop();
 
     expect(calls).toBe(1);
+    expect(store.metrics[0]?.credential_source).toBe("company");
     expect(failures).toEqual([revision]);
   });
 
