@@ -152,13 +152,17 @@ function startWorker() {
 }
 
 async function runOffscreenSuite(suite: string) {
-  if (worker?.exited) { await worker.close(); worker = undefined; }
-  worker ??= startWorker();
-  try { return await worker.run(suite); }
-  catch (error) {
-    const failed = worker;
+  if (worker?.exited) {
+    const previous = worker;
     worker = undefined;
-    await failed.close(true);
+    await previous.close();
+  }
+  const current = worker ??= startWorker();
+  try { return await current.run(suite); }
+  catch (error) {
+    // A timed-out test can finish cleanup after the next suite has started.
+    if (worker === current) worker = undefined;
+    await current.close(true);
     throw error;
   }
 }

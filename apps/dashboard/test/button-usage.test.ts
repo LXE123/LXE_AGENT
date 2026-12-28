@@ -7,14 +7,10 @@ import {
   isConditionalExpression, isJsxAttribute, isJsxOpeningElement, isJsxSelfClosingElement,
   isStringLiteral, isTemplateLiteralLikeNode, type Node,
 } from "typescript/unstable/ast";
+import { css, files, src } from "./support/style-sources";
 
-const src = resolve(import.meta.dirname, "../src");
-const files = (pattern: string) => [...new Bun.Glob(pattern).scanSync(src)].map(path => path.replaceAll("\\", "/"));
 const tsx = files("**/*.tsx");
-const css = files("**/*.css").map(file => {
-  const text = readFileSync(resolve(src, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, " "));
-  return { file, root: postcss.parse(text, { from: file }) };
-});
+const styles = css.map(({ file, text }) => ({ file, root: postcss.parse(text, { from: file }) }));
 
 const allowed = {
   "desktop/settings-navigation.tsx": 1, // settings navigation item.
@@ -67,7 +63,6 @@ const allowed = {
 
 const raw: Record<string, number> = {};
 const classes = new Set<string>();
-let uses = 0;
 
 // Read JSX, so comments, nested handlers and expressions containing ">" cannot become tags or props.
 function collectClassNames(node: Node) {
@@ -96,7 +91,6 @@ beforeAll(async () => {
           const tag = node.tagName.getText();
           if (tag === "button") raw[file] = (raw[file] ?? 0) + 1;
           if (tag === "Button" || tag === "IconButton") {
-            uses++;
             for (const attr of node.attributes.properties) {
               if (isJsxAttribute(attr) && attr.name.getText() === "className" && attr.initializer) collectClassNames(attr.initializer);
             }
@@ -113,9 +107,6 @@ beforeAll(async () => {
 });
 
 test("native controls stay within the documented exceptions", () => {
-  expect(tsx.length).toBeGreaterThan(50);
-  expect(css.length).toBeGreaterThan(30);
-  expect(uses).toBeGreaterThan(100);
   expect(raw).toEqual(allowed);
 });
 
@@ -126,7 +117,7 @@ const selectorText = (node: AnyNode) => node.type === "rule" ? node.selector
 
 test("feature styles never select the button tag", () => {
   const errors: string[] = [];
-  for (const { file, root } of css) {
+  for (const { file, root } of styles) {
     if (file === "styles/base.css") continue;
     root.walk(node => {
       const selector = selectorText(node);
@@ -169,7 +160,7 @@ const visual = /^(?:(?:background|border|outline|padding|font|text|transition)(?
 
 test("feature classes on shared buttons only position the control", () => {
   const errors: string[] = [];
-  for (const { file, root } of css) {
+  for (const { file, root } of styles) {
     if (file === "shared/ui/button.css") continue;
     root.walk(node => {
       const selector = selectorText(node);

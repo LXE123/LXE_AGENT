@@ -119,10 +119,6 @@ test("a model default that cannot be saved fails a global change but not a conve
   expect(await call("models.update", { provider: "p", model: "m", remember_default: false })(context)).toEqual(model);
 });
 
-test("Desktop forwards all MCP switch updates to agentcli", () => {
-  expect(DASHBOARD_HANDLERS["mcp.servers.update"]).toBeUndefined();
-});
-
 test("Feishu owner pairing reports unavailable without the channel and starts a code with it", async () => {
   expect(await call("channels.feishu.owner", {})({ parts: {} })).toEqual({
     available: false, paired: false, owner_open_id_masked: "", paired_at: "", pairing: null,

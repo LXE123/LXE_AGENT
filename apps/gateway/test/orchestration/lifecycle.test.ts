@@ -144,12 +144,15 @@ describe("GatewayLifecycle", () => {
   });
 
   test("rejects ingress and remains unhealthy when a required channel fails", async () => {
-    const { lifecycle, calls, channels } = makeLifecycle({ channelFailure: true });
+    const { lifecycle, calls, channels } = makeLifecycle({
+      channelFailure: true, channelStopFailure: true,
+    });
     await expect(lifecycle.start()).rejects.toThrow("channel failed");
     await expect(channels.sink!(inboundEvent())).rejects.toBeInstanceOf(IngressClosedError);
     const health = await lifecycle.healthSnapshot();
     expect(health.ready).toBe(false);
     expect(health.last_error).toContain("channel failed");
+    expect(health.last_error).toContain("channels stop failed");
     expect(calls).toContain("runtime.stop");
   });
 
@@ -162,12 +165,9 @@ describe("GatewayLifecycle", () => {
     expect(health.state_storage_usable).toBe(false);
   });
 
-  test.each([
-    ["runtime", { runtimeStartFailure: true }, "runtime start failed"],
-    ["channel", { channelFailure: true }, "channel failed"],
-  ] as const)("best-effort teardown preserves the original %s startup error", async (_label, options, message) => {
-    const { lifecycle, calls } = makeLifecycle(options);
-    await expect(lifecycle.start()).rejects.toThrow(message);
+  test("best-effort teardown preserves the original runtime startup error", async () => {
+    const { lifecycle, calls } = makeLifecycle({ runtimeStartFailure: true, runtimeStopFailure: true });
+    await expect(lifecycle.start()).rejects.toThrow("runtime start failed");
     expect(calls).toContain("runtime.stop");
   });
 

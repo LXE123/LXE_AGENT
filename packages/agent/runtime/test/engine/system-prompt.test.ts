@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { buildSystemPrompt, SYSTEM_PROMPT_CACHE_BREAKPOINT } from "../../src/engine/system-prompt";
 
 describe("system prompt builder", () => {
-  test.each(["desktop", "cli", "feishu"])("keeps task continuity in the stable prompt for %s", (platform) => {
+  test("keeps task continuity in the stable prompt", () => {
     const prompt = buildSystemPrompt({
-      platform, provider: "test", model: "test", skillPrompt: "",
+      platform: "desktop", provider: "test", model: "test", skillPrompt: "",
       workspace: { directory: "/workspace", worktree: "/workspace" },
     });
     const [stable = "", volatile] = prompt.split(SYSTEM_PROMPT_CACHE_BREAKPOINT);
@@ -51,9 +51,9 @@ describe("system prompt builder", () => {
     }
   });
 
-  test.each(["desktop", "cli", "feishu"])("places file, inline image and line link examples in Communication for %s", (platform) => {
+  test("places file, inline image and line link examples in Communication", () => {
     const prompt = buildSystemPrompt({
-      platform, provider: "test", model: "test", skillPrompt: "",
+      platform: "desktop", provider: "test", model: "test", skillPrompt: "",
       workspace: { directory: "/workspace", worktree: "/workspace" },
     });
     const communication = prompt.split(/^## /m).find(section => section.startsWith("Communication\n"));

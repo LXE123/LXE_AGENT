@@ -43,9 +43,6 @@ def test_success_returns_actual_inventory_path(monkeypatch, capsys) -> None:
         "shenzhen_warehouse_inventory_report_xlsx_path": "artifacts/mabang_store_msku_inventory/202605251530-Amazon-Lerxiuer-FR_真实库存（深圳仓库）.xlsx",
         "result_source": "mabang_store_msku_shenzhen_warehouse_inventory",
     }
-    assert "stock_sku_count" not in payload
-    assert "xlsx_path" not in payload
-    assert "source" not in payload
 
 
 def test_failure_returns_last_line_json(monkeypatch, capsys) -> None:

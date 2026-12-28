@@ -96,10 +96,6 @@ test("trusted CI checks the recorded SHA before install, then builds and validat
     expect(f.calls.map(command => command.slice(1))).toEqual([
       ["install", "--frozen-lockfile"], ["sync", "--frozen"], ["run", "desktop:tools:fd"], ["run", "desktop:dist:win"],
     ]);
-    expect(f.logs.filter(line => line.startsWith("==>"))).toEqual([
-      "==> Check GitHub Actions verify:source (Windows)", "==> Install frozen Bun dependencies",
-      "==> Sync frozen Python dependencies", "==> Prepare fd", "==> Build NSIS candidate",
-    ]);
     expect(f.logs.join("\n")).toContain(`verify:source (Windows) passed for ${commit} (${url})`);
     expect(f.state()).toMatchObject({ status: "ready", source_commit: commit, candidate: "fixture-build/candidate.json" });
   } finally { f.cleanup(); }

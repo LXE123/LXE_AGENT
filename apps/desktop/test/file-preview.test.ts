@@ -92,6 +92,23 @@ test("preview uses opaque handles, preserves bytes and invalidates changed/delet
   await rm(input); await expect(f.service.call({ operation: "stat", input: { ref } })).rejects.toThrow("ENOENT");
   await f.service.call({ operation: "release", input: { request_id: "p" } }); await expect(f.service.read(p.handle)).rejects.toThrow("closed");
 });
+test("release during final validation cannot publish a preview or close its replacement", async () => {
+  const { service } = await fixture();
+  const prepare = () => service.call({ operation: "prepare", input: { ref, request_id: "panel" } });
+  const resolve = service.resolve.bind(service);
+  let checks = 0, replacement = "";
+  service.resolve = async file => {
+    const path = await resolve(file);
+    // Close the first view while its post-read check is still in flight.
+    if (++checks === 2) {
+      service.release("panel");
+      replacement = (await prepare()).handle;
+    }
+    return path;
+  };
+  await expect(prepare()).rejects.toThrow(/abort/i);
+  expect(Buffer.from(await service.read(replacement)).toString()).toBe("# 标题\n内容");
+});
 test("artifact references may be outside workspace but cannot cross sessions or outlive their record", async () => {
   const f = await fixture(), artifact: SessionFileRef = { session_id: "s", kind: "artifact", id: "a" };
   const p = await f.service.call({ operation: "prepare", input: { ref: artifact, request_id: "a" } });
@@ -217,7 +234,19 @@ test("directory subscriptions detect changes, enforce roots, release, and open o
   await expect(f.service.call({ operation: "open-workspace", input: { session_id: "other" } })).rejects.toThrow("Session");
   await f.service.call({ operation: "open-workspace", input: { session_id: "s" } }); expect(f.nativeCalls).toEqual([await realpath(f.workspace)]);
   f.service.release("tree"); await expect(f.service.call({ operation: "directory-version", input: { request_id: "tree" } })).rejects.toThrow("closed");
-  const pending = f.service.call({ operation: "watch-directory", input: { session_id: "s", path: "", request_id: "cancel" } }); f.service.release("cancel"); await expect(pending).rejects.toThrow();
+});
+
+test("a cancelled directory watch cannot close a replacement using the same request ID", async () => {
+  const { service } = await fixture();
+  const watch = () => service.call({ operation: "watch-directory", input: { session_id: "s", path: "", request_id: "tree" } });
+  const pending = watch();
+  service.release("tree");
+  // Reuse the ID before the first workspace lookup can finish.
+  const [cancelled, replacement] = await Promise.allSettled([pending, watch()]);
+  expect(cancelled).toMatchObject({ status: "rejected", reason: { name: "AbortError" } });
+  if (replacement.status === "rejected") throw replacement.reason;
+  const current = await service.call({ operation: "directory-version", input: { request_id: "tree" } });
+  expect(current.version).toBeString();
 });
 
 test("file errors cross IPC as data and distinguish deleted source, invalid references and missing helpers", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, fsyncSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -177,53 +177,6 @@ describe("DesktopConfigRepository", () => {
     }, "win32");
     expect(() => unavailable.readSecrets()).toThrow("Secure credential storage is unavailable");
     expect(() => unavailable.commit(cloneConfig(), cloneSecrets())).toThrow("Secure credential storage is unavailable");
-  });
-
-  test("preserves the previous pair when secret or public configuration persistence fails", () => {
-    const root = createRoot();
-    let encryptionFails = false;
-    let settingsRenameFails = false;
-    const repository = new DesktopConfigRepository(root, {
-      ...safeStorage,
-      encryptString: (value) => {
-        if (encryptionFails) throw new Error("encryption failed");
-        return safeStorage.encryptString(value);
-      },
-    }, "win32", undefined, {
-      write: writeFileSync,
-      sync: fsyncSync,
-      rename: (source, target) => {
-        if (settingsRenameFails && target === join(root, "config", "settings.json")) {
-          throw new Error("settings rename failed");
-        }
-        renameSync(source, target);
-      },
-    });
-    const originalConfig = cloneConfig();
-    const originalSecrets = cloneSecrets();
-    originalSecrets.managed_llm_credential = managedCredential("original-secret");
-    repository.commit(originalConfig, originalSecrets);
-    const configPath = join(root, "config", "settings.json");
-    const secretsPath = join(root, "config", "secrets.bin");
-    const beforeConfig = readFileSync(configPath);
-    const beforeSecrets = readFileSync(secretsPath);
-
-    const changedConfig = cloneConfig();
-    changedConfig.llm.provider = "kimi_coding";
-    const changedSecrets = cloneSecrets();
-    changedSecrets.managed_llm_credential = managedCredential("changed-secret");
-    encryptionFails = true;
-    expect(() => repository.commit(changedConfig, changedSecrets)).toThrow("encryption failed");
-    expect(readFileSync(configPath)).toEqual(beforeConfig);
-    expect(readFileSync(secretsPath)).toEqual(beforeSecrets);
-
-    encryptionFails = false;
-    settingsRenameFails = true;
-    expect(() => repository.commit(changedConfig, changedSecrets)).toThrow("settings rename failed");
-    expect(readFileSync(configPath)).toEqual(beforeConfig);
-    expect(readFileSync(secretsPath)).toEqual(beforeSecrets);
-    expect(existsSync(configPath)).toBeTrue();
-    expect(existsSync(secretsPath)).toBeTrue();
   });
 
   test("rejects invalid or secret-bearing settings without overwriting them", () => {

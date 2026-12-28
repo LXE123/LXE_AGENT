@@ -249,6 +249,7 @@ describe("SqliteRuntimeStore", () => {
     const databasePath = join(root, "local_agent.sqlite3");
     const legacy = new Database(databasePath, { create: true });
     legacy.exec(`
+      BEGIN;
       CREATE TABLE agent_sessions (
         session_id TEXT PRIMARY KEY,
         source TEXT NOT NULL DEFAULT '{}',
@@ -266,6 +267,7 @@ describe("SqliteRuntimeStore", () => {
       );
       INSERT INTO agent_sessions (session_id, source, created_at, last_active_at)
       VALUES ('legacy', '{"platform":"feishu"}', 1, 1);
+      COMMIT;
     `);
     legacy.close(true);
 
@@ -299,12 +301,14 @@ describe("SqliteRuntimeStore", () => {
     expect(newColumns.map((column) => column.name)).toContain("pinned_at");
     expect(newColumns.map((column) => column.name)).not.toContain(retiredWorkspaceColumn);
     oldDatabase.exec(`
+      BEGIN;
       CREATE TABLE agent_session_pending_events (session_id TEXT, text TEXT);
       INSERT INTO agent_session_pending_events VALUES ('legacy', 'obsolete wake');
       ALTER TABLE agent_sessions
       ADD COLUMN ${retiredWorkspaceColumn} TEXT NOT NULL DEFAULT 'unexpected';
       INSERT INTO turn_usage (turn_id, session_id, started_at)
       VALUES ('preserved-turn', 'legacy', 1);
+      COMMIT;
     `);
     oldDatabase.close(true);
 

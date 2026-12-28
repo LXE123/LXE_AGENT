@@ -71,14 +71,16 @@ def interprocess_lock(
     with display_path_errors(), fs_lock_path.open("a+b") as stream:
         if file_mode is not None and os.name != "nt":
             os.fchmod(stream.fileno(), file_mode)
-        if stream.seek(0, os.SEEK_END) == 0:
-            stream.write(b"0")
-            stream.flush()
         while not _try_lock(stream):
             if time.monotonic() >= deadline:
                 raise InterProcessLockTimeout(f"timed out waiting for lock: {display_path(fs_lock_path)}")
             time.sleep(max(0.01, float(poll_seconds)))
         try:
+            # Windows can lock byte zero past EOF. A competing writer can get
+            # PermissionError if it tries to initialize that byte before locking.
+            if stream.seek(0, os.SEEK_END) == 0:
+                stream.write(b"0")
+                stream.flush()
             yield
         finally:
             _unlock(stream)

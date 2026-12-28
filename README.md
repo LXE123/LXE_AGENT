@@ -75,7 +75,9 @@ bun run desktop:dev
 
 `desktop:dev` 提供 Vite 热更新；预览生产页面使用 `bun run desktop:preview`。两者都会自动准备各平台运行资源，首次准备需要联网；Python 使用当前 checkout 自己的 `.venv`。
 
-开发时按 [AGENTS.md](AGENTS.md) 执行与改动相关的定向检查。完整源码验证使用 `bun run verify:source`，新 checkout 需先执行 `bun run desktop:tools:fd`。Windows 打包、发布及安装验收见 [打包手册](docs/desktop/packaging-pipeline.md)。
+开发时按 [AGENTS.md](AGENTS.md) 执行定向检查。新工作区先用 `bun run desktop:prepare` 准备 fd、Node 和 Office，再用 `bun run verify:source` 验证完整源码。若未设置 `LXE_OFFICE_NODE` 和 `LXE_OFFICE_CLI`，lxeskillCLI 的 pytest 测试会查找当前工作区准备好的 Office 运行环境。
+
+完整验证把 dashboard 和桌面浏览器测试放在同一组，避免同时争用桌面窗口。其余 Bun 测试与这一组并行，两组均通过后再运行 Python。排查单个分组时可用 `bun run test:ui` 或 `bun run test:other`。需要串行复现时用 `bun run test` 运行所有 Bun 测试，用 `bun run test:py-tools` 运行 Python 测试。详见[测试耗时与审查记录](docs/acceptance/20261226-test-audit.md)和 [Windows 打包手册](docs/desktop/packaging-pipeline.md)。
 
 ## 数据与隐私
 

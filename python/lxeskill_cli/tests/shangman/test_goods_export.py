@@ -144,7 +144,7 @@ def server(context, monkeypatch):
             pass
 
     http = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    thread = threading.Thread(target=http.serve_forever, daemon=True)
+    thread = threading.Thread(target=lambda: http.serve_forever(poll_interval=0.01), daemon=True)
     thread.start()
     state["url"] = f"http://localhost:{http.server_port}/goods.xlsx?signature=signed-private-value"
     monkeypatch.setattr(exports, "BASE_URL", f"http://127.0.0.1:{http.server_port}")
@@ -541,9 +541,14 @@ def test_oss_download_failures_do_not_invalidate_erp_login(context, server, stat
     assert not list(context[2].rglob("*.xlsx"))
 
 
-@pytest.mark.parametrize("content", [b"", b"<html>login page</html>", workbook_bytes(bad_headers=True)])
+@pytest.mark.parametrize("content", [
+    pytest.param(b"", id="empty"),
+    pytest.param(b"<html>login page</html>", id="login-page"),
+    pytest.param(None, id="bad-headers"),
+])
 def test_invalid_workbooks_are_not_published(context, server, content):
-    server["xlsx"] = content
+    # XLSX embeds ZIP timestamps. Build it after xdist has collected the same IDs on every worker.
+    server["xlsx"] = workbook_bytes(bad_headers=True) if content is None else content
     assert exports.run({})["error"]["code"] == "invalid_workbook"
     assert not list(context[2].rglob("*.xlsx"))
 

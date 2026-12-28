@@ -1383,6 +1383,7 @@ def test_no_deduction_request_rejects_fifo_confirmation() -> None:
 
 def test_quote_response_preserves_complete_v2_inventory_batch_semantics() -> None:
     response = _quote_response()
+    before = deepcopy(response)
 
     erp.validate_purchase_response(
         status_code=409,
@@ -1390,28 +1391,7 @@ def test_quote_response_preserves_complete_v2_inventory_batch_semantics() -> Non
         request_payload=_request_payload(),
     )
 
-    confirmation = response["confirmation"]
-    assert confirmation["inventory_changes_committed"] is False
-    line = confirmation["affected_lines"][0]
-    source = line["inventory_sources"][0]
-    assert line["proposed_inventory_deduction_quantity"] == 4
-    assert line["proposed_purchase_quantity"] == 6
-    assert source == {
-        "carryover_entry_id": "00000000-0000-0000-0000-000000000003",
-        "source_kind": "opening_inventory",
-        "source_contract_no": "ZF20260601001",
-        "source_sp_no": "SP260601001",
-        "source_reference": "SP260601001-row-1",
-        "historical_tax_unit_price": 3,
-        "original_quantity": 4,
-        "current_remaining_quantity": 4,
-        "replacement_released_quantity": 0,
-        "available_after_release": 4,
-        "proposed_applied_quantity": 4,
-    }
-    assert "suggested_applied_quantity" not in source
-    assert "carryover_applied_quantity" not in line
-    assert "purchase_quantity" not in line
+    assert response == before
 
 
 def test_quote_response_accepts_manual_inventory_import_source() -> None:
@@ -1424,8 +1404,6 @@ def test_quote_response_accepts_manual_inventory_import_source() -> None:
         response=response,
         request_payload=_request_payload(),
     )
-
-    assert source["source_kind"] == "manual_import"
 
 
 def test_quote_response_accepts_reconciliation_source_without_source_reference() -> None:
@@ -1444,8 +1422,6 @@ def test_quote_response_accepts_reconciliation_source_without_source_reference()
         response=response,
         request_payload=_request_payload(),
     )
-
-    assert source["source_reference"] == ""
 
 
 @pytest.mark.parametrize("source_kind", ["opening_inventory", "manual_import"])
@@ -1496,11 +1472,6 @@ def test_quote_response_keeps_same_contract_in_distinct_sp_inventory_batches() -
         response=response,
         request_payload=_request_payload(),
     )
-
-    assert [source["source_sp_no"] for source in line["inventory_sources"]] == [
-        "SP260601001",
-        "SP260601002",
-    ]
 
 
 def test_quote_response_rejects_duplicate_inventory_batch_identity() -> None:

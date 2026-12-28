@@ -161,20 +161,6 @@ describe("ExecShellAdapter", () => {
     }).PATH).toBe("/work/project/.venv/bin:/fake/system/bin:/usr/bin");
   });
 
-  test("does not rewrite lxeskill when managed Python is configured", () => {
-    const resourcePython = "/resources/lxe/.venv/bin/python";
-    const shell = new ExecShellAdapter({
-      platform: "darwin",
-      environment: { LXE_MANAGED_PYTHON: resourcePython },
-      fileExists: (path) => path === resourcePython,
-    });
-
-    expect(shell.normalizeCommand(
-      "/Users/demo/Documents/LXE Agent",
-      "lxeskill list",
-    )).toBe("lxeskill list");
-  });
-
   test("keeps desktop managed tools ahead of the user workspace", () => {
     const managedPython = "C:\\LXE\\python\\python.exe";
     const shell = new ExecShellAdapter({
@@ -251,6 +237,7 @@ describe("ExecShellAdapter", () => {
     expect(environment.LXE_DATA_SERVER_URL).toBe("http://127.0.0.1:18000");
     expect(environment.LXE_USAGE_OWNER).toBe("account:first");
     expect(environment.LXE_ERP_API_KEY).toBe("erp-test-secret");
+    expect(shell.normalizeCommand("/Users/demo/Documents/LXE Agent", "lxeskill list")).toBe("lxeskill list");
     expect(shell.normalizeCommand(
       "/workspace",
       "lxeskill fba purchase summary-create --help",

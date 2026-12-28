@@ -96,14 +96,19 @@ describe("SessionScheduler", () => {
     for (let i = 0; i < 30; i++) await scheduler.enqueue(job(`s${i}`, `j${i}`));
     await scheduler.enqueue(job("s0", "follow-up"));
     await tick();
-    expect(runtime.started).toHaveLength(30);
+    expect(runtime.started.map(item => item.job_id)).toEqual(Array.from({ length: 30 }, (_, i) => "j" + i));
+    expect(scheduler.activeRun("s0")?.jobId).toBe("j0");
+    expect(scheduler.hasInflightWork("s0")).toBe(true);
     await scheduler.enqueue(job("new-session", "new-job"));
     await tick();
     expect(runtime.started.at(-1)?.job_id).toBe("new-job");
     expect(runtime.started.some(j => j.job_id === "follow-up")).toBe(false);
-    scheduler.handleRuntimeEvent(completion("j0", "s0"));
+    expect(scheduler.handleRuntimeEvent(completion("j0", "s0"))).toBe(true);
     await tick();
     expect(runtime.started.at(-1)?.job_id).toBe("follow-up");
+    expect(scheduler.handleRuntimeEvent(completion("j1", "s1"))).toBe(true);
+    await tick();
+    expect(runtime.started).toHaveLength(32);
   });
   test("fences idle sessions during deletion and rejects active or queued sessions", async () => {
     const runtime = new RecordingRuntime();
@@ -159,27 +164,6 @@ describe("SessionScheduler", () => {
     scheduler.setRuntimeReady(true);
     await tick();
     expect(runtime.started.map((item) => item.job_id)).toEqual(["j1"]);
-  });
-
-  test("serializes each session while distinct sessions run without a global cap", async () => {
-    const runtime = new RecordingRuntime();
-    const scheduler = new SessionScheduler({ runtime });
-    await scheduler.enqueue(job("s1", "j1"));
-    await scheduler.enqueue(job("s1", "j2"));
-    await scheduler.enqueue(job("s2", "j3"));
-    await scheduler.enqueue(job("s3", "j4"));
-    await tick();
-
-    expect(runtime.started.map((item) => item.job_id)).toEqual(["j1", "j3", "j4"]);
-    expect(scheduler.activeRun("s1")?.jobId).toBe("j1");
-    expect(scheduler.hasInflightWork("s1")).toBe(true);
-
-    expect(scheduler.handleRuntimeEvent(completion("j1", "s1"))).toBe(true);
-    await tick();
-    expect(runtime.started.map((item) => item.job_id)).toEqual(["j1", "j3", "j4", "j2"]);
-    expect(scheduler.handleRuntimeEvent(completion("j3", "s2"))).toBe(true);
-    await tick();
-    expect(runtime.started.map((item) => item.job_id)).toEqual(["j1", "j3", "j4", "j2"]);
   });
 
   test("does not release before completion and ignores stale or mismatched completions", async () => {

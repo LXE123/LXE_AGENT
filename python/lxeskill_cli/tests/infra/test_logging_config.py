@@ -321,22 +321,6 @@ def test_log_context_is_isolated_between_async_tasks() -> None:
     assert not any("[ctx s=session- t=turn-b]" in line and "message-a" in line for line in lines)
 
 
-def test_managed_formatter_uses_module_names() -> None:
-    setup_logging()
-    stream = io.StringIO()
-    handler = _managed_handlers()[0]
-    old_stream = handler.setStream(stream)
-    try:
-        logging.getLogger("services.browser.tools.client").info("browser tool")
-        logging.getLogger("services.mabang.auth").info("mabang auth")
-        logging.getLogger("shared.other").info("shared module")
-    finally:
-        handler.setStream(old_stream)
-
-    output = stream.getvalue()
-    assert "[services.browser.tools.client]" in output
-    assert "[services.mabang.auth]" in output
-    assert "[shared.other]" in output
 def test_runtime_file_logging_requires_global_local_logs_switch(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(logging_config, "_state_root", lambda: tmp_path)
     monkeypatch.setenv("LOCAL_LOG_RETENTION_DAYS", "7")

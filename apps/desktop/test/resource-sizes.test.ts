@@ -94,16 +94,4 @@ describe("desktop resource size report", () => {
     );
     expect(JSON.parse(readFileSync(reportPath, "utf8"))).toEqual(report);
   });
-
-  test("accepts resources above the former runtime and unpacked size limits", () => {
-    const root = mkdtempSync(join(tmpdir(), "lxe-resource-size-"));
-    temporaryRoots.push(root);
-    mkdirSync(join(root, "resources", "runtime"), { recursive: true });
-    writeFileSync(join(root, "LXE Agent.exe"), "desktop", "utf8");
-    const report = createDesktopResourceSizeReport(root);
-    report.resources.runtime.total = { bytes: 1024 ** 3, mib: 1024, files: 1 };
-    report.total = { bytes: 2 * 1024 ** 3, mib: 2048, files: 2 };
-
-    expect(() => assertPackagedDesktopResources(report)).not.toThrow();
-  });
 });

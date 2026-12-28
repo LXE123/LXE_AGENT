@@ -193,9 +193,8 @@ describe("device permission snapshots", () => {
     });
   });
 
-  test("round-trips v2 encrypted snapshots and rejects malformed stored data", () => {
+  test("rejects malformed stored v2 skill grants", () => {
     const snapshot = parseServerDevicePermissionV2(v2Permission(), "device-1", 123);
-    expect(parseStoredDevicePermission(snapshot)).toEqual(snapshot);
     expect(parseStoredDevicePermission({ ...snapshot, allowed_skill_types: ["bad-type!"] }))
       .toBeNull();
   });

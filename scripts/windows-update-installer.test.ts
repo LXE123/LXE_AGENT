@@ -8,9 +8,13 @@ const adapter=require("./windows-update-installer.cjs");
 const section=readFileSync(join(templates,"installSection.nsh"),"utf8"),helper=readFileSync(join(templates,"include/installer.nsh"),"utf8");
 test("pinned installer stages before shutdown and promotes before registration",()=>{
  const result=adapter.installSection(section,"installer-helper.nsh");
- expect(result.indexOf("!insertmacro LxeStageApplication")).toBeLessThan(result.indexOf("!insertmacro CHECK_APP_RUNNING"));
+ const stage=result.indexOf("!insertmacro LxeStageApplication");
+ expect(stage).toBeGreaterThanOrEqual(0);
+ expect(stage).toBeLessThan(result.indexOf("!insertmacro CHECK_APP_RUNNING"));
  expect(result).toContain('  ${ifNot} ${UAC_IsInnerInstance}\n  ${andIfNot} ${isUpdated}\n    !insertmacro CHECK_APP_RUNNING');
- expect(result.indexOf("Call LxePromoteApplication")).toBeLessThan(result.indexOf("!insertmacro registryAddInstallInfo"));
+ const promote=result.indexOf("Call LxePromoteApplication");
+ expect(promote).toBeGreaterThanOrEqual(0);
+ expect(promote).toBeLessThan(result.indexOf("!insertmacro registryAddInstallInfo"));
  expect(result).not.toContain('Call uninstallOldVersion');
  expect(adapter.installerHelper(helper)).not.toContain('!insertmacro copyFile "$EXEPATH"');
  expect(()=>adapter.installSection(section.replace("!insertmacro installApplicationFiles","new template"),"x")).toThrow("template changed");
@@ -22,10 +26,12 @@ test("pinned installer stages before shutdown and promotes before registration",
 });
 test("manual installations retain the directory page and update skips it without replacing /D",()=>{
  const result=adapter.assisted(readFileSync(join(templates,"assistedInstaller.nsh"),"utf8"));
- expect(result).toContain("MUI_PAGE_DIRECTORY");expect(result).toContain("Function LxeDirectoryPagePre");
+ expect(result).toContain("Function LxeDirectoryPagePre");
  expect(result).toContain("!define MUI_PAGE_CUSTOMFUNCTION_LEAVE LxeDirectoryPageLeave\n    !insertmacro MUI_PAGE_DIRECTORY");
  expect(result).toContain('${If} ${isUpdated}');
- expect(result.slice(0,result.indexOf('!macro initMultiUser'))).not.toContain('StrCpy $INSTDIR');
+ const init=result.indexOf('!macro initMultiUser');
+ expect(init).toBeGreaterThan(0);
+ expect(result.slice(0,init)).not.toContain('StrCpy $INSTDIR');
 });
 
 test("initMultiUser selects the update scope from the target's INI or a unique registered folder",()=>{

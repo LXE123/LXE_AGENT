@@ -316,9 +316,8 @@ src/b.ts
     expect(prompt).toContain("<previous-summary>\nprevious checkpoint\n</previous-summary>");
     expect(prompt).not.toContain("bogus.ts");
     expect(prompt).not.toContain("<read-files>");
-    expect(prompt.indexOf("</conversation>")).toBeLessThan(prompt.indexOf("<previous-summary>"));
+    expect(prompt).toMatch(/<\/conversation>[\s\S]*<previous-summary>/);
     expect(prompt.endsWith(UPDATE_HISTORY_SUMMARY_PROMPT)).toBe(true);
-    expect(result.messages[0]?.role).toBe("compactionSummary");
     if (result.messages[0]?.role !== "compactionSummary") throw new Error("missing compaction checkpoint");
     expect(result.messages[0].summary).toContain("<read-files>\nsrc/c.ts\n</read-files>");
     expect(result.messages[0].summary).toContain("<modified-files>\nsrc/a.ts\nsrc/b.ts\nsrc/d.ts\n</modified-files>");
@@ -375,7 +374,6 @@ src/b.ts
       sessionId: "s1", messages, systemPrompt: "system", toolSchemas: [], signal: new AbortController().signal,
     });
     expect(result.compacted).toBe(true);
-    expect(result.messages[0]?.role).toBe("compactionSummary");
     if (result.messages[0]?.role !== "compactionSummary") throw new Error("missing compaction checkpoint");
     expect(result.messages[0].summary).toBe([
       "No prior history.",
@@ -418,7 +416,6 @@ src/b.ts
       sessionId: "s1", messages, systemPrompt: "system", toolSchemas: [], signal: new AbortController().signal,
     });
     expect(result.compacted).toBe(true);
-    expect(result.messages[0]?.role).toBe("compactionSummary");
     if (result.messages[0]?.role !== "compactionSummary") throw new Error("missing compaction checkpoint");
     expect(result.messages[0].summary).toBe([
       "earlier checkpoint",
@@ -469,7 +466,6 @@ src/b.ts
     expect(starts).toEqual([0]);
     const summaries = result.messages.filter((message) => message.role === "compactionSummary");
     expect(summaries).toHaveLength(1);
-    expect(summaries[0]?.role).toBe("compactionSummary");
     if (summaries[0]?.role !== "compactionSummary") throw new Error("missing compaction checkpoint");
     expect(summaries[0].summary).toContain(
       "history checkpoint\n\n---\n\n**Turn Context (split turn):**\n\nturn checkpoint",
@@ -555,17 +551,18 @@ src/b.ts
     if (retryAfterMs > 60000) expect(result.providerError).toContain("Slow down");
   });
 
-  test("preserves history after exhausting all summary retries", async () => {
+  test.each(["empty", "error"])("preserves history after exhausting summary retries (%s)", async (reason) => {
     const store = new MemoryStore();
     const provider = new SummaryProvider();
-    provider.summaries = Array.from({ length: 4 }, () => summaryProviderError(true));
+    provider.summaries = Array.from({ length: 4 }, () => reason === "empty" ? "" : summaryProviderError(true));
+    const delays: number[] = [];
     const pipeline = new ContextPipeline({
       provider,
       store,
       contextWindowTokens: 1_000,
       reserveTokens: 100,
       recentRawTokens: 100,
-      summaryRetryWait: async () => {},
+      summaryRetryWait: async delayMs => { delays.push(delayMs); },
     });
     const messages = [...closedTurn("old", 2_000), ...closedTurn("recent", 400)];
     const result = await pipeline.prepare({
@@ -573,6 +570,10 @@ src/b.ts
     });
     expect(result.compacted).toBe(false);
     expect(result.apiCalls).toBe(4);
+    expect(provider.requests).toHaveLength(4);
+    expect(delays).toEqual([2_000, 4_000, 8_000]);
+    expect(result.providerError).toContain(reason === "empty" ? "empty summary" : "summary unavailable");
+    if (reason === "empty") expect(result.usage).toMatchObject({ input_tokens: 28, output_tokens: 12 });
     expect(result.failureReason).toBe("summary_failed");
     expect(result.messages).toEqual(messages);
     expect(store.replacements.filter((item) => item.kind === "compaction")).toHaveLength(0);

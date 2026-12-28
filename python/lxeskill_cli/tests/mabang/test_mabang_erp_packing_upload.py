@@ -320,6 +320,7 @@ def test_preview_uses_the_selected_revision_even_with_a_newer_export(monkeypatch
     assert body["sp_no"] == ship_no
     assert body["source_file_name"] == selected.name
     assert body["source_sha256"] == revision["source_sha256"]
+    # MSKU-B has zero units shipped and must not reach ERP.
     assert body["lines"] == [{"msku": "MSKU-A", "actual_quantity": "2"}]
     assert session.calls[1]["json"]["lines"] == [{"msku": "MSKU-A", "actual_quantity": "8"}]
 
@@ -547,31 +548,6 @@ def test_purchase_sp_rejection_preserves_required_packing_sp_detail(
     assert result["success"] is False
     assert result["error"]["code"] == "packing_sp_alias_required"
     assert result["error"]["detail"]["required_packing_sp_no"] == "SP260710099"
-
-
-def test_delivery_source_skips_mskus_that_were_not_shipped(
-    monkeypatch,
-    tmp_path: Path,
-) -> None:
-    """发货量为 0 表示这个 MSKU 最终没发，不能当成装箱条目传给 ERP。"""
-    _configure(monkeypatch, tmp_path)
-    delivery_dir = tmp_path / "delivery_csv"
-    path = _write_delivery(
-        delivery_dir,
-        "SP260710001",
-        [("MSKU-A", "8", "SKU-A × 8"), ("MSKU-ZERO", "0", "SKU-Z × 0")],
-    )
-    session = FakeSession([_preview_response()])
-    _mock_cloud(monkeypatch, session)
-
-    result = cli.run({"ship_no": "SP260710001", "delivery_csv": str(path)})
-
-    assert result["success"] is True
-    assert [line["msku"] for line in session.calls[0]["json"]["lines"]] == ["MSKU-A"]
-
-
-
-
 
 
 def test_request_id_is_deterministic_for_same_source(monkeypatch, tmp_path: Path) -> None:

@@ -294,7 +294,6 @@ test("workspace MCP tools publish files in Code Mode and return files on direct 
     startupTimeoutMs: 1_000, toolTimeoutMs: 1_000, enabledTools: new Set(), disabledTools: new Set(),
     exposure: "direct", workspaceArtifacts: true,
   }, [{ name: "draw" }], async () => ({ content, meta: { files: [...files, 42] } }))[0]!;
-  expect(tool).not.toHaveProperty("scriptOnly");
   const registry = new ToolRegistry();
   registry.register(tool);
   const exposure = registry.createExposureState();

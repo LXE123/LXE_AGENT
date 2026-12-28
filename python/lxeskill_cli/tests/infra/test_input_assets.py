@@ -97,15 +97,6 @@ def test_identical_content_does_not_burn_the_rollback_slot(
     assert current_asset("invoice_template").file_name == "new.xlsx"
 
 
-def test_promotion_overwrites_an_existing_previous_generation(
-    slot_root: Path, tmp_path: Path
-) -> None:
-    """Guards the Windows path: rename onto an existing target must not raise."""
-    for index in range(3):
-        promote_asset("export_tax_master", _write(tmp_path / f"m{index}" / f"m{index}.xlsx", f"v{index}"))
-    assert len(list((slot_dir("export_tax_master") / "previous").iterdir())) == 1
-
-
 def test_empty_slot_reports_no_current_version(slot_root: Path) -> None:
     assert current_asset("export_tax_products") is None
 

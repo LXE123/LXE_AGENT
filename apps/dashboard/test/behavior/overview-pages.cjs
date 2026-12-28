@@ -303,15 +303,19 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       const navButtons = ".team-skills-page .browser-toolbar-history button";
       const currentHost = `document.querySelector('${address}').value`;
       await waitFor(`${currentHost} === '${new URL(callback).host}'`, "address reflects the login redirect");
-      await focus(address);
-      assert.equal(await js(currentHost), callback, "editing reveals full URL");
+      const editAddress = async () => {
+        await focus(address);
+        await waitFor(`document.activeElement === document.querySelector('${address}') && ${currentHost} === '${callback}'`,
+          "editing reveals full URL");
+      };
+      await editAddress();
       await js(`document.querySelector('${address}').setSelectionRange(4, 4)`);
       await key("A", [process.platform === "darwin" ? "meta" : "control"]);
       await win.webContents.insertText("unsubmitted.example");
       assert.equal(await js(currentHost), "unsubmitted.example", "select-all replaces the full catalog address");
       await key("Escape");
       assert.equal(guest.getURL(), callback);
-      await focus(address);
+      await editAddress();
       await win.webContents.insertText("partner.example/typed#section");
       await key("Enter");
       const typed = "https://partner.example/typed#section";

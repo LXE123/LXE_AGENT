@@ -12,7 +12,9 @@ const listRefresh = {
   hold() { listGate = Promise.withResolvers<void>(); },
   release() { listGate?.resolve(); listGate = undefined; this.pending = false; },
 };
-Object.assign(window, { automationFixtureCalls: calls, listRefresh });
+// Each page loads one scenario. Hold its request until the driver has checked the pending UI.
+const requestGate = Promise.withResolvers<void>();
+Object.assign(window, { automationFixtureCalls: calls, listRefresh, finishRequest: requestGate.resolve });
 let expiredTaskId: string | undefined;
 let failedResume = false;
 params.set("app", "1");
@@ -28,16 +30,16 @@ setDashboardTransportForTests({ async call(call) {
   if (call.operation === "skills.user.list") return { items: [], total: 0 };
   if (call.operation === "automations.list") {
     if (listGate) { listRefresh.pending = true; await listGate.promise; }
-    if (scenario === "loading") await new Promise(resolve => setTimeout(resolve, 60_000));
+    if (scenario === "loading") await requestGate.promise;
     if (scenario === "error") throw new Error("Fixture: SQLITE_BUSY: database is locked (automations.list)");
   }
   if (call.operation === "automations.save" && scenario === "save-error") throw new Error("Fixture: schedule.start_at is invalid: non-existent local time");
-  if (call.operation === "automations.preview" && scenario === "pending") await new Promise(resolve => setTimeout(resolve, 4000));
+  if (call.operation === "automations.preview" && scenario === "pending") await requestGate.promise;
   if (!call.operation.startsWith("automations.") && !["sessions.workspaces", "sessions.detail", "models.list", "models.current"].includes(call.operation)) {
     return window.lxe!.dashboard.call(call);
   }
   if (scenario === "resume-error" && call.operation === "automations.status" && call.input.status === "active" && !failedResume) {
-    await new Promise(resolve => setTimeout(resolve, 800));
+    await requestGate.promise;
     failedResume = true; throw new Error("Fixture: connection lost while resuming plan");
   }
   const expiredScenario = scenario === "expired-once" || scenario === "resume-error";

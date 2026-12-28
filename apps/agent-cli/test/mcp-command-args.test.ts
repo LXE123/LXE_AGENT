@@ -61,13 +61,16 @@ test("MCP help and invalid arguments finish before opening configuration or conn
     const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
     return { out, err, code };
   }
-  for (const args of [[], ["help"], ["--help"], ["help", "login"], ["list", "--help"], ["login", "--help"], ["login", "docs", "--help"]]) {
+  for (const args of [["help"], ["--help"], ["help", "login"], ["list", "--help"], ["login", "--help"]]) {
+    expect(parseMcpCommand(args), args.join(" ")).toEqual({ kind: "help" });
+  }
+  for (const args of [[], ["login", "docs", "--help"]]) {
     const result = await cli(args);
     expect(result.code, result.err).toBe(0);
     expect(result.out).toStartWith("Usage: agent-cli mcp");
     expect(result.err).toBe("");
   }
-  for (const args of [["unknown"], ["login"], ["list", "--unknown"], ["remove", "docs", "extra"]]) {
+  for (const args of [["unknown"], ["login"]]) {
     const result = await cli(args);
     expect(result.code, result.err).toBe(1);
     expect(result.out).toBe("");

@@ -150,6 +150,8 @@ export async function checkLifecycle(win: BrowserWindow, root: string, url: stri
   // Only one real page is eligible. Simulate the other 32 protected slots.
   await browsers.chooseSize(sessionId, tabId, { width: 768, height: 1024 });
   tab.activity.clear();
+  // Let the guest confirm its new size before starting the time-limited idle check.
+  assert.equal(await js("innerWidth"), 768);
   const pages = Array.from({ length: 32 }, () => budget.track("busy", {
     isLive: () => true, isBusy: () => true, suspend: () => assert.fail("busy tab"),
   }));

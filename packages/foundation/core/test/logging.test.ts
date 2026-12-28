@@ -4,20 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as logging from "../src/logging";
 
-interface LoggingController {
-  readonly filePath?: string | undefined;
-  readonly status: {
-    localFileEnabled: boolean;
-    filePath?: string;
-    disabledReason?: string;
-    consoleLevel: string;
-    fileLevel: string;
-  };
-  close(): Promise<void>;
-}
-
 const roots: string[] = [];
-const controllers: LoggingController[] = [];
+const controllers: logging.LoggingController[] = [];
 
 afterEach(async () => {
   setSystemTime();
@@ -151,14 +139,7 @@ describe("structured logger", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-logging-"));
     roots.push(root);
     const logger = logging.createLogger("runtime");
-    expect(typeof (logging as Record<string, unknown>).configureLogging).toBe("function");
-    const configureLogging = (logging as unknown as {
-      configureLogging(options: {
-        projectRoot: string;
-        environment: Readonly<Record<string, string | undefined>>;
-      }): LoggingController;
-    }).configureLogging;
-    const controller = configureLogging({
+    const controller = logging.configureLogging({
       projectRoot: root,
       environment: {
         LOCAL_LOGS_ENABLED: "1",
@@ -278,14 +259,6 @@ describe("structured logger", () => {
       localFileEnabled: false,
       disabledReason: "disabled_by_config",
     }));
-
-    await disabled.close();
-    const fixedFile = logging.configureLogging({
-      projectRoot: root,
-      environment: { LOCAL_LOGS_ENABLED: "1", LOG_FILE: "custom.log" },
-    });
-    controllers.push(fixedFile);
-    expect(fixedFile.filePath).toMatch(/logs[\\/]runtime[\\/]\d{8}[\\/]runtime\.log$/);
   });
 
   test("retention never follows a linked log root or dated entry", async () => {

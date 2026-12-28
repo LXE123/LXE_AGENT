@@ -527,24 +527,24 @@ def test_lin_meiqi_group_2_template_deducts_unlinked_after_companion_air() -> No
     assert row.estimated_weight_kg == pytest.approx(65)
 
 
-def test_lin_meiqi_group_2_template_deducts_unlinked_from_sea_after_companion_air() -> None:
+def test_lin_meiqi_group_2_template_accepts_unlinked_deduction_at_min_sea_quantity() -> None:
     template = tmpl.get_template("2组-US站点-林美淇")
 
     row = repl.calculate_replenishment_row(
         _inventory_input_row("DAILY-6-UNLINKED-SEA", fba_total_inventory=500),
         _sales_detail_for_daily_sales(6, weight_grams=600),
         template,
-        unlinked_quantity=50,
+        unlinked_quantity=130,
     )
 
     assert row.sheet_name == repl.SEA_SHEET
     assert row.original_replenish_quantity == 660
     assert row.fba_deducted_replenish_quantity == 160
-    assert row.replenish_quantity == 110
-    assert row.sea_quantity == 110
+    assert row.replenish_quantity == 30
+    assert row.sea_quantity == 30
     assert row.companion_air_quantity == 0
-    assert row.sea_net_quantity == 110
-    assert row.estimated_weight_kg == pytest.approx(66)
+    assert row.sea_net_quantity == 30
+    assert row.estimated_weight_kg == pytest.approx(18)
 
 
 def test_lin_meiqi_group_2_template_rejects_small_net_sea_quantity() -> None:

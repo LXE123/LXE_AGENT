@@ -105,10 +105,11 @@ def test_repeat_stock_sku_download_preserves_mode(monkeypatch, tmp_path):
 
     first_path = download()
     assert first_path.read_bytes() == b"first export"
-    os.chmod(first_path, 0o600)
+    # A replacement without mode preservation can still be 0600 under umask 077.
+    os.chmod(first_path, 0o400)
     assert download() == first_path
     assert first_path.read_bytes() == b"updated export"
-    assert stat.S_IMODE(first_path.stat().st_mode) == 0o600
+    assert stat.S_IMODE(first_path.stat().st_mode) == 0o400
     assert not list(tmp_path.glob(".lxe-*.tmp"))
 
 

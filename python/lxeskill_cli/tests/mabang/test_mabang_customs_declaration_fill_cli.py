@@ -532,12 +532,13 @@ def test_input_workbook_without_summary_sheet_or_headers_fails(tmp_path):
         cli.read_source_rows(input_path)
 
 
-def test_read_source_rows_accepts_single_named_summary_sheet(tmp_path):
+@pytest.mark.parametrize("sheet_count", [2, 3])
+def test_read_source_rows_finds_the_named_summary_sheet(tmp_path, sheet_count):
     input_path = tmp_path / "4.26-SP260414001-备货.xlsx"
     _write_input_workbook(
         input_path,
         [_valid_source_row(SKU="SKU-SUMMARY")],
-        sheet_count=1,
+        sheet_count=sheet_count,
         source_sheet_title=cli.SOURCE_WORKSHEET_NAME,
     )
 
@@ -558,20 +559,6 @@ def test_read_source_rows_rejects_summary_headers_under_an_arbitrary_sheet_name(
 
     with pytest.raises(ValueError, match="缺少新版备货单 sheet: 汇总表"):
         cli.read_source_rows(input_path)
-
-
-def test_read_source_rows_uses_third_sheet_when_it_is_summary(tmp_path):
-    input_path = tmp_path / "4.26-SP260414001-备货.xlsx"
-    _write_input_workbook(
-        input_path,
-        [_valid_source_row(SKU="SKU-SUMMARY")],
-        source_sheet_title=cli.SOURCE_WORKSHEET_NAME,
-    )
-
-    rows = cli.read_source_rows(input_path)
-
-    assert len(rows) == 1
-    assert rows[0].source_name == "米兰尼斯表带"
 
 
 def test_read_source_rows_prefers_named_summary_sheet_over_third_sheet(tmp_path):

@@ -778,7 +778,6 @@ describe("Anthropic-compatible provider", () => {
         text: "The conversation history before this point was compacted into the following summary:\n\n<summary>\ncheckpoint body\n</summary>",
       }],
     }]);
-    expect(JSON.stringify(adapted)).not.toContain("compactionSummary");
   });
 
   test("adapts local-file blocks into exact-path model instructions while retaining image input", () => {

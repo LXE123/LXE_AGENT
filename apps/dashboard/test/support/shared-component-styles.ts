@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import postcss, { type AnyNode, type Declaration, type Rule } from "postcss";
 import { API } from "typescript/unstable/async";
@@ -6,14 +5,10 @@ import {
   isConditionalExpression, isJsxAttribute, isJsxOpeningElement, isJsxSelfClosingElement,
   isStringLiteral, isTemplateLiteralLikeNode, type JsxOpeningElement, type JsxSelfClosingElement, type Node, type SourceFile,
 } from "typescript/unstable/ast";
+import { css as styles, files, src } from "./style-sources";
 
-const src = resolve(import.meta.dirname, "../../src");
-const files = (pattern: string) => [...new Bun.Glob(pattern).scanSync(src)].map(path => path.replaceAll("\\", "/"));
 export const tsx = files("**/*.tsx");
-export const css = files("**/*.css").map(file => {
-  const text = readFileSync(resolve(src, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, comment => comment.replace(/[^\n]/g, " "));
-  return { file, root: postcss.parse(text, { from: file }) };
-});
+export const css = styles.map(({ file, text }) => ({ file, root: postcss.parse(text, { from: file }) }));
 
 function collectClassNames(node: Node, names: Set<string>) {
   if (isConditionalExpression(node)) {
@@ -62,15 +57,17 @@ export function collectTagClasses(node: JsxTag, names: Set<string>) {
   }
 }
 
-export async function scanComponent(tag: string) {
-  let uses = 0;
+export async function componentClasses(...tags: string[]) {
+  const missing = new Set(tags);
   const classNames = new Set<string>();
   await walkJsxTags((_file, node) => {
-    if (node.tagName.getText() !== tag) return;
-    uses++;
+    const tag = node.tagName.getText();
+    if (!tags.includes(tag)) return;
+    missing.delete(tag);
     collectTagClasses(node, classNames);
   });
-  return { uses, classNames };
+  if (missing.size) throw new Error("No JSX found for " + [...missing].join(", "));
+  return classNames;
 }
 
 const maskAttributes = (selector: string) => selector.replace(/\[(?:[^\]"']|"[^"]*"|'[^']*')*\]/g, "[attr]");

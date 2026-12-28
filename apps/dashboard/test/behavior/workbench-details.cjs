@@ -215,12 +215,24 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
       await waitFor(`document.querySelector('.home-recommendations')?.innerText.includes('${message}')`, status);
       assert.equal(await js(count(0)), true);
     }
-    await js(`window.homeData = { status: "ready", departments: [], picks: [
-      { ...window.savedData.picks[0], title: "即将到期", expiresAt: Date.now() + 800 },
-    ] }; void 0`);
-    await click(".home-refresh");
-    await waitFor(count(1), "pin after request verification failure");
-    await js("window.homeData = window.savedData; void 0");
+    // A slow paint must not let the pin expire before the fixture can serve the next batch.
+    // Freeze only the page clock. Home still has to schedule and run its own refresh timer.
+    await js(`(() => {
+      const now = Date.now, start = now();
+      Date.now = () => start;
+      window.resumeClock = () => { Date.now = now; };
+      window.homeData = { status: "ready", departments: [], picks: [
+        { ...window.savedData.picks[0], title: "即将到期", expiresAt: start + 100 },
+      ] };
+    })()`);
+    try {
+      await click(".home-refresh");
+      await waitFor(count(1), "pin after request verification failure");
+      assert.equal(await js("document.querySelector('.home-pick strong').textContent"), "即将到期");
+      await js("window.homeData = window.savedData; void 0");
+    } finally {
+      await js("window.resumeClock(); delete window.resumeClock");
+    }
     await waitFor(count(3), "expired pin triggers a fresh first batch without another click");
     await click(".home-picks .home-pick-action");
     await waitFor("history.state.section === 'team-skills'", "team details route");
@@ -399,6 +411,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     assert.ok(await js(emptyOutcome), "B keeps its loaded result after A returns");
   });
   await step("A skill task form starts a background run, follows its status and lists what it delivered", async () => {
+    const historyComplete = "document.querySelectorAll('.skill-task-history li').length === 2 && document.querySelectorAll('.skill-task-history .skill-task-dot[data-state=completed]').length === 2";
     const poll = async (expected = 1) => {
       await waitFor(`behavior.clock.pending === ${expected}`, `${expected} task polls scheduled`);
       const lookups = "behavior.state().calls.filter(call => call.operation === 'sessions.turn.lookup').length";
@@ -507,7 +520,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     await poll();
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "Full access run completed");
     // History rows carry how each run ended; an older run says so and offers the way back.
-    await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "history states known");
+    await waitFor(historyComplete, "history states known");
     assert.equal(await js("document.querySelector('.skill-task-history li:first-child button').getAttribute('aria-current')"), "true");
     await click(".skill-task-history li:nth-child(2) button");
     await waitFor("Boolean(document.querySelector('.skill-task-run > .ui-notice[data-tone=neutral]'))", "viewing an older run");
@@ -550,7 +563,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     await js("behavior.skillTask.phase('completed')");
     await poll(2);
     await waitFor("document.querySelector('.skill-task-state')?.dataset.state==='completed'", "history restored");
-    await waitFor("[...document.querySelectorAll('.skill-task-dot')].every(dot => dot.dataset.state==='completed')", "older rows refresh until they settle");
+    await waitFor(historyComplete, "older rows refresh until they settle");
     assert.equal(await js("behavior.clock.pending"), 0, "settled history stops polling");
     await waitFor("document.querySelectorAll('.skill-task-chips input:checked').length===9", "last values are remembered");
     assert.equal(await js("document.querySelector('.skill-task-form textarea').value"), "SP2600123456");

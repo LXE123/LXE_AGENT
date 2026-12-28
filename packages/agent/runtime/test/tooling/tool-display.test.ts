@@ -95,29 +95,11 @@ describe("tool display", () => {
     }
   });
 
-  test("summarizes batched send_files paths", () => {
-    const step = buildToolDisplayStep(
-      "tool-1",
-      "send_files",
-      { paths: ["artifacts/first.xlsx", "artifacts/second.pdf"] },
-      "running",
-      0,
-    );
-
+  test("shows every relative and absolute path in a send_files batch", () => {
+    const paths = ["artifacts/first.xlsx", "/private/artifacts/second.pdf"];
+    const step = buildToolDisplayStep("tool-1", "send_files", { paths }, "running", 0);
     expect(step.title).toBe("Send files");
-    expect(step.detail).toBe("artifacts/first.xlsx artifacts/second.pdf");
-  });
-
-  test("preserves every batched absolute path", () => {
-    const step = buildToolDisplayStep(
-      "tool-1",
-      "send_files",
-      { paths: ["/private/artifacts/first.xlsx", "/private/artifacts/second.pdf"] },
-      "running",
-      0,
-    );
-
-    expect(step.detail).toBe("/private/artifacts/first.xlsx /private/artifacts/second.pdf");
+    expect(step.detail).toBe("artifacts/first.xlsx /private/artifacts/second.pdf");
   });
 
   test("keeps the legacy send_file title for historical transcripts", () => {

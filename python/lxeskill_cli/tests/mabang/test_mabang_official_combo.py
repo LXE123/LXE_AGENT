@@ -85,9 +85,7 @@ def test_found_conflicts_are_not_suppressed(bindings):
 
 
 def test_found_with_valid_combo_binding_is_still_a_combo():
-    skipped = set()
     assert combo.select_combo_skus([source('Amazon.Found.A', 'C')], [binding('Amazon.Found.A')]) == ['C']
-    assert skipped == set()
 
 
 def test_unknown_local_sku_does_not_exclude_verified_duplicate_msku():

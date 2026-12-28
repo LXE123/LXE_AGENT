@@ -7,9 +7,12 @@ import { modifiers, parseKeys } from "./browser-keys";
 import { CoveredTarget, interruptible, operatePage, typingNoticeCode } from "./browser-page";
 import type { Browser } from "./browsers";
 
+const inputWorld = 1004;
+let nextObservation = 0;
+
 function evaluate(wc: WebContents, code: string, signal: AbortSignal) {
   signal.throwIfAborted();
-  return interruptible(wc.executeJavaScriptInIsolatedWorld(1004, [{ code }]), signal);
+  return interruptible(wc.executeJavaScriptInIsolatedWorld(inputWorld, [{ code }]), signal);
 }
 
 async function paint(wc: WebContents, signal: AbortSignal, background: boolean) {
@@ -22,33 +25,53 @@ async function paint(wc: WebContents, signal: AbortSignal, background: boolean) 
 // sendInputEvent returns void. Check delivery in the target document, never
 // replay a potentially successful action on a timeout.
 async function observed(wc: WebContents, signal: AbortSignal, event: string, dispatch: () => void) {
-  await evaluate(wc, `(() => {
-    const name = ${JSON.stringify(event)};
-    globalThis.inputObserver?.abort();
-    const observer = globalThis.inputObserver = new AbortController();
-    const timer = setTimeout(() => observer.abort(), 2000);
-    observer.signal.onabort = () => { clearTimeout(timer); delete globalThis.inputObserver };
-    window.addEventListener(name, e => {
-      if (e.isTrusted && !observer.event) observer.event = e;
-    }, { capture: true, passive: false, signal: observer.signal });
-  })()`, signal);
-  // Chromium may scroll on the compositor without emitting a DOM wheel
-  // event until the new listener's hit-test region has been committed.
-  if (event === "wheel") await paint(wc, signal, true);
-  signal.throwIfAborted();
-  dispatch();
-  const until = Date.now() + 1500;
-  do {
-    const received = await evaluate(wc, `(() => {
-      const observer = globalThis.inputObserver;
-      if (!observer?.event) return null;
-      observer.abort();
-      return { prevented: observer.event.defaultPrevented };
+  const id = ++nextObservation;
+  try {
+    await evaluate(wc, `(() => {
+      const name = ${JSON.stringify(event)};
+      globalThis.inputObserver?.abort();
+      const observer = globalThis.inputObserver = new AbortController();
+      observer.id = ${id};
+      observer.armed = name !== "wheel";
+      observer.signal.onabort = () => { delete globalThis.inputObserver; };
+      window.addEventListener(name, e => {
+        if (observer.armed && e.isTrusted && !observer.event) observer.event = e;
+      }, { capture: true, passive: false, signal: observer.signal });
     })()`, signal);
-    if (received) return received;
-    await delay(15, undefined, { signal });
-  } while (Date.now() < until);
-  throw new Error(`Could not confirm ${event} delivery. Check the page before retrying.`);
+    // Commit the non-passive listener's hit-test region before dispatch. A
+    // background paint can take seconds. Ignore user input during that wait.
+    if (event === "wheel") {
+      await paint(wc, signal, true);
+      const armed = await evaluate(wc, `(() => {
+        const observer = globalThis.inputObserver;
+        if (observer?.id !== ${id}) return false;
+        observer.armed = true;
+        return true;
+      })()`, signal);
+      if (!armed) throw new Error("Lost wheel observer before dispatch");
+    }
+    signal.throwIfAborted();
+    dispatch();
+    const until = Date.now() + 1500;
+    do {
+      const received = await evaluate(wc, `(() => {
+        const observer = globalThis.inputObserver;
+        if (observer?.id !== ${id} || !observer.event) return null;
+        observer.abort();
+        return { prevented: observer.event.defaultPrevented };
+      })()`, signal);
+      if (received) return received;
+      await delay(15, undefined, { signal });
+    } while (Date.now() < until);
+    throw new Error(`Could not confirm ${event} delivery. Check the page before retrying.`);
+  } catch (error) {
+    // A cancelled operation must not wait for a stalled guest or cancel its successor.
+    if (!wc.isDestroyed()) {
+      const code = `if (globalThis.inputObserver?.id === ${id}) globalThis.inputObserver.abort()`;
+      void wc.executeJavaScriptInIsolatedWorld(inputWorld, [{ code }]).catch(() => {});
+    }
+    throw error;
+  }
 }
 
 const selectText = `(() => {

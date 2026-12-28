@@ -34,7 +34,7 @@ def server(responses):
         def log_message(self, *args):
             pass
     http = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
-    worker = Thread(target=http.serve_forever, daemon=True)
+    worker = Thread(target=lambda: http.serve_forever(poll_interval=0.01), daemon=True)
     worker.start()
     try:
         yield f'http://127.0.0.1:{http.server_port}', calls

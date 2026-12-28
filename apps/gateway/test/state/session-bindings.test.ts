@@ -11,29 +11,16 @@ afterEach(() => {
 
 describe("SessionSource", () => {
   // Every chat on a channel shares the owner's one personal session.
-  const keyCases: Array<[string, Record<string, string>, string]> = [
-    ["p2p", {}, "agent:main:feishu:personal"],
-    ["private", {}, "agent:main:feishu:personal"],
-    ["", {}, "agent:main:feishu:personal"],
-    ["chat", { user_id: "open" }, "agent:main:feishu:personal"],
-    ["group", { user_id: "open" }, "agent:main:feishu:personal"],
-    ["channel", {}, "agent:main:feishu:personal"],
-    ["thread", {}, "agent:main:feishu:personal"],
-  ];
-  test.each(keyCases)("normalizes %s and keys it to the personal session", (
-    chatType: string,
-    fields: Record<string, string>,
-    expected: string,
-  ) => {
+  test.each([
+    ["p2p", "dm"], ["private", "dm"], ["", "dm"], ["chat", "group"],
+    ["group", "group"], ["channel", "channel"], ["thread", "thread"],
+  ])("normalizes %s and keys it to the personal session", (chatType, normalized) => {
     const source = SessionSource.from({
-      platform: " feishu ",
-      chat_id: " chat-1 ",
-      chat_type: chatType,
-      extra: { bot_app_id: "bot" },
-      ...fields,
+      platform: " feishu ", chat_id: " chat-1 ", chat_type: chatType,
+      user_id: "open", extra: { bot_app_id: "bot" },
     });
-    expect(source.sessionKey).toBe(expected);
-    expect(source.toJSON().extra).toEqual({ bot_app_id: "bot" });
+    expect(source.sessionKey).toBe("agent:main:feishu:personal");
+    expect(source.toJSON()).toMatchObject({ chat_type: normalized, extra: { bot_app_id: "bot" } });
   });
 
   test("requires only the platform to key a session", () => {

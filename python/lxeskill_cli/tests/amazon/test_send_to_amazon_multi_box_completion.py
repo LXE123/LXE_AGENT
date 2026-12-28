@@ -40,17 +40,6 @@ def test_read_confirmed_inventory_completed_notice_when_step1_has_checkmark() ->
     assert multi_box._read_confirmed_inventory_completed_notice(driver) == "已确认要发送的库存"
 
 
-def test_read_confirmed_inventory_completed_notice_false_when_step1_still_selecting_inventory() -> None:
-    driver = _FakeStepHeaderDriver(
-        [
-            {"title": "第 1 步： 选择要运送的库存", "completed": False},
-            {"title": "第 1b 步 - 包装单件商品", "completed": True},
-        ]
-    )
-
-    assert multi_box._read_confirmed_inventory_completed_notice(driver) == ""
-
-
 def test_read_confirmed_inventory_completed_notice_ignores_other_step_checkmarks() -> None:
     driver = _FakeStepHeaderDriver(
         [
@@ -81,16 +70,6 @@ def test_read_pack_single_units_completed_notice_ignores_other_step_checkmarks()
             {"title": "第 1 步： 已确认要发送的库存", "completed": True},
             {"title": "第 1b 步 - 包装单件商品", "completed": False},
             {"title": "第 2 步： 确认发货", "completed": True},
-        ]
-    )
-
-    assert multi_box._read_pack_single_units_completed_notice(driver) == ""
-
-
-def test_read_pack_single_units_completed_notice_false_without_1b_checkmark() -> None:
-    driver = _FakeStepHeaderDriver(
-        [
-            {"title": "第 1b 步 - 包装单件商品", "completed": False},
         ]
     )
 

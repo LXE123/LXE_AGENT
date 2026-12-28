@@ -52,8 +52,12 @@ describe("process output decoding", () => {
 });
 
 describe("process output rendering", () => {
-  test("ignores empty chunks without introducing stream boundaries", () => {
+  test("renders stdout without markers, ignoring empty stream boundaries", () => {
     expect(renderProcessChunks([])).toBe("");
+    expect(renderProcessChunks([
+      { seq: 0, stream: "stdout", bytes: utf8("line one\n") },
+      { seq: 1, stream: "stdout", bytes: utf8("line two\n") },
+    ])).toBe("line one\nline two\n");
     expect(renderProcessChunks([
       { seq: 0, stream: "stderr", bytes: new Uint8Array() },
     ])).toBe("");
@@ -104,13 +108,6 @@ describe("process output rendering", () => {
     } finally {
       concat.mockRestore();
     }
-  });
-
-  test("renders stdout-only output without stream markers", () => {
-    expect(renderProcessChunks([
-      { seq: 0, stream: "stdout", bytes: utf8("line one\n") },
-      { seq: 1, stream: "stdout", bytes: utf8("line two\n") },
-    ])).toBe("line one\nline two\n");
   });
 
   test("preserves interleaving order between stdout and stderr", () => {
@@ -304,7 +301,7 @@ describe("model-visible payload formatting", () => {
       output_path: "/w/var/tmp/exec/exec_2.log",
       output: "[... 已省略开头 812340 字节 ...]\ntail line",
     });
-    expect(text.indexOf("truncated: true")).toBeLessThan(text.indexOf("output:"));
+    expect(text).toMatch(/truncated: true[\s\S]*output:/);
     expect(text).toContain("omitted_bytes: 812340");
     expect(text).toContain("output_path: /w/var/tmp/exec/exec_2.log");
   });

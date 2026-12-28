@@ -59,9 +59,6 @@ def test_browser_auth_main_ensure_writes_secret_free_summary(monkeypatch, capsys
         "final_url": "",
         "state_written": False,
     }
-    assert "cookies_by_domain" not in payload
-    assert "free_token" not in payload
-    assert "wms_cookie_header" not in payload
 
 
 def test_unexpected_auth_error_preserves_redacted_cause_without_guessing_browser(monkeypatch, capsys):

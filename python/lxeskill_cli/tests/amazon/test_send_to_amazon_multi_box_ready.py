@@ -119,19 +119,6 @@ def test_probe_multi_box_ready_stays_not_ready_when_packing_method_clicked_but_r
     assert wait_calls == ["wait"]
 
 
-def test_probe_multi_box_ready_false_without_radio(monkeypatch) -> None:
-    session = _FakeSession(_FakeDriver(has_multi_box_radio=False))
-    ticks = iter([0.0, 0.0, 2.0])
-    monkeypatch.setattr(multi_box.time, "time", lambda: next(ticks))
-    monkeypatch.setattr(multi_box.time, "sleep", lambda _seconds: None)
-    monkeypatch.setattr(multi_box, "_wait_click_packing_method_box_or_skip", lambda _driver, **_kwargs: False)
-
-    assert multi_box.probe_multi_box_ready(session, timeout_seconds=1) == {
-        "ready": False,
-        "notice": "",
-    }
-
-
 def test_wait_click_packing_method_succeeds_when_controls_exist_and_box_selected(monkeypatch) -> None:
     driver = object()
     click_calls: list[str] = []

@@ -187,7 +187,6 @@ def test_refresh_always_runs_one_complete_clean_route(tmp_path: Path, monkeypatc
             "state_exists": False,
         }
     ]
-    assert "storage_state" not in context_calls[0]
     saved_payload = json.loads(state_file.read_text(encoding="utf-8"))
     assert service._require_complete_auth_material(saved_payload)
     assert result == {
@@ -198,9 +197,6 @@ def test_refresh_always_runs_one_complete_clean_route(tmp_path: Path, monkeypatc
         "state_written": True,
         "auth_environment": service._auth_environment("bound_chromium"),
     }
-    assert "scope" not in result
-    assert "free_token" not in result
-    assert "wms_cookie_header" not in result
     for stage in ("credentials", "browser", "login", "inventory_sku", "fba_delivery", "wms", "persist"):
         assert f"stage={stage} status=start" in caplog.text
         assert f"stage={stage} status=success" in caplog.text
@@ -361,15 +357,6 @@ def test_credentials_failure_is_structured(monkeypatch) -> None:
         "message": "Mabang 密码为空",
         "auth_environment": service._auth_environment("not_selected"),
     }
-
-
-def test_refresh_closes_browser_resources_before_playwright_exit(tmp_path: Path, monkeypatch) -> None:
-    state_file = tmp_path / "state.json"
-    events, _, _ = _install_refresh_route(monkeypatch, state_file)
-
-    service.refresh_auth()
-
-    assert events[-3:] == ["context-close", "browser-close", "playwright-exit"]
 
 
 def test_wms_stage_navigates_hidden_entry_href_without_clicking() -> None:

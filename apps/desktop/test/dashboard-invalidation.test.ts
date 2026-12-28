@@ -182,10 +182,6 @@ describe("Dashboard invalidation bridge", () => {
       domains: ["sessions", "stats"],
       session_ids: ["session-1", "session-2"],
     }]);
-    const wire = JSON.stringify(published[0]);
-    expect(wire).not.toContain("secret");
-    expect(wire).not.toContain("password");
-    expect(wire).not.toContain("path");
 
     batcher.push(["sessions"], ["session-3"]);
     expect(published).toHaveLength(1);

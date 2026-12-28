@@ -119,22 +119,32 @@ def test_four_workers_failure_and_timeout_cancel_remaining(monkeypatch):
     monkeypatch.setattr(catalog, "post_json", stock)
     async def scenario(fail):
         active = peak = finished = 0
+        ready = asyncio.Event()
+        deadline = asyncio.timeout(None)
+
         async def fetch(skus, **kwargs):
             nonlocal active, peak, finished
             active += 1
             peak = max(peak, active)
             try:
-                await asyncio.sleep(.01)
-                if fail and skus[0] == "C0":
-                    raise OfficialApiError("C0", "actual upstream error")
+                if active == 4:
+                    ready.set()
+                await ready.wait()
+                if skus[0] == "C0":
+                    if fail:
+                        raise OfficialApiError("C0", "actual upstream error")
+                    deadline.reschedule(asyncio.get_running_loop().time())
                 await asyncio.Event().wait()
             finally:
                 active -= 1
                 finished += 1
         monkeypatch.setattr(combo, "_fetch_combo_batch", fetch)
-        with pytest.raises(OfficialApiError if fail else TimeoutError):
-            async with asyncio.timeout(.05):
-                await catalog.fetch_local_sku_definitions([f"C{i}" for i in range(100)])
+        # Only the injected deadline can satisfy the timeout case. A stalled worker fails both cases.
+        async with asyncio.timeout(5):
+            with pytest.raises(OfficialApiError if fail else TimeoutError, match="actual upstream error" if fail else None):
+                async with deadline:
+                    await catalog.fetch_local_sku_definitions([f"C{i}" for i in range(100)])
+        assert deadline.expired() == (not fail)
         assert peak == 4 and active == 0 and finished == 4
     asyncio.run(scenario(True))
     asyncio.run(scenario(False))
