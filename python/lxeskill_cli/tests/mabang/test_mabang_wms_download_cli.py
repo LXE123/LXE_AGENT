@@ -422,7 +422,11 @@ def test_split_twelve_boxes_creates_three_files(tmp_path):
     _assert_split_file(paths[2], expected_box_count=2)
 
 
-def test_cli_success_returns_split_payload(monkeypatch, tmp_path, capsys):
+@pytest.mark.parametrize(
+    "options",
+    [pytest.param({}, id="default"), pytest.param({"split_mode": "auto"}, id="explicit-auto")],
+)
+def test_cli_auto_split_mode_returns_split_payload(monkeypatch, tmp_path, options):
     excel_path = tmp_path / "SP260226004.xlsx"
     _write_consignment_excel(excel_path, 6)
 
@@ -432,30 +436,12 @@ def test_cli_success_returns_split_payload(monkeypatch, tmp_path, capsys):
 
     monkeypatch.setattr(cli, "download_consignment_excel_from_wms", fake_download)
 
-    payload = cli.run({"delivery_no": "SP260226004"})
+    payload = cli.run({"delivery_no": "SP260226004", **options})
+    assert payload["success"] is True
     assert payload["split_mode"] == "auto"
     assert payload["box_count"] == 6
     assert payload["split_required"] is True
-    assert [Path(path).name for path in payload["split_excel_paths"]] == [
-        "SP260226004-1.xlsx",
-        "SP260226004-2.xlsx",
-    ]
-
-
-def test_cli_auto_split_mode_returns_split_payload(monkeypatch, tmp_path, capsys):
-    excel_path = tmp_path / "SP260226004.xlsx"
-    _write_consignment_excel(excel_path, 6)
-
-    async def fake_download(ship_no: str) -> Path:
-        assert ship_no == "SP260226004"
-        return excel_path
-
-    monkeypatch.setattr(cli, "download_consignment_excel_from_wms", fake_download)
-
-    payload = cli.run({"delivery_no": "SP260226004", "split_mode": "auto"})
-    assert payload["split_mode"] == "auto"
-    assert payload["box_count"] == 6
-    assert payload["split_required"] is True
+    assert payload["deliverable_excel_paths"] == payload["split_excel_paths"]
     assert [Path(path).name for path in payload["split_excel_paths"]] == [
         "SP260226004-1.xlsx",
         "SP260226004-2.xlsx",

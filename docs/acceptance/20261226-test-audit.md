@@ -1,6 +1,6 @@
 # 源码验证与测试审查 · 2026-12-26
 
-对照 [fecc223d](https://github.com/LXE123/LXE_AGENT/commit/fecc223dde8c8d38ef859efc72e0e481f47a6e04) 与 [2f517625](https://github.com/LXE123/LXE_AGENT/commit/2f517625173108ab5c84c2523662d002ae9b5b87)。对照完成后的文档和附件测试退出时机改动另列。以下只计源码验证，打包、签名和发布不在本次计时内。
+对照 [fecc223d](https://github.com/LXE123/LXE_AGENT/commit/fecc223dde8c8d38ef859efc72e0e481f47a6e04) 与 [2f517625](https://github.com/LXE123/LXE_AGENT/commit/2f517625173108ab5c84c2523662d002ae9b5b87)。对照后的附件测试与三组 Python 测试调整另列。以下只计源码验证，打包、签名和发布不在本次计时内。
 
 ## 时间与覆盖
 
@@ -219,6 +219,14 @@ Bun 和 pytest 表中的时间取测试工具输出的中位数。清理后的�
 [Electron #55011](https://github.com/electron/electron/issues/55011) 记录了 Windows 在 ready 阶段立即退出时的崩溃。这个测试可以在同一轮微任务内跑完，现让 [测试进程](../../apps/desktop/test/fixtures/steering-receipts.electron.ts) 先进入事件循环，再运行原断言。父进程仍要求同时收到成功标志和退出码 0。
 
 在另一台 Windows 机器上限制测试进程使用两个逻辑核，分别让 3 个和 4 个 Electron 实例并行。按轮交替运行原测试和调整版，每版通过 156 + 312 次。故意把提交次数从预期 2 次改为 3 次，6 次都触发断言并返回 1。Mac 上同一测试文件运行 12 轮，24 项均通过。由于对照中原版也没有复现，保留为预防性调整，具体原因仍待确认。
+
+### 对照后复核的三组 Python 测试
+
+三份文件从 39 项减至 38 项，全部通过。pytest 全仓收集数从 2,984 减至 2,983。保留上面的实测数据，不把这次调整计入提速。另在内存中逐一模拟 10 种错误，相关测试都能发现。
+
+- [Amazon FBA 上传](../../python/lxeskill_cli/tests/amazon/test_amazon_fba_prepare_upload_workflow.py) 用仓储容量超限覆盖库存确认失败，检查错误原文、空通知和三份文件路径，合并掉同一步骤的超时样本。
+- [马帮海运备货](../../python/lxeskill_cli/tests/mabang/test_mabang_store_msku_replenishment.py) 把 110 件改为刚好达到门槛的 30 件，与原有的 29 件不发货对照。把判断从 `<` 改成 `<=` 时，原文件的 15 项全部通过，现在恰好由 30 件用例检出。
+- [马帮 WMS 拆箱](../../python/lxeskill_cli/tests/mabang/test_mabang_wms_download_cli.py) 共用测试代码，分别运行省略参数和显式指定 `auto` 两个场景。两种输入可以独立失效，均需检查交付列表指向两份拆箱文件。
 
 ## 主要耗时与改动
 
