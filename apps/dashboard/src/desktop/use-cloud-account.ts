@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DesktopAccountProfile, LxeDesktopBridge } from "@lxe/desktop-protocol";
 
-export type AccountBridge = Pick<LxeDesktopBridge["desktop"], "getAccount" | "signInAccount" | "cancelAccountLogin" | "signOutAccount">;
+export type AccountBridge = Pick<LxeDesktopBridge["desktop"], "getAccount" | "getAccountAvatar" | "signInAccount" | "cancelAccountLogin" | "signOutAccount">;
 export function useCloudAccount(desktop: AccountBridge, { interactiveOnly = false } = {}) {
   const [profile, setProfile] = useState<DesktopAccountProfile | null>(null);
   const [busy, setBusy] = useState<"read" | "login" | "logout" | null>(interactiveOnly ? null : "read");
@@ -62,5 +62,5 @@ export function useCloudAccount(desktop: AccountBridge, { interactiveOnly = fals
       }
     }
   };
-  return { profile, busy, error, readFailed, run, cancel };
+  return { profile, busy, error, readFailed, run, cancel, getAccountAvatar: desktop.getAccountAvatar };
 }

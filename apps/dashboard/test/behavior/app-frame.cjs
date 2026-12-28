@@ -35,7 +35,9 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
         const offline = reads === 1;
         return {name:offline ? "Cached fixture" : "Refreshed fixture",departments:["Sales"],department_sync_status:"ok",offline};
       },
-      signInAccount: async () => ({name:"Account fixture",departments:["Sales","AI"],department_sync_status:"ok"}),
+      signInAccount: async () => ({name:"Account fixture",departments:["Sales","AI"],department_sync_status:"ok",avatar_id:"fixture"}),
+      getAccountAvatar: async id => id === "fixture"
+        ? "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=" : null,
       signOutAccount: async () => {}
     }); void 0`);
     await click(".sidebar-settings-button");
@@ -59,6 +61,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "device restored after sign-out");
     await click(".desktop-account-actions button");
     await waitFor("document.querySelector('.desktop-settings-content').textContent.includes('Account fixture')", "account name");
+    const image = ".desktop-cloud-identity .device-permission-icon img";
+    await waitFor(`document.querySelector('${image}')?.naturalWidth === 1`, "Feishu avatar decoded");
+    const avatar = await rect(image);
+    assert.equal(avatar.width, avatar.height);
+    assert.ok(avatar.width > 0);
     const identity = ".desktop-account-identity";
     assert.equal(await js(`document.querySelector('${identity} [role=group]').textContent`), "Sales · AI");
     const name = await rect(identity + " h4");
@@ -67,6 +74,21 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
     assert.ok(departments.top >= name.bottom && departments.top - name.bottom <= 8, "departments sit just below the name");
     await click(".desktop-account-actions button");
     await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "logged out");
+    assert.equal(await js(`document.querySelector('${image}') === null`), true);
+    await js(`const loadImage = window.lxe.desktop.getAccountAvatar;
+      window.lxe.desktop.getAccountAvatar = async () => "data:image/png;base64,AQID"; void 0`);
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-identity h4')?.textContent === 'Account fixture'", "account still usable");
+    await settle();
+    await waitFor("!!document.querySelector('.device-permission-icon .lucide-user-round')", "invalid avatar fallback");
+    await js(`Object.assign(window.lxe.desktop, {
+      getAccountAvatar: loadImage, getAccount: window.lxe.desktop.signInAccount,
+      refreshCloudContext: window.lxe.desktop.getCloudState
+    }); void 0`);
+    await click(".device-permission-refresh");
+    await waitFor(`document.querySelector('${image}')?.naturalWidth === 1`, "refresh retries the same avatar");
+    await click(".desktop-account-actions button");
+    await waitFor("document.querySelector('.desktop-account-actions button')?.textContent === 'Sign in with Feishu instead'", "logged out after fallback");
     await js(`Object.assign(window.lxe.desktop, {
       signInAccount: () => new Promise(resolve => { window.finishLogin = resolve; }),
       cancelAccountLogin: async () => {}, getAccount: async () => null

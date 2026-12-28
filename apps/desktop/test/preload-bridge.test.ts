@@ -46,7 +46,7 @@ describe("preload bridge", () => {
       "applyAppearance",
       "deleteLocalModelCredential",
       "discardConversationFiles",
-      "getAccount", "signInAccount", "signOutAccount", "cancelAccountLogin",
+      "getAccount", "getAccountAvatar", "signInAccount", "signOutAccount", "cancelAccountLogin",
       "getCloudState",
       "teamCatalogSession", "onTeamCatalogSession", "teamCatalogList", "teamCatalogDetail", "teamCatalogFile", "teamCatalogAction",
       "teamSkillsBrowser", "teamRecommendations", "teamSkillsView", "teamSkillUseResult", "getAmazonV2Settings", "saveAmazonV2Settings",

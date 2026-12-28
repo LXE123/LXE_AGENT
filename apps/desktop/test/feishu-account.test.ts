@@ -79,6 +79,84 @@ test("system browser hands off to the initiating loopback listener, restart rest
   expect(await restored.current()).toBeNull();
 });
 
+const avatarUrl = "https://s1-imfile.feishucdn.com/static-resource/v1/example.png?signature=private";
+const avatarResponse = () => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "image/png" } });
+
+test("avatars are optional, loaded separately without credentials, and scoped to the current profile", async () => {
+  credential.save(token, profile);
+  let avatar_url: string | undefined = avatarUrl;
+  const downloads: [string, RequestInit][] = [];
+  const account = new FeishuAccount(credential, async () => {}, async (url, options) => {
+    if (url.endsWith("/me")) return Response.json({ ...profile, avatar_url });
+    downloads.push([url, options]);
+    return avatarResponse();
+  });
+  const first = await account.current();
+  expect(first?.avatar_id).toBeString();
+  expect(first).not.toHaveProperty("avatar_url");
+  expect(readFileSync(file).includes(avatarUrl)).toBe(false);
+  expect(await account.avatar(avatarUrl)).toBeNull();
+  expect(downloads).toHaveLength(0);
+  expect(await account.avatar(first!.avatar_id)).toBe("data:image/png;base64,AQID");
+  expect(downloads).toHaveLength(1);
+  const [url, init] = downloads[0]!;
+  expect(url).toBe(avatarUrl);
+  expect(init).toMatchObject({ credentials: "omit", redirect: "error", cache: "no-store" });
+  expect(new Headers(init.headers).has("authorization")).toBe(false);
+  expect(new Headers(init.headers).has("cookie")).toBe(false);
+  avatar_url = "https://s3-imfile.feishucdn.com/static-resource/updated.jpg";
+  const updated = await account.current();
+  expect(updated?.avatar_id).not.toBe(first?.avatar_id);
+  expect(await account.avatar(first!.avatar_id)).toBeNull();
+  avatar_url = undefined;
+  expect(await account.current()).toEqual({ ...profile, offline: false });
+  expect(await account.avatar(updated!.avatar_id)).toBeNull();
+  expect(downloads).toHaveLength(1);
+});
+
+test("untrusted avatar sources and invalid or oversized responses leave sign-in intact", async () => {
+  credential.save(token, profile);
+  let avatar_url = avatarUrl;
+  let downloads = 0;
+  const account = new FeishuAccount(credential, async () => {}, async url => {
+    if (url.endsWith("/me")) return Response.json({ ...profile, avatar_url });
+    downloads++;
+    if (downloads === 1) return new Response("<svg/>", { headers: { "Content-Type": "image/svg+xml" } });
+    if (downloads === 2) return new Response(new Uint8Array(1024 * 1024 + 1), { headers: { "Content-Type": "image/png" } });
+    throw new Error("offline");
+  });
+  for (avatar_url of ["", "http://s1.feishucdn.com/avatar", "https://feishucdn.com.example.org/image",
+    "https://examplefeishucdn.com/img", "https://user@s1.feishucdn.com/img", "https://127.0.0.1/image"]) {
+    const current = await account.current();
+    expect(current?.name).toBe(profile.name);
+    expect(current).not.toHaveProperty("avatar_id");
+    expect(await account.avatar(current?.avatar_id)).toBeNull();
+  }
+  expect(downloads).toBe(0);
+  avatar_url = avatarUrl;
+  const id = (await account.current())!.avatar_id;
+  for (let i = 0; i < 3; i++) expect(await account.avatar(id)).toBeNull();
+  expect(downloads).toBe(3);
+  expect(account.activeToken()).toBe(token);
+});
+
+test("late avatar results are discarded when the session expires or changes", async () => {
+  credential.save(token, profile);
+  const account = new FeishuAccount(credential, async () => {}, async url => {
+    if (url.endsWith("/me")) return Response.json({ ...profile, avatar_url: avatarUrl });
+    credential.save("x".repeat(43), { ...profile, avatar_url: avatarUrl });
+    return avatarResponse();
+  });
+  const id = (await account.current())!.avatar_id;
+  expect(await account.avatar(id)).toBeNull();
+  account.markSessionExpired();
+  expect(await account.avatar(id)).toBeNull();
+  const expired = await account.current();
+  expect(expired?.expired).toBe(true);
+  expect(expired).not.toHaveProperty("avatar_id");
+  expect(expired).not.toHaveProperty("avatar_url");
+});
+
 test("role refreshes update the encrypted profile and notify only profile listeners", async () => {
   credential.save(token, profile);
   let role: string | undefined;

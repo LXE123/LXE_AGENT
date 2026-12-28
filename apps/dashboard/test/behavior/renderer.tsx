@@ -287,6 +287,7 @@ const desktop = {
     })),
   }),
   getAccount: async () => null,
+  getAccountAvatar: async () => null,
   getHealth: async () => ({ ...health }),
   restartAgent: async () => { await contractFixture.controls.restartAgent(); return { ...health }; },
   getCloudState: contractFixture.desktop.getCloudState,

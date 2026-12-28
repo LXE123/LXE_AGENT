@@ -72,6 +72,7 @@ export function createDesktopBridge(
       activateCloudEnrollment: (input) => ipc.invoke(IPC_CHANNELS.activateCloudEnrollment, input),
       prepareCloudDependencies: () => ipc.invoke(IPC_CHANNELS.prepareCloudDependencies),
       getAccount: () => ipc.invoke(IPC_CHANNELS.getAccount),
+      getAccountAvatar: id => ipc.invoke(IPC_CHANNELS.getAccountAvatar, id),
       signInAccount: () => ipc.invoke(IPC_CHANNELS.signInAccount),
       cancelAccountLogin: () => ipc.invoke(IPC_CHANNELS.cancelAccountLogin),
       signOutAccount: () => ipc.invoke(IPC_CHANNELS.signOutAccount),

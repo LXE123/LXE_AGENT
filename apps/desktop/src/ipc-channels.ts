@@ -36,6 +36,7 @@ export const IPC_CHANNELS = {
   activateCloudEnrollment: "lxe:desktop:activate-cloud-enrollment",
   prepareCloudDependencies: "lxe:desktop:prepare-cloud-dependencies",
   getAccount: "lxe:desktop:get-account",
+  getAccountAvatar: "lxe:desktop:get-account-avatar",
   signInAccount: "lxe:desktop:sign-in-account",
   cancelAccountLogin: "lxe:desktop:cancel-account-login",
   signOutAccount: "lxe:desktop:sign-out-account",

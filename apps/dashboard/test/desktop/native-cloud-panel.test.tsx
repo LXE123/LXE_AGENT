@@ -8,7 +8,7 @@ import { cloudState } from "./settings-fixture-data";
 import { renderCloudSettings } from "./render-cloud-settings";
 
 function renderIdentity(cloud: DesktopCloudState, profile: DesktopAccountProfile | null = null, language: "zh" | "en" = "zh") {
-  const account = { profile, busy: null, readFailed: false, error: "", run: async () => {}, cancel: async () => {} };
+  const account = { profile, getAccountAvatar: async () => null, busy: null, readFailed: false, error: "", run: async () => {}, cancel: async () => {} };
   return renderToStaticMarkup(<I18nContext.Provider value={UI_TEXT[language]}>
     <CloudIdentityCard account={account} cloud={cloud} identity={cloudIdentity(cloud, profile)} busy={false}
       onRefresh={() => {}} onConfirm={() => {}} onOpenEnrollment={() => {}} />

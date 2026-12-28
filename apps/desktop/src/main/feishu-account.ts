@@ -13,22 +13,40 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const WEB_DESTINATIONS: readonly DesktopCloudDestination[] = ["agent_dashboard", "erp_dashboard", "admin_dashboard"];
 const randomToken = () => randomBytes(32).toString("base64url");
 
-function parseProfile(value: unknown): DesktopAccountProfile | null {
+type StoredProfile = Omit<DesktopAccountProfile, "avatar_id"> & { avatar_url?: string };
+const avatarId = (url: string) => createHash("sha256").update(url).digest("base64url");
+
+function displayProfile({ avatar_url, ...profile }: StoredProfile): DesktopAccountProfile {
+  if (avatar_url && !profile.expired && !profile.offline) return { ...profile, avatar_id: avatarId(avatar_url) };
+  return profile;
+}
+
+function avatarSource(value: unknown): string | undefined {
+  if (typeof value !== "string" || !value || value.length > 4096) return;
+  const url = URL.parse(value);
+  if (!url || url.protocol !== "https:" || url.port || url.username || url.password
+    || !/(^|\.)(feishucdn\.com|feishu\.cn|larksuitecdn\.com)$/.test(url.hostname)) return;
+  return url.href;
+}
+
+function parseProfile(value: unknown): StoredProfile | null {
   if (!value || typeof value !== "object") return null;
-  const { name, departments, department_sync_status, role, web_destinations } = value as Record<string, unknown>;
+  const { name, avatar_url, departments, department_sync_status, role, web_destinations } = value as Record<string, unknown>;
+  const avatar = avatarSource(avatar_url);
   if (typeof name !== "string" || !Array.isArray(departments) || !departments.every(d => typeof d === "string")
     || (department_sync_status !== "ok" && department_sync_status !== "failed")) return null;
   return {
     name, departments, department_sync_status,
+    ...(avatar ? { avatar_url: avatar } : {}),
     ...(role === "admin" || role === "member" ? { role } : {}),
     ...(Array.isArray(web_destinations) ? { web_destinations: WEB_DESTINATIONS.filter(d => web_destinations.includes(d)) } : {}),
   };
 }
 
-type ActiveSession = { token: string; profile: DesktopAccountProfile | null };
-type AccountSession = ActiveSession | { expired: true; profile: DesktopAccountProfile | null };
+type ActiveSession = { token: string; profile: StoredProfile | null };
+type AccountSession = ActiveSession | { expired: true; profile: StoredProfile | null };
 
-const expiredProfile = (profile: DesktopAccountProfile | null): DesktopAccountProfile => ({
+const expiredProfile = (profile: StoredProfile | null): DesktopAccountProfile => displayProfile({
   ...(profile ?? { name: "", departments: [], department_sync_status: "ok" }), offline: false, expired: true,
   ...(profile?.role && { role: "member" }),
   ...(profile?.web_destinations && { web_destinations: [] }),
@@ -67,7 +85,7 @@ export class AccountCredential {
     return { token: state.token, profile: parseProfile(state.profile) };
   }
 
-  save(token: string, profile?: DesktopAccountProfile | null): void {
+  save(token: string, profile?: StoredProfile | null): void {
     this.write({ token, ...(profile ? { profile: parseProfile(profile) } : {}) });
   }
 
@@ -78,7 +96,7 @@ export class AccountCredential {
     return true;
   }
 
-  private write(session: { token: string; profile?: DesktopAccountProfile | null } | { expired: true; profile: DesktopAccountProfile | null }): void {
+  private write(session: { token: string; profile?: StoredProfile | null } | { expired: true; profile: StoredProfile | null }): void {
     if (!this.storage.isEncryptionAvailable()
       || (process.platform === "linux" && this.storage.getSelectedStorageBackend?.() === "basic_text")) {
       throw new Error("系统安全存储不可用，无法保存登录。");
@@ -156,7 +174,7 @@ export class FeishuAccount {
     });
   }
 
-  private async profile(token: string, cached?: DesktopAccountProfile | null): Promise<DesktopAccountProfile | null> {
+  private async profile(token: string, cached?: StoredProfile | null): Promise<StoredProfile | null> {
     let response: Response;
     let body = "";
     try {
@@ -195,6 +213,39 @@ export class FeishuAccount {
     return result;
   }
 
+  async avatar(id: unknown): Promise<string | null> {
+    try {
+      const session = this.credential.readState();
+      const source = session?.profile?.avatar_url;
+      if (!session || !source || id !== avatarId(source)) return null;
+
+      // Never use the authenticated profile request or allow redirects to a different host.
+      const response = await this.transport(source, {
+        credentials: "omit", redirect: "error", cache: "no-store", signal: AbortSignal.timeout(5000),
+      });
+      const type = response.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+      const limit = 1024 * 1024;
+      if (!response.ok || !response.body || !type || !/^image\/(png|jpeg|webp|gif|avif)$/.test(type)
+        || Number(response.headers.get("content-length")) > limit) {
+        await response.body?.cancel();
+        return null;
+      }
+      const chunks: Uint8Array[] = [];
+      let size = 0;
+      for await (const chunk of response.body) {
+        size += chunk.byteLength;
+        if (size > limit) return null;
+        chunks.push(chunk);
+      }
+      const current = this.credential.readState();
+      if (!size || current?.token !== session.token || current.profile?.avatar_url !== source) return null;
+      return `data:${type};base64,${Buffer.concat(chunks).toString("base64")}`;
+    } catch {
+      // Avatars are optional. A failed download must not affect the session or expose a signed URL.
+      return null;
+    }
+  }
+
   async refreshProfile(): Promise<void> {
     // Background checks are best-effort. Opening account settings still surfaces errors from current().
     await this.current().catch(() => {});
@@ -209,13 +260,13 @@ export class FeishuAccount {
       this.markSessionExpired(state.token);
       return expiredProfile(state.profile);
     }
-    if (profile.offline) return profile;
+    if (profile.offline) return displayProfile(profile);
     this.credential.save(state.token, profile);
     if (latest.profile?.role !== profile.role
       || latest.profile?.web_destinations?.join() !== profile.web_destinations?.join()) {
       for (const listener of this.profileListeners) listener();
     }
-    return { ...profile, offline: false };
+    return displayProfile({ ...profile, offline: false });
   }
 
   signIn(): Promise<DesktopAccountProfile> {
@@ -315,7 +366,7 @@ export class FeishuAccount {
       this.credential.save(token, profile);
       token = undefined;
       this.notify();
-      return { ...profile, offline: false };
+      return displayProfile({ ...profile, offline: false });
     } finally {
       server.close();
       server.closeAllConnections();
