@@ -1,11 +1,11 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type { Database, SQLQueryBindings } from "bun:sqlite";
-import { mediaUsageSchema } from "@lxe/protocol/media-usage";
+import { MediaUsageStore } from "./media-usage-store";
+import { UsageProgress, type UsageStream } from "./usage-progress";
 import type { JsonObject } from "@lxe/protocol";
 import type { MediaUsageRecord, RuntimeTurnUsageRecord } from "../engine/types";
 import { allPrepared, clippedText, getPrepared, parseObject, text } from "./sql";
 
-const imageCounters = mediaUsageSchema.pick({ usage: true, svg_usage: true });
 const credentialSource = (value: unknown) => value === "personal" || value === "company" ? value : "unknown";
 
 // Read-only statistics normalization. Uploads and stored events retain their original values.
@@ -18,7 +18,13 @@ const statisticsModule = "CASE WHEN module = 'amazon_replenish' THEN 'replenishm
  * rows outlive the sessions they describe so exports are never lost.
  */
 export class UsageStore {
-  constructor(private readonly database: Database) {}
+  private readonly progress: UsageProgress;
+  private readonly media: MediaUsageStore;
+
+  constructor(private readonly database: Database) {
+    this.progress = new UsageProgress(database);
+    this.media = new MediaUsageStore(database, this.progress);
+  }
 
   /**
    * Creates and migrates the usage tables. Run it inside the caller's startup
@@ -62,70 +68,11 @@ export class UsageStore {
         duration_ms INTEGER NOT NULL DEFAULT 0,
         detail TEXT NOT NULL DEFAULT ''
       );
-      CREATE TABLE IF NOT EXISTS media_usage (
-        turn_id TEXT NOT NULL,
-        tool_call_id TEXT NOT NULL,
-        session_id TEXT NOT NULL,
-        created_at REAL NOT NULL,
-        kind TEXT NOT NULL,
-        provider TEXT NOT NULL,
-        model TEXT NOT NULL,
-        credential_source TEXT NOT NULL,
-        input_images INTEGER NOT NULL,
-        generated_images INTEGER NOT NULL,
-        input_tokens INTEGER,
-        output_tokens INTEGER,
-        total_tokens INTEGER,
-        usage_json TEXT NOT NULL,
-        duration_ms INTEGER NOT NULL,
-        status TEXT NOT NULL,
-        PRIMARY KEY (turn_id, tool_call_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_media_usage_kind_created ON media_usage (kind, created_at);
-      CREATE TABLE IF NOT EXISTS image_usage_uploads (
-        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-        turn_id TEXT NOT NULL,
-        tool_call_id TEXT NOT NULL,
-        upload_owner TEXT NOT NULL,
-        UNIQUE(turn_id, tool_call_id)
-      );
-      CREATE INDEX IF NOT EXISTS idx_image_owner_sequence ON image_usage_uploads(upload_owner, sequence);
-      CREATE TABLE IF NOT EXISTS image_usage_sync_cursors (
-        target_url TEXT NOT NULL,
-        upload_owner TEXT NOT NULL,
-        acknowledged_sequence INTEGER NOT NULL,
-        PRIMARY KEY(target_url, upload_owner)
-      );
       CREATE TABLE IF NOT EXISTS team_skill_inventory_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         installation_id TEXT NOT NULL,
         revision INTEGER NOT NULL
       );
-      CREATE TABLE IF NOT EXISTS turn_usage_sync_state (
-        target_url TEXT PRIMARY KEY,
-        acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
-        updated_at REAL NOT NULL DEFAULT 0
-      );
-      CREATE TABLE IF NOT EXISTS turn_usage_sync_cursors (
-        target_url TEXT NOT NULL,
-        upload_owner TEXT NOT NULL,
-        acknowledged_sequence INTEGER NOT NULL DEFAULT 0,
-        updated_at REAL NOT NULL DEFAULT 0,
-        PRIMARY KEY (target_url, upload_owner)
-      );
-      INSERT OR IGNORE INTO turn_usage_sync_cursors
-        (target_url, upload_owner, acknowledged_sequence, updated_at)
-        SELECT target_url, 'device', acknowledged_sequence, updated_at FROM turn_usage_sync_state;
-      CREATE TRIGGER IF NOT EXISTS device_usage_cursor_insert AFTER INSERT ON turn_usage_sync_cursors
-        WHEN NEW.upload_owner = 'device' BEGIN
-          INSERT OR IGNORE INTO turn_usage_sync_state (target_url, acknowledged_sequence, updated_at)
-            VALUES (NEW.target_url, NEW.acknowledged_sequence, NEW.updated_at);
-        END;
-      CREATE TRIGGER IF NOT EXISTS device_usage_cursor_update AFTER UPDATE ON turn_usage_sync_cursors
-        WHEN NEW.upload_owner = 'device' BEGIN
-          UPDATE turn_usage_sync_state SET acknowledged_sequence = NEW.acknowledged_sequence,
-            updated_at = NEW.updated_at WHERE target_url = NEW.target_url;
-        END;
       CREATE TABLE IF NOT EXISTS turn_usage_sequence_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         next_sequence INTEGER NOT NULL
@@ -156,15 +103,9 @@ export class UsageStore {
         database.exec(`ALTER TABLE turn_usage ADD COLUMN ${name} ${declaration}`);
       }
     }
+    UsageProgress.migrate(database);
+    MediaUsageStore.migrate(database);
     database.exec(`
-      -- Legacy image records predate the queue. Derive identity only from the matching
-      -- turn, never from today's logged-in user. A prior turn ACK does not cover images.
-      INSERT INTO image_usage_uploads(turn_id, tool_call_id, upload_owner)
-        SELECT m.turn_id, m.tool_call_id, t.upload_owner FROM media_usage m
-        JOIN turn_usage t ON t.turn_id = m.turn_id AND t.session_id = m.session_id
-        WHERE m.kind = 'image' AND NOT EXISTS (
-          SELECT 1 FROM image_usage_uploads q WHERE q.turn_id = m.turn_id AND q.tool_call_id = m.tool_call_id
-        ) ORDER BY m.created_at, m.rowid;
       UPDATE turn_usage SET sequence = rowid WHERE sequence IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_turn_usage_sequence ON turn_usage (sequence);
       CREATE INDEX IF NOT EXISTS idx_turn_usage_owner_sequence ON turn_usage (upload_owner, sequence);
@@ -172,7 +113,8 @@ export class UsageStore {
       SELECT 1, COALESCE(MAX(sequence), 0) + 1 FROM turn_usage;
       UPDATE turn_usage_sequence_state SET next_sequence = MAX(
         next_sequence,
-        (SELECT COALESCE(MAX(sequence), 0) + 1 FROM turn_usage)
+        (SELECT COALESCE(MAX(sequence), 0) + 1 FROM turn_usage),
+        (SELECT COALESCE(MAX(processed_sequence), 0) + 1 FROM usage_sync_progress WHERE stream='turns')
       ) WHERE singleton = 1;
     `);
     const sessionsPresent = getPrepared<{ name: string }>(
@@ -236,6 +178,7 @@ export class UsageStore {
            cache_read_input_tokens, cache_creation_input_tokens)
         VALUES ((SELECT next_sequence FROM turn_usage_sequence_state WHERE singleton = 1), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(turn_id) DO UPDATE SET
+          sequence = excluded.sequence,
           session_id = excluded.session_id,
           credential_source = CASE WHEN excluded.credential_source = 'unknown'
             THEN turn_usage.credential_source ELSE excluded.credential_source END,
@@ -310,26 +253,8 @@ export class UsageStore {
     })();
   }
 
-  // Independent of recordTurn: a completed call survives a failed or cancelled script.
   recordMediaUsage(record: MediaUsageRecord): void {
-    const { usage, svg_usage } = record;
-    this.database.transaction(() => {
-      const result = this.database.query(`
-        INSERT INTO media_usage (
-          turn_id, tool_call_id, session_id, created_at, kind, provider, model, credential_source,
-          input_images, generated_images, input_tokens, output_tokens, total_tokens, usage_json, duration_ms, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(turn_id, tool_call_id) DO NOTHING
-      `).run(
-        record.turn_id, record.tool_call_id, record.session_id, record.created_at, record.kind,
-        record.provider, record.model, record.credential_source, record.input_images, record.generated_images,
-        usage?.input_tokens ?? null, usage?.output_tokens ?? null, usage?.total_tokens ?? null,
-        JSON.stringify({ usage, svg_usage }), record.duration_ms, record.status,
-      );
-      if (result.changes) this.database.query(`
-        INSERT INTO image_usage_uploads(turn_id, tool_call_id, upload_owner) VALUES (?, ?, ?)
-      `).run(record.turn_id, record.tool_call_id, clippedText(record.upload_owner, 128) || "device");
-    })();
+    this.media.recordMediaUsage(record);
   }
 
   // Use the same local clock as SQLite's day buckets. Convert each midnight
@@ -552,67 +477,19 @@ export class UsageStore {
     `, randomUUID())!;
   }
 
-  exportImageUsageBatch(targetUrl: string, cutoff: number, limit: number, uploadOwner: string) {
-    if (!targetUrl.trim()) throw new Error("image usage sync target URL required");
-    if (uploadOwner === "unattributed") return [];
-    this.database.query(`
-      INSERT OR IGNORE INTO image_usage_sync_cursors(target_url, upload_owner, acknowledged_sequence)
-      VALUES (?, ?, COALESCE((
-        SELECT MIN(q.sequence) - 1 FROM image_usage_uploads q
-        JOIN media_usage m USING(turn_id, tool_call_id)
-        WHERE q.upload_owner = ? AND m.created_at >= ?
-      ), (SELECT MAX(sequence) FROM image_usage_uploads), 0))
-    `).run(targetUrl, uploadOwner, uploadOwner, cutoff);
-    const rows = this.all<{
-      sequence: number; turn_id: string; tool_call_id: string; usage_json: string;
-      created_at: number; provider: string; model: string; credential_source: string;
-      input_images: number; generated_images: number; duration_ms: number; status: string;
-    }>(`
-      SELECT q.sequence, m.turn_id, m.tool_call_id, m.created_at, m.provider, m.model,
-             m.credential_source, m.input_images, m.generated_images, m.duration_ms, m.status, m.usage_json
-      FROM image_usage_uploads q JOIN media_usage m USING(turn_id, tool_call_id)
-      WHERE q.upload_owner = ? AND q.sequence > (
-        SELECT acknowledged_sequence FROM image_usage_sync_cursors WHERE target_url = ? AND upload_owner = ?
-      ) ORDER BY q.sequence LIMIT ?
-    `, uploadOwner, targetUrl, uploadOwner, limit);
-    return rows.map(({ turn_id, tool_call_id, usage_json, ...fields }) => ({
-      ...fields, credential_source: credentialSource(fields.credential_source),
-      event_id: createHash("sha256").update(JSON.stringify([turn_id, tool_call_id])).digest("hex"),
-      ...imageCounters.parse(parseObject(usage_json)),
-    }));
-  }
-
-  acknowledgeImageUsage(targetUrl: string, sequence: number, uploadOwner: string): void {
-    this.database.query(`
-      UPDATE image_usage_sync_cursors SET acknowledged_sequence = MAX(acknowledged_sequence, ?)
-      WHERE target_url = ? AND upload_owner = ?
-    `).run(sequence, targetUrl, uploadOwner);
+  exportMediaUsageBatch(cutoff: number, limit: number, uploadOwner: string) {
+    return this.media.exportBatch(cutoff, limit, uploadOwner);
   }
 
   exportTurnUsageBatch(
-    targetUrl: string,
     cutoff: number,
     limit = 200,
     uploadOwner = "device",
   ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
-    const safeTargetUrl = text(targetUrl);
-    if (!safeTargetUrl) throw new Error("turn usage sync target URL required");
     if (uploadOwner === "unattributed") return { turns: [], acknowledged_sequence: 0, has_more: false };
     const safeCutoff = Number.isFinite(cutoff) ? cutoff : Date.now() / 1_000 - 365 * 86_400;
     const safeLimit = Math.max(1, Math.min(Math.trunc(limit), 200));
-    this.database.query(`
-      INSERT OR IGNORE INTO turn_usage_sync_cursors (target_url, upload_owner, acknowledged_sequence, updated_at)
-      VALUES (
-        ?, ?,
-        COALESCE(
-          (SELECT MIN(sequence) - 1 FROM turn_usage WHERE upload_owner = ? AND started_at >= ?),
-          (SELECT MAX(sequence) FROM turn_usage),
-          0
-        ),
-        ?
-      )
-    `).run(safeTargetUrl, uploadOwner, uploadOwner, safeCutoff, Date.now() / 1_000);
-    const acknowledgedSequence = this.turnUsageAcknowledgedSequence(safeTargetUrl, uploadOwner) ?? 0;
+    const acknowledgedSequence = this.progress.initialize("turns", uploadOwner, safeCutoff);
     const rows = this.all<Record<string, unknown>>(`
       SELECT sequence, turn_id, credential_source, started_at, platform, bot_app_id, bot_id, bot_name,
              provider, model, status, elapsed_ms, llm_calls, tool_calls, input_tokens, output_tokens,
@@ -693,23 +570,16 @@ export class UsageStore {
     return { turns, acknowledged_sequence: acknowledgedSequence, has_more: Boolean(more?.present) };
   }
 
-  acknowledgeTurnUsage(targetUrl: string, sequence: number, uploadOwner = "device"): void {
-    const safeTargetUrl = text(targetUrl);
-    const safeSequence = Math.max(0, Math.trunc(sequence));
-    const row = this.get<{ acknowledged_sequence: number }>(`
-      UPDATE turn_usage_sync_cursors SET
-        acknowledged_sequence = MAX(acknowledged_sequence, ?), updated_at = ?
-      WHERE target_url = ? AND upload_owner = ?
-      RETURNING acknowledged_sequence
-    `, safeSequence, Date.now() / 1_000, safeTargetUrl, uploadOwner);
-    if (!row) throw new Error(`turn usage sync target not initialized: ${safeTargetUrl}`);
+  acknowledgeUsage(stream: UsageStream, sequence: number, owner = "device"): void {
+    this.progress.advance(stream, owner, sequence);
   }
 
-  turnUsageAcknowledgedSequence(targetUrl: string, uploadOwner = "device"): number | undefined {
-    const row = this.get<{ acknowledged_sequence: number }>(`
-      SELECT acknowledged_sequence FROM turn_usage_sync_cursors WHERE target_url = ? AND upload_owner = ?
-    `, text(targetUrl), uploadOwner);
-    return row ? Number(row.acknowledged_sequence) : undefined;
+  quarantineUsage(stream: UsageStream, sequence: number, owner: string, reason: string): void {
+    this.progress.quarantine(stream, owner, sequence, reason);
+  }
+
+  turnUsageAcknowledgedSequence(owner = "device"): number | undefined {
+    return this.progress.current("turns", owner);
   }
 
   private all<T>(sql: string, ...bindings: SQLQueryBindings[]): T[] {

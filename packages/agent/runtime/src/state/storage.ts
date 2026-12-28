@@ -1264,6 +1264,15 @@ export class SqliteRuntimeStore implements RuntimeStore {
   async recordTurn(sessionId: string, metrics: RuntimeTurnUsageRecord): Promise<void> {
     const safeSessionId = text(sessionId);
     this.db().transaction(() => {
+      const previous = this.db().query(`
+        SELECT session_id, upload_owner, input_tokens, output_tokens, tool_calls, llm_calls
+        FROM turn_usage WHERE turn_id = ?
+      `).get(metrics.turn_id ?? "") as {
+        session_id: string; upload_owner: string; input_tokens: number; output_tokens: number; tool_calls: number; llm_calls: number;
+      } | null;
+      if (previous && (previous.session_id !== safeSessionId || previous.upload_owner !== (metrics.upload_owner || "device"))) {
+        throw new Error("Cannot change the identity of a recorded turn");
+      }
       this.db().query(`
         UPDATE agent_sessions SET
           last_active_at = ?, input_tokens = input_tokens + ?, output_tokens = output_tokens + ?,
@@ -1271,8 +1280,10 @@ export class SqliteRuntimeStore implements RuntimeStore {
         WHERE session_id = ?
       `).run(
         Date.now() / 1_000,
-        Number(metrics.input_tokens ?? 0), Number(metrics.output_tokens ?? 0),
-        Number(metrics.tool_calls ?? 0), Number(metrics.api_calls ?? metrics.llm_calls ?? 0), safeSessionId,
+        Number(metrics.input_tokens ?? 0) - (previous?.input_tokens ?? 0),
+        Number(metrics.output_tokens ?? 0) - (previous?.output_tokens ?? 0),
+        Number(metrics.tool_calls ?? 0) - (previous?.tool_calls ?? 0),
+        Number(metrics.api_calls ?? metrics.llm_calls ?? 0) - (previous?.llm_calls ?? 0), safeSessionId,
       );
       this.usage().recordTurn(safeSessionId, metrics);
     })();
@@ -1326,29 +1337,24 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return this.usage().nextInventoryRevision();
   }
 
-  exportImageUsageBatch(targetUrl: string, cutoff: number, limit: number, uploadOwner: string) {
-    return this.usage().exportImageUsageBatch(targetUrl, cutoff, limit, uploadOwner);
+  exportMediaUsageBatch(cutoff: number, limit: number, owner: string) {
+    return this.usage().exportMediaUsageBatch(cutoff, limit, owner);
   }
 
-  acknowledgeImageUsage(targetUrl: string, sequence: number, uploadOwner: string): void {
-    this.usage().acknowledgeImageUsage(targetUrl, sequence, uploadOwner);
+  exportTurnUsageBatch(cutoff: number, limit = 200, owner = "device") {
+    return this.usage().exportTurnUsageBatch(cutoff, limit, owner);
   }
 
-  exportTurnUsageBatch(
-    targetUrl: string,
-    cutoff: number,
-    limit = 200,
-    uploadOwner = "device",
-  ): { turns: JsonObject[]; acknowledged_sequence: number; has_more: boolean } {
-    return this.usage().exportTurnUsageBatch(targetUrl, cutoff, limit, uploadOwner);
+  acknowledgeUsage(...args: Parameters<UsageStore["acknowledgeUsage"]>): void {
+    this.usage().acknowledgeUsage(...args);
   }
 
-  acknowledgeTurnUsage(targetUrl: string, sequence: number, uploadOwner = "device"): void {
-    this.usage().acknowledgeTurnUsage(targetUrl, sequence, uploadOwner);
+  quarantineUsage(...args: Parameters<UsageStore["quarantineUsage"]>): void {
+    this.usage().quarantineUsage(...args);
   }
 
-  turnUsageAcknowledgedSequence(targetUrl: string, uploadOwner = "device"): number | undefined {
-    return this.usage().turnUsageAcknowledgedSequence(targetUrl, uploadOwner);
+  turnUsageAcknowledgedSequence(owner = "device") {
+    return this.usage().turnUsageAcknowledgedSequence(owner);
   }
 
   private ensureWorkspace(directory: string): void {

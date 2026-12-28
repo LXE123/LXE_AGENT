@@ -548,7 +548,7 @@ describe("SqliteRuntimeStore", () => {
     ]));
     expect(JSON.stringify(exported)).not.toContain('"kind":"skill"');
     expect(JSON.stringify(exported)).not.toContain("legacy command");
-    const firstBatch = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2);
+    const firstBatch = store.exportTurnUsageBatch(startedAt - 1, 2);
     expect(firstBatch).toMatchObject({
       acknowledged_sequence: 0,
       has_more: true,
@@ -558,11 +558,11 @@ describe("SqliteRuntimeStore", () => {
       ],
     });
     expect(JSON.stringify(firstBatch)).not.toContain("session_id");
-    store.acknowledgeTurnUsage("https://cloud.example", 2);
-    expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2).turns)
+    store.acknowledgeUsage("turns", 2);
+    expect(store.exportTurnUsageBatch(startedAt - 1, 2).turns)
       .toEqual([expect.objectContaining({ sequence: 3, turn_id: "turn-3" })]);
-    expect(store.exportTurnUsageBatch("https://fallback.example", startedAt - 1, 1).turns)
-      .toEqual([expect.objectContaining({ sequence: 1, turn_id: "turn-1" })]);
+    expect(store.exportTurnUsageBatch(startedAt - 1, 1).turns)
+      .toEqual([expect.objectContaining({ sequence: 3, turn_id: "turn-3" })]);
     const direct = new Database(databasePath);
     direct.query("DELETE FROM turn_usage WHERE turn_id = 'turn-3'").run();
     direct.close(true);
@@ -571,7 +571,7 @@ describe("SqliteRuntimeStore", () => {
       input_tokens: 0, output_tokens: 0, tool_calls: 0, api_calls: 0,
       tools: [], activations: [],
     });
-    expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2).turns)
+    expect(store.exportTurnUsageBatch(startedAt - 1, 2).turns)
       .toEqual([expect.objectContaining({ sequence: 4, turn_id: "turn-4" })]);
     store.clearSessionRuntimeState("s1");
     expect((await store.getSession("s1"))?.source.tool_state).toBeUndefined();

@@ -44,7 +44,7 @@ import {
   mcpNamespace,
   OfficialMcpConnector,
   SharedMcpConnectionPool,
-  TurnUsageSyncService,
+  UsageSyncService,
   PermissionPolicyService,
   PermissionApprovalService,
   ExecutionPaths,
@@ -187,7 +187,7 @@ export function createAgentRuntimeHost(
     statePath: join(options.dataRoot, "config", "skill-states.local.json"),
     excludedRoots: [join(options.dataRoot, "trash", "skills")],
     onChanged: revision => {
-      turnUsageSync.inventoryChanged();
+      usageSync.inventoryChanged();
       void Promise.resolve().then(() => options.onSkillsChanged?.(revision))
         .catch(error => logger.warn("skills_notification_failed", { error }));
     },
@@ -202,7 +202,7 @@ export function createAgentRuntimeHost(
   ) : "";
   const managedPython = String(environment.LXE_MANAGED_PYTHON ?? "").trim();
   if (!managedPython && sourcePython) environment.LXE_MANAGED_PYTHON = sourcePython;
-  const turnUsageSync = new TurnUsageSyncService({
+  const usageSync = new UsageSyncService({
     environment,
     skillCatalog,
     store,
@@ -223,7 +223,7 @@ export function createAgentRuntimeHost(
   const runtimeServices: Array<{
     start(registry: ToolRegistry): Promise<void>;
     stop(): Promise<void>;
-  }> = [processes, turnUsageSync, {
+  }> = [processes, usageSync, {
     async start() {
       await skillCatalog.refreshForUse();
     },

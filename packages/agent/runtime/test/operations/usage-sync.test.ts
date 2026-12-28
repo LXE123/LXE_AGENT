@@ -6,11 +6,11 @@ import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "n
 import { hostname, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SqliteRuntimeStore } from "../../src/state/storage";
-import { TurnUsageSyncService, type TurnUsageSyncClock } from "../../src/operations/turn-usage-sync";
+import { UsageSyncService, type UsageSyncClock } from "../../src/operations/usage-sync/service";
 import { removeTemporaryRoot } from "../temp-directory";
 import { testWorkspace } from "../workspace";
 
-class ManualTurnUsageSyncClock implements TurnUsageSyncClock {
+class ManualUsageSyncClock implements UsageSyncClock {
   readonly timeouts: Array<{ callback: () => void; delayMs: number }> = [];
   readonly intervals: Array<{ callback: () => void; delayMs: number }> = [];
 
@@ -170,8 +170,8 @@ function bundledCatalog(): SkillCatalog {
 const schedulerFor = (
   store: SqliteRuntimeStore,
   fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>,
-  options: { clock?: ManualTurnUsageSyncClock; environment?: Record<string, string>; skillCatalog?: SkillCatalog } = {},
-): TurnUsageSyncService => new TurnUsageSyncService({
+  options: { clock?: ManualUsageSyncClock; environment?: Record<string, string>; skillCatalog?: SkillCatalog } = {},
+): UsageSyncService => new UsageSyncService({
   environment: {
     LXE_DATA_SERVER_ENABLED: "1",
     LXE_DATA_SERVER_URL: "https://cloud.example/",
@@ -185,22 +185,22 @@ const schedulerFor = (
   fetch,
 });
 
-describe("TurnUsageSyncService", () => {
+describe("UsageSyncService", () => {
   test("only the active principal uploads and advances its own cursor across switches", async () => {
     const store = await createStore("lxe-usage-owners-");
-    const url = "https://cloud.example";
+
     const uploads: UploadedBatch[] = [];
     try {
       for (const [i, owner] of ["device", "account:a", "unattributed", "account:b", "account:a"].entries()) {
         await recordTurn(store, "turn-" + i, { owner });
       }
       // Re-recording an existing turn can update its metrics, but its first owner is immutable.
-      await recordTurn(store, "turn-1", { owner: "account:b" });
-      const page = store.exportTurnUsageBatch(url, 0, 1, "account:a");
+      await expect(recordTurn(store, "turn-1", { owner: "account:b" })).rejects.toThrow("identity");
+      const page = store.exportTurnUsageBatch(0, 1, "account:a");
       expect(page).toMatchObject({ has_more: true, acknowledged_sequence: 1, turns: [{ turn_id: "turn-1" }] });
       expect(page.turns[0]!.items).toHaveLength(2);
-      expect(store.exportTurnUsageBatch(url, 0, 1, "account:b").has_more).toBe(false);
-      expect(store.exportTurnUsageBatch(url, 0, 1, "unattributed").turns).toEqual([]);
+      expect(store.exportTurnUsageBatch(0, 1, "account:b").has_more).toBe(false);
+      expect(store.exportTurnUsageBatch(0, 1, "unattributed").turns).toEqual([]);
       for (const owner of ["unattributed", "account:b", "account:a", "device", "account:b"]) {
         const service = schedulerFor(store, ackingFetch(uploads), { environment: { LXE_USAGE_OWNER: owner } });
         try {
@@ -210,16 +210,16 @@ describe("TurnUsageSyncService", () => {
       }
       expect(uploads.map(u => u.body.turns.map((t: { turn_id: string }) => t.turn_id)))
         .toEqual([["turn-3"], ["turn-1", "turn-4"], ["turn-0"]]);
-      expect(store.turnUsageAcknowledgedSequence(url)).toBe(1);
-      expect(store.turnUsageAcknowledgedSequence(url, "account:a")).toBe(5);
-      expect(store.turnUsageAcknowledgedSequence(url, "account:b")).toBe(4);
-      expect(store.turnUsageAcknowledgedSequence(url, "unattributed")).toBeUndefined();
-      expect(store.turnUsageAcknowledgedSequence("other-target", "account:a")).toBeUndefined();
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence("account:a")).toBe(5);
+      expect(store.turnUsageAcknowledgedSequence("account:b")).toBe(4);
+      expect(store.turnUsageAcknowledgedSequence("unattributed")).toBeUndefined();
+      expect(store.exportTurnUsageBatch(0, 10, "account:a").turns).toHaveLength(0);
     } finally { await store.stop(); }
   });
   test("disabled sync schedules no work", async () => {
     const store = await createStore("lxe-usage-sync-disabled-");
-    const clock = new ManualTurnUsageSyncClock();
+    const clock = new ManualUsageSyncClock();
     const uploads: UploadedBatch[] = [];
     const scheduler = schedulerFor(store, ackingFetch(uploads), { clock, environment: { LXE_DATA_SERVER_ENABLED: "0" } });
     try {
@@ -230,12 +230,12 @@ describe("TurnUsageSyncService", () => {
     } finally { await scheduler.stop(); await store.stop(); }
   });
 
-  test("delays the first sync for five minutes and repeats hourly", async () => {
+  test("checks after 30 seconds and repeats every ten minutes", async () => {
     const store = await createStore("lxe-maintenance-schedule-");
     await recordTurn(store, "turn-1");
-    const clock = new ManualTurnUsageSyncClock();
+    const clock = new ManualUsageSyncClock();
     const uploads: UploadedBatch[] = [];
-    const scheduler = new TurnUsageSyncService({
+    const scheduler = new UsageSyncService({
       environment: {
         LXE_DATA_SERVER_ENABLED: "1",
         LXE_DATA_SERVER_URL: "https://cloud.example",
@@ -250,8 +250,8 @@ describe("TurnUsageSyncService", () => {
 
     await scheduler.start();
     await scheduler.start();
-    expect(clock.timeouts.map((timer) => timer.delayMs)).toEqual([300_000]);
-    expect(clock.intervals.map((timer) => timer.delayMs)).toEqual([3_600_000]);
+    expect(clock.timeouts.map((timer) => timer.delayMs)).toEqual([30_000]);
+    expect(clock.intervals.map((timer) => timer.delayMs)).toEqual([600_000]);
     expect(uploads).toHaveLength(0);
     await clock.fireTimeout();
     await waitFor(() => uploads.length === 1, "delayed data sync");
@@ -327,6 +327,9 @@ describe("TurnUsageSyncService", () => {
           UPDATE turn_usage_items SET name = 'videogen' WHERE kind = 'skill_activation' AND turn_id = 'legacy';
         `);
       } finally { db.close(true); }
+      const persisted = store.exportTurnUsageBatch(0);
+      expect(persisted.turns).toHaveLength(3);
+      expect(JSON.stringify(persisted)).not.toContain("name_zh");
       await service.syncDataServer();
       const payload = uploads[0]!.body;
       expect(payload.client_version).toBe(version);
@@ -341,22 +344,21 @@ describe("TurnUsageSyncService", () => {
         expect(turn.items.find((item: {kind: string}) => item.kind === "tool")).not.toHaveProperty("name_zh");
       }
       expect(JSON.stringify(payload)).not.toContain(labels.get("office-docx")!);
-      expect(JSON.stringify(store.exportTurnUsageBatch("other", 0))).not.toContain("name_zh");
     } finally { await service.stop(); await store.stop(); }
   });
 
   test("a turn at the 1 MiB limit drops optional labels and waits for its ACK", async () => {
     const store = await createStore("lxe-skill-size-");
-    const target = "https://cloud.example";
+
     const uploads: UploadedBatch[] = [];
     const ack = ackingFetch(uploads);
     const service = schedulerFor(store, async (url, init) => {
-      expect(store.turnUsageAcknowledgedSequence(target)).toBe(0);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(0);
       return ack(url, init);
     }, { skillCatalog: bundledCatalog() });
     try {
       await recordTurn(store, "boundary", { skill: "imagegen", tools: 0 });
-      const batch = store.exportTurnUsageBatch(target, 0);
+      const batch = store.exportTurnUsageBatch(0);
       const original = { protocol_version: 1, gateway_id: "gateway-one", hostname: hostname(), turns: batch.turns };
       // Pad the wire fixture, without relying on a specific hostname or timestamp length.
       const limit = 1024 * 1024;
@@ -371,7 +373,7 @@ describe("TurnUsageSyncService", () => {
       expect(uploads[0]!.body).toEqual(original);
       expect(uploads[0]!.body).not.toHaveProperty("client_version");
       expect(uploads[0]!.body.turns[0].items[0]).not.toHaveProperty("name_zh");
-      expect(store.turnUsageAcknowledgedSequence(target)).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
     } finally { await service.stop(); await store.stop(); }
   });
 
@@ -381,7 +383,7 @@ describe("TurnUsageSyncService", () => {
     const service = schedulerFor(store, async (_url, init) => {
       const body = JSON.parse(String(init?.body));
       attempts.push(body);
-      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(0);
       if (attempts.length === 1) {
         return Response.json({ detail: [{ type: "extra_forbidden", loc: ["body", "private_field"] }] }, { status: 422 });
       }
@@ -405,7 +407,7 @@ describe("TurnUsageSyncService", () => {
       delete original.client_version;
       for (const item of original.turns[0].items) delete item.name_zh;
       expect(attempts[2]).toEqual(original);
-      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
     } finally { await service.stop(); await store.stop(); }
   });
 
@@ -426,11 +428,11 @@ describe("TurnUsageSyncService", () => {
     });
 
     await expect(scheduler.syncDataServer()).rejects.toThrow("response lost");
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
     loseAck = false;
     await expect(scheduler.syncDataServer()).resolves.toMatchObject({ accepted_count: 1 });
     expect(attempts[0]?.turns).toEqual(attempts[1]?.turns);
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(1);
     await expect(scheduler.syncDataServer()).resolves.toMatchObject({ uploaded: false, skipped_reason: "no_turns" });
     expect(attempts).toHaveLength(2);
     await store.stop();
@@ -448,10 +450,10 @@ describe("TurnUsageSyncService", () => {
 
     await scheduler.start();
     await expect(scheduler.syncDataServer()).rejects.toThrow("offline");
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
     cloudOffline = false;
     await expect(scheduler.syncDataServer()).resolves.toMatchObject({ target: "cloud", accepted_count: 1 });
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(1);
     expect(uploads.map((upload) => upload.body.turns[0].turn_id)).toEqual(["turn-shared"]);
     await scheduler.stop();
     await store.stop();
@@ -459,7 +461,7 @@ describe("TurnUsageSyncService", () => {
 
   test("keeps acknowledged and pending turns when an old server requires machine_id", async () => {
     const store = await createStore("lxe-usage-sync-old-server-");
-    const url = "https://cloud.example";
+
     try {
       await recordTurn(store, "acknowledged");
       await schedulerFor(store, ackingFetch([])).syncDataServer();
@@ -467,8 +469,8 @@ describe("TurnUsageSyncService", () => {
       await recordTurn(store, "pending-2");
       const scheduler = schedulerFor(store, async () => new Response("machine_id required", { status: 422 }));
       await expect(scheduler.syncDataServer()).rejects.toThrow("HTTP 422: machine_id required");
-      expect(store.turnUsageAcknowledgedSequence(url)).toBe(1);
-      expect(store.exportTurnUsageBatch(url, 0, 10).turns.map(turn => turn.turn_id)).toEqual(["pending-1", "pending-2"]);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
+      expect(store.exportTurnUsageBatch(0, 10).turns.map(turn => turn.turn_id)).toEqual(["pending-1", "pending-2"]);
       expect(store.usageOverview(30).totals).toMatchObject({ turns: 3 });
     } finally { await store.stop(); }
   });
@@ -488,13 +490,13 @@ describe("TurnUsageSyncService", () => {
     });
 
     await expect(scheduler.syncDataServer()).rejects.toThrow("invalid ACK");
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
     mode = "invalid";
     await expect(scheduler.syncDataServer()).rejects.toThrow("invalid ACK");
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
     mode = "rejected";
     await expect(scheduler.syncDataServer()).rejects.toThrow("HTTP 413");
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
     await store.stop();
   });
 
@@ -505,10 +507,10 @@ describe("TurnUsageSyncService", () => {
     const scheduler = schedulerFor(store, async () => new Response(body));
     try {
       await expect(scheduler.syncDataServer()).rejects.toThrow("fixture upstream fault");
-      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(0);
       body = '{"accepted_count":1,"accepted_through_sequence":1}' + ' '.repeat(1024 * 1024);
       await expect(scheduler.syncDataServer()).rejects.toThrow("truncated");
-      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(0);
     } finally { await store.stop(); }
   });
 
@@ -526,23 +528,23 @@ describe("TurnUsageSyncService", () => {
       return Response.json({ accepted_count: 1, accepted_through_sequence: 1 });
     } });
     const url = server.url.origin;
-    const scheduler = new TurnUsageSyncService({ store, gatewayId: "native-gateway",
+    const scheduler = new UsageSyncService({ store, gatewayId: "native-gateway",
       environment: { LXE_DATA_SERVER_URL: url } });
     try {
       await expect(scheduler.syncDataServer()).rejects.toThrow("fixture unavailable");
-      expect(store.turnUsageAcknowledgedSequence(url)).toBe(0);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(0);
       fail = false;
       await scheduler.syncDataServer();
       expect(bodies.length).toBe(2);
       expect(bodies[0]).toBe(bodies[1]);
-      expect(store.turnUsageAcknowledgedSequence(url)).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
     } finally { await scheduler.stop(); await server.stop(true); await store.stop(); }
   });
 
   test("ownership conflicts retry on a bounded timer and recover without restarting", async () => {
     const store = await createStore("lxe-maintenance-conflict-");
     await recordTurn(store, "pending");
-    const clock = new ManualTurnUsageSyncClock();
+    const clock = new ManualUsageSyncClock();
     const bodies: string[] = [];
     let refused = true;
     const scheduler = schedulerFor(store, async (_input, init) => {
@@ -557,12 +559,12 @@ describe("TurnUsageSyncService", () => {
       for (const [index, delayMs] of [30_000, 60_000, 120_000, 240_000, 300_000, 300_000].entries()) {
         await waitFor(() => bodies.length === index + 1 && clock.timeouts.length === 1, "scheduled conflict retry");
         expect(clock.timeouts[0]?.delayMs).toBe(delayMs);
-        expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(0);
+        expect(store.turnUsageAcknowledgedSequence()).toBe(0);
         if (index < 5) await clock.fireTimeout();
       }
       refused = false;
       await clock.fireTimeout();
-      await waitFor(() => store.turnUsageAcknowledgedSequence("https://cloud.example") === 1, "recovered ACK");
+      await waitFor(() => store.turnUsageAcknowledgedSequence() === 1, "recovered ACK");
       expect(bodies).toHaveLength(7);
       expect(new Set(bodies).size).toBe(1);
       expect(clock.timeouts).toHaveLength(0);
@@ -572,7 +574,7 @@ describe("TurnUsageSyncService", () => {
       await clock.fireInterval();
       await waitFor(() => clock.timeouts.length === 1, "reset backoff");
       expect(clock.timeouts[0]?.delayMs).toBe(30_000);
-      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
       await scheduler.stop();
       expect(clock.timeouts).toHaveLength(0);
       expect(clock.intervals).toHaveLength(0);
@@ -590,7 +592,7 @@ describe("TurnUsageSyncService", () => {
     await scheduler.syncDataServer();
     expect(uploads[0]?.body.turns.map((turn: Record<string, any>) => turn.turn_id)).toEqual(["turn-new"]);
     expect(uploads[0]?.body.turns[0].sequence).toBe(2);
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(2);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(2);
     await store.stop();
   });
 
@@ -613,7 +615,7 @@ describe("TurnUsageSyncService", () => {
       offline = false;
       await scheduler.syncDataServer();
       expect(uploads[0]?.body.turns[0].turn_id).toBe("pending");
-      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
     } finally { Date.now = originalNow; await store.stop(); }
   });
 
@@ -634,7 +636,7 @@ describe("TurnUsageSyncService", () => {
   test("stops after ten batches and schedules backlog continuation after 60 seconds", async () => {
     const store = await createStore("lxe-maintenance-backlog-");
     seedTurnUsage(store, 2_001);
-    const clock = new ManualTurnUsageSyncClock();
+    const clock = new ManualUsageSyncClock();
     const uploads: UploadedBatch[] = [];
     const scheduler = schedulerFor(store, ackingFetch(uploads), { clock });
 
@@ -650,7 +652,7 @@ describe("TurnUsageSyncService", () => {
   test("keeps data ticks single-flight and performs one coalesced rerun", async () => {
     const store = await createStore("lxe-maintenance-single-flight-");
     await recordTurn(store, "turn-1");
-    const clock = new ManualTurnUsageSyncClock();
+    const clock = new ManualUsageSyncClock();
     let calls = 0;
     let active = 0;
     let maxActive = 0;
@@ -692,7 +694,7 @@ test.each([
   ["http://remote.example:34821", "https://cloud.example", false],
   ["http://127.0.0.1:34821", "https://other.example", false],
   ["http://127.0.0.1:34821/path", "https://cloud.example", false],
-] as const)("turn usage scopes the loopback token and checkpoints the upstream (%s, %s)", async (proxy, upstream, enabled) => {
+] as const)("turn usage scopes the loopback token and preserves identity progress (%s, %s)", async (proxy, upstream, enabled) => {
   const store = await createStore("lxe-account-usage-");
   try {
     await recordTurn(store, "turn-1");
@@ -705,8 +707,8 @@ test.each([
     }, {environment:{LXE_CLOUD_PROXY_URL:proxy,LXE_CLOUD_PROXY_UPSTREAM:upstream,LXE_CLOUD_PROXY_TOKEN:"local-token"}});
     expect((await service.syncDataServer()).uploaded).toBe(true);
     expect(uploads[0]?.url).toBe((enabled ? "http://127.0.0.1:34821" : "https://cloud.example") + "/api/v1/agent-data/turn-usage/batches");
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
-    expect(store.turnUsageAcknowledgedSequence("http://127.0.0.1:34821") ?? 0).toBe(0);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(1);
+    expect(store.exportTurnUsageBatch(0).turns).toHaveLength(0);
     await service.stop();
   } finally { await store.stop(); }
 });
@@ -714,7 +716,7 @@ test.each([
 
 test("installation snapshots survive restarts, replace versions and send the last removal without a turn", async () => {
   const store = await createStore("team-inventory-");
-  const clock = new ManualTurnUsageSyncClock();
+  const clock = new ManualUsageSyncClock();
   const root = dirname(store.path);
   const catalog = new SkillCatalog(root, join(root, "user"), { sharedSkillsRoot: false });
   mkdirSync(join(root, "skills"));
@@ -726,6 +728,7 @@ test("installation snapshots survive restarts, replace versions and send the las
     "\n  team-skills-version: " + version + "\n---\nprivate contents\n");
   const uploads: Array<Record<string, any>> = [];
   const service = schedulerFor(store, async (_, init) => {
+    expect(init?.method).toBe("PUT");
     uploads.push(JSON.parse(String(init?.body)));
     return Response.json({ accepted_count: 0, accepted_through_sequence: 0 });
   }, { clock, skillCatalog: catalog });
@@ -735,11 +738,12 @@ test("installation snapshots survive restarts, replace versions and send the las
     catalog.forceRefresh();
     await service.start();
     await clock.fireTimeout();
+    expect(clock.intervals.map(t => t.delayMs).sort((a,b) => a-b)).toEqual([600_000, 3_600_000]);
     const first = uploads[0]!.team_skill_inventory;
     expect(uploads[0]).toEqual({ protocol_version: 1, team_skill_inventory: {
       installation_id: first.installation_id, revision: 1, skills: [{ id, version: "1.0.0" }],
     } });
-    expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBeUndefined();
+    expect(store.turnUsageAcknowledgedSequence()).toBeUndefined();
     save("1.0.1");
     catalog.forceRefresh();
     service.inventoryChanged();
@@ -773,12 +777,13 @@ test("a queued release survives reinstall and only the legacy retry strips its p
   try {
     await recordTurn(store, "old", { release, tools: 0 });
     await recordTurn(store, "new", { tools: 0, release: { ...release, version: "1.0.1" } });
-    await service.syncDataServer();
     const toVersions = (turns: any[]) => turns.map(t => t.items[0].team_skill_version);
+    expect(toVersions(store.exportTurnUsageBatch(0).turns)).toEqual(["1.0.0", "1.0.1"]);
+    await service.syncDataServer();
     expect(toVersions(attempts[0]!.turns)).toEqual(["1.0.0", "1.0.1"]);
     expect(attempts[0]!.turns[0].items[0].team_skill_id).toBe(release.id);
     expect(attempts[1]!.turns[0].items[0]).toEqual({ name: "inventory", kind: "skill_use", calls: 1, module: "fba" });
-    expect(toVersions(store.exportTurnUsageBatch("other", 0).turns)).toEqual(["1.0.0", "1.0.1"]);
+    expect(store.exportTurnUsageBatch(0).turns).toEqual([]);
   } finally { await service.stop(); await store.stop(); }
 });
 
@@ -786,7 +791,7 @@ test("a queued release survives reinstall and only the legacy retry strips its p
 test("unconfirmed identity withholds inventory and a rejected inventory never blocks turn uploads", async () => {
   const store = await createStore("team-auth-");
   const catalog = bundledCatalog();
-  const clock = new ManualTurnUsageSyncClock();
+  const clock = new ManualUsageSyncClock();
   const requests: string[] = [];
   const fetcher = async (_url: string | URL | Request, init?: RequestInit) => {
     const payload = JSON.parse(String(init?.body));
@@ -805,7 +810,7 @@ test("unconfirmed identity withholds inventory and a rejected inventory never bl
         await recordTurn(store, "available");
         await service.syncDataServer();
         expect(requests).toEqual(["inventory", "usage"]);
-        expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(1);
+        expect(store.turnUsageAcknowledgedSequence()).toBe(1);
       }
     } finally { await service.stop(); }
   }
@@ -835,27 +840,27 @@ test("independent image ACKs preserve the caller, redact local IDs and survive a
     const sync = schedulerFor(store, async (_url, init) => {
       const batch = JSON.parse(String(init?.body));
       attempts.push(batch);
-      if (batch.images && attempts.length === 2) throw Error("lost response");
-      return Response.json({ status: "ok", accepted_count: (batch.images ?? batch.turns).length,
-        accepted_through_sequence: (batch.images ?? batch.turns).at(-1).sequence });
+      if (batch.events && attempts.length === 2) throw Error("lost response");
+      return Response.json({ status: "ok", accepted_count: (batch.events ?? batch.turns).length,
+        accepted_through_sequence: (batch.events ?? batch.turns).at(-1).sequence });
     }, { environment: { LXE_USAGE_OWNER: "account:a" } });
     await expect(sync.syncDataServer()).rejects.toThrow("lost response");
     expect(attempts[0].turns[0].credential_source).toBe("company");
-    expect(attempts[1].images).toMatchObject([
+    expect(attempts[1].events).toMatchObject([
       { credential_source: "personal", generated_images: 2, usage: row.usage },
       { credential_source: "company", status: "error" },
     ]);
-    const [one, two] = attempts[1].images;
+    const [one, two] = attempts[1].events;
     expect(one.event_id).toMatch(/^[0-9a-f]{64}$/);
     expect(one.event_id).not.toBe(two.event_id);
     expect(JSON.stringify(attempts[1])).not.toMatch(/private-session|secret-tool|forbidden|account:|turn_id/);
-    await expect(sync.syncDataServer()).resolves.toMatchObject({ uploaded: true, image_usage: { accepted_count: 2 } });
+    await expect(sync.syncDataServer()).resolves.toMatchObject({ uploaded: true, media_usage: { accepted_count: 2 } });
     expect(attempts[2]).toEqual(attempts[1]);
     await expect(sync.syncDataServer()).resolves.toMatchObject({ uploaded: false });
     expect(attempts).toHaveLength(3);
-    expect(store.exportImageUsageBatch("https://cloud.example", 0, 200, "account:b")).toHaveLength(1);
-    expect(store.exportImageUsageBatch("https://another.example", 0, 200, "account:a")).toEqual(attempts[1].images);
-    expect(store.exportImageUsageBatch("https://cloud.example", 0, 200, "unattributed")).toHaveLength(0);
+    expect(store.exportMediaUsageBatch(0, 200, "account:b")).toHaveLength(1);
+    expect(store.exportMediaUsageBatch(0, 200, "account:a")).toEqual([]);
+    expect(store.exportMediaUsageBatch(0, 200, "unattributed")).toHaveLength(0);
   } finally { await store.stop(); }
 });
 
@@ -872,7 +877,7 @@ test("a rejected chat upload does not block images and invalid image ACKs never 
     }
     const sizes: number[] = [];
     const sync = schedulerFor(store, async (_url, init) => {
-      const { images } = JSON.parse(String(init?.body));
+      const { events: images } = JSON.parse(String(init?.body));
       if (!images) return Response.json({ detail: "unsupported" }, { status: 422 });
       sizes.push(images.length);
       return Response.json({ status: "ok", accepted_count: images.length,
@@ -881,7 +886,174 @@ test("a rejected chat upload does not block images and invalid image ACKs never 
     await expect(sync.syncDataServer()).rejects.toThrow("422");
     await expect(sync.syncDataServer()).rejects.toThrow("422");
     expect(sizes).toEqual([200, 200, 1]);
-    expect(store.exportImageUsageBatch("https://cloud.example", 0, 200, "device")).toHaveLength(0);
-    expect(store.exportTurnUsageBatch("https://cloud.example", 0).turns).toHaveLength(1);
+    expect(store.exportMediaUsageBatch(0, 200, "device")).toHaveLength(0);
+    expect(store.exportTurnUsageBatch(0).turns).toHaveLength(1);
+  } finally { await store.stop(); }
+});
+
+const addImage = (store: SqliteRuntimeStore, id: string) => store.recordMediaUsage({
+  turn_id: id, session_id: "s1", tool_call_id: "nested/1", created_at: Date.now() / 1000,
+  kind: "image", provider: "openai", model: "img", credential_source: "personal",
+  input_images: 0, generated_images: 1, duration_ms: 1200, status: "success",
+});
+
+function receipt(rows: { sequence: number }[]) {
+  return Response.json({ status: "ok", accepted_count: rows.length, accepted_through_sequence: rows.at(-1)!.sequence });
+}
+
+test("moving the server carries both cursors and sends only pending usage and revisions", async () => {
+  const store = await createStore("usage-move-");
+  const sent: string[] = [];
+  const send = async (url: string | URL | Request, init?: RequestInit) => {
+    const { turns, events } = JSON.parse(String(init!.body));
+    expect(String(url)).toEndWith(turns ? "/turn-usage/batches" : "/media-usage/batches");
+    if (events) expect(events[0].kind).toBe("image");
+    const rows = turns ?? events;
+    sent.push((turns ? "turn " : "media ") + rows.map((row: any) => row.sequence).join(","));
+    return receipt(rows);
+  };
+  try {
+    const original = schedulerFor(store, send);
+    const moved = schedulerFor(store, send, { environment: { LXE_DATA_SERVER_URL: "https://new.example" } });
+    await recordTurn(store, "one"); addImage(store, "one");
+    await original.syncDataServer();
+    expect((await moved.syncDataServer()).uploaded).toBe(false);
+    await recordTurn(store, "two"); addImage(store, "two");
+    await moved.syncDataServer();
+    await store.recordTurn("s1", { turn_id: "one", status: "completed", started_at: Date.now()/1000,
+      input_tokens: 55, output_tokens: 10, elapsed_ms: 100, api_calls: 1, tool_calls: 0, tools: [], activations: [] });
+    await original.syncDataServer();
+    expect(sent).toEqual(["turn 1", "media 1", "turn 2", "media 2", "turn 3"]);
+    const db = new Database(store.path, { readonly: true });
+    try {
+      expect(db.query("SELECT input_tokens,output_tokens FROM agent_sessions WHERE session_id='s1'").get())
+        .toEqual({ input_tokens: 65, output_tokens: 15 });
+    } finally { db.close(); }
+  } finally { await store.stop(); }
+});
+
+test("isolates only proven item failures, keeps the original, and delivers the suffix", async () => {
+  const store = await createStore("usage-invalid-");
+  try {
+    for (const id of ["a", "b", "c"]) addImage(store, id);
+    const sent: number[][] = [];
+    const sync = schedulerFor(store, async (_, init) => {
+      const rows = JSON.parse(String(init!.body)).events;
+      const sequences = rows.map((row: any) => row.sequence);
+      sent.push(sequences);
+      const i = sequences.indexOf(2);
+      return i === -1 ? receipt(rows) : Response.json({ detail: [{
+        loc: ["body", "events", i, "generated_images"], type: "greater_than_equal", msg: "counter below minimum",
+      }] }, { status: 422 });
+    });
+    expect(await sync.syncDataServer()).toMatchObject({ media_usage: { accepted_count: 2, quarantined: 1 } });
+    expect(sent).toEqual([[1,2,3],[1],[2,3],[2],[3]]);
+    expect(store.exportMediaUsageBatch(0, 1, "device")).toEqual([]);
+    const db = new Database(store.path, { readonly: true });
+    try {
+      expect(db.query("SELECT stream,sequence,reason FROM usage_sync_rejections").get())
+        .toEqual({ stream: "media", sequence: 2, reason: expect.stringContaining("counter below minimum") });
+      expect(db.query("SELECT COUNT(*) AS n FROM media_usage").get()).toEqual({ n: 3 });
+    } finally { db.close(); }
+  } finally { await store.stop(); }
+});
+
+test("a corrupt media counter and an indexed turn rejection do not block subsequent usage", async () => {
+  const store = await createStore("usage-corrupt-");
+  try {
+    for (const id of ["bad", "good"]) {
+      await recordTurn(store, id);
+      addImage(store, id);
+    }
+    const db = new Database(store.path);
+    try {
+      db.run("UPDATE media_usage SET usage_json='{' WHERE turn_id='bad'");
+      db.run("UPDATE turn_usage SET input_tokens=-1 WHERE turn_id='bad'");
+    } finally { db.close(); }
+    const sync = schedulerFor(store, async (_, init) => {
+      const { turns, events } = JSON.parse(String(init!.body));
+      if (turns?.[0].input_tokens === -1) return Response.json({ detail: [
+        { type: "greater_than_equal", loc: ["body", "chat", "turns", 0, "input_tokens"] },
+      ] }, { status: 422 });
+      expect((turns ?? events).map((row: { sequence: number }) => row.sequence)).toEqual([2]);
+      return receipt(turns ?? events);
+    });
+    const result = { accepted_count: 1, quarantined: 1, accepted_through_sequence: 2 };
+    expect(await sync.syncDataServer()).toMatchObject({ ...result, media_usage: result });
+  } finally { await store.stop(); }
+});
+
+test("one row with unsupported protocol fields stays pending across restarts", async () => {
+  const store = await createStore("usage-version-");
+  try {
+    await recordTurn(store, "a");
+    const sync = schedulerFor(store, async () => Response.json({ detail: [
+      { type: "extra_forbidden", loc: ["body", "AgentTurnUsageBatchIn", "turns", 0, "credential_source"] },
+    ] }, { status: 422 }));
+    await expect(sync.syncDataServer()).rejects.toThrow("HTTP 422");
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
+    await store.stop(); await store.start();
+    const uploads: UploadedBatch[] = [];
+    await schedulerFor(store, ackingFetch(uploads)).syncDataServer();
+    expect(uploads[0]!.body.turns[0].turn_id).toBe("a");
+  } finally { await store.stop(); }
+});
+
+test("independent retries respect Retry-After and keep both failure diagnostics", async () => {
+  const store = await createStore("usage-retry-");
+  const clock = new ManualUsageSyncClock();
+  const seen: string[] = [];
+  const sync = schedulerFor(store, async (_, init) => {
+    const media = !!JSON.parse(String(init!.body)).events;
+    seen.push(media ? "media" : "turns");
+    return media ? new Response("wait for media", { status: 429, headers: { "Retry-After": "900" } })
+      : new Response("turn outage", { status: 503 });
+  }, { clock });
+  try {
+    await recordTurn(store, "a"); addImage(store, "a");
+    await sync.start();
+    await clock.fireTimeout();
+    expect(clock.timeouts.map(t => t.delayMs).sort((a,b) => a-b)).toEqual([30_000, 900_000]);
+    await clock.fireInterval();
+    expect(seen).toEqual(["turns", "media"]);
+    await clock.fireTimeout(clock.timeouts.findIndex(t => t.delayMs === 30_000));
+    expect(seen).toEqual(["turns", "media", "turns"]);
+    await sync.stop();
+    expect(clock.timeouts).toHaveLength(0);
+    const oneShot = schedulerFor(store, async url => new Response(String(url).includes("media-usage") ? "media outage" : "turn outage", { status: 503 }));
+    await expect(oneShot.syncDataServer()).rejects.toThrow(/turn outage[\s\S]+media outage/);
+  } finally { await sync.stop(); await store.stop(); }
+});
+
+test("short sessions flush both streams within a single shutdown deadline", async () => {
+  const store = await createStore("usage-stop-");
+  const clock = new ManualUsageSyncClock();
+  const signals: AbortSignal[] = [];
+  try {
+    await recordTurn(store, "a"); addImage(store, "a");
+    const sync = new UsageSyncService({
+      store, gatewayId: "gateway", environment: { LXE_DATA_SERVER_ENABLED: "1", LXE_DATA_SERVER_URL: "https://test.invalid" },
+      clock, stopTimeoutMs: 30,
+      fetch: async (_, init) => {
+        const signal = init!.signal!;
+        signals.push(signal);
+        return new Promise<Response>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason), { once: true }));
+      },
+    });
+    await sync.start();
+    await sync.stop();
+    expect(signals).toHaveLength(2);
+    expect(signals.every(signal => signal.aborted)).toBe(true);
+    expect(clock.timeouts).toHaveLength(0);
+    expect(clock.intervals).toHaveLength(0);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(0);
+    const completed = schedulerFor(store, async (_, init) => {
+      const batch = JSON.parse(String(init!.body));
+      return receipt(batch.turns ?? batch.events);
+    }, { clock });
+    await completed.start();
+    await completed.stop();
+    expect(store.turnUsageAcknowledgedSequence()).toBe(1);
+    expect(store.exportMediaUsageBatch(0, 10, "device")).toHaveLength(0);
   } finally { await store.stop(); }
 });

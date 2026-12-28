@@ -122,7 +122,7 @@ describe("UsageStore", () => {
         totals: { turns: 1, input_tokens: 2, output_tokens: 3, tool_calls: 1 },
         daily: [{ turns: 1, tool_calls: 1, error_turns: 0 }],
       });
-      const batch = store.exportTurnUsageBatch("https://cloud.example", call.created_at - 1, 10);
+      const batch = store.exportTurnUsageBatch(call.created_at - 1, 10);
       expect(batch.turns).toHaveLength(1);
       expect(batch.turns[0]!.credential_source).toBe("unknown");
       for (const field of ["image-model", "generated_images", "input_tokens_details"]) {
@@ -151,18 +151,18 @@ describe("UsageStore", () => {
       store.recordMediaUsage(row);
       store.recordMediaUsage({ ...row, tool_call_id: "2", session_id: "other" });
       store.recordMediaUsage({ ...row, turn_id: "orphan" });
-      store.exportTurnUsageBatch("server", 0, 10, owner);
-      store.acknowledgeTurnUsage("server", 1, owner);
-      db.exec("DROP TABLE image_usage_uploads; DROP TABLE image_usage_sync_cursors; ALTER TABLE turn_usage DROP COLUMN credential_source;");
+      store.exportTurnUsageBatch(0, 10, owner);
+      store.acknowledgeUsage("turns", 1, owner);
+      db.exec("DROP TABLE media_usage_uploads; DELETE FROM usage_sync_progress WHERE stream='media'; ALTER TABLE turn_usage DROP COLUMN credential_source;");
       UsageStore.migrate(db);
-      expect(store.exportTurnUsageBatch("server", 0, 10, owner).turns).toHaveLength(0);
-      expect(store.exportImageUsageBatch("server", 0, 10, "device")).toHaveLength(0);
-      expect(store.exportImageUsageBatch("server", 0, 10, "account:other")).toHaveLength(0);
-      const images = store.exportImageUsageBatch("server", 0, 10, owner);
+      expect(store.exportTurnUsageBatch(0, 10, owner).turns).toHaveLength(0);
+      expect(store.exportMediaUsageBatch(0, 10, "device")).toHaveLength(0);
+      expect(store.exportMediaUsageBatch(0, 10, "account:other")).toHaveLength(0);
+      const images = store.exportMediaUsageBatch(0, 10, owner);
       expect(images).toMatchObject([{ credential_source: "personal", generated_images: 3 }]);
-      store.acknowledgeImageUsage("server", images[0]!.sequence, owner);
+      store.acknowledgeUsage("media", Number(images[0]!.sequence), owner);
       UsageStore.migrate(db);
-      expect(store.exportImageUsageBatch("server", 0, 10, owner)).toHaveLength(0);
+      expect(store.exportMediaUsageBatch(0, 10, owner)).toHaveLength(0);
       expect(store.imageUsageStats(7).totals.generated_images).toBe(9);
       store.recordTurn("s", { ...turn, turn_id: "next", credential_source: "personal", input_tokens: 5 });
       store.recordTurn("s", { ...turn, turn_id: "company", credential_source: "company", input_tokens: 6 });
@@ -274,7 +274,7 @@ describe("UsageStore", () => {
         cache_read_input_tokens: 16_128,
         cache_creation_input_tokens: 64,
       });
-      expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10).turns[0])
+      expect(store.exportTurnUsageBatch(startedAt - 1, 10).turns[0])
         .toMatchObject({ cache_read_input_tokens: 16_128, cache_creation_input_tokens: 64 });
     } finally {
       database.close(true);
@@ -379,7 +379,7 @@ describe("UsageStore", () => {
           activations: [],
         });
       }
-      const batch = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10);
+      const batch = store.exportTurnUsageBatch(startedAt - 1, 10);
       expect(batch.turns.map((turn) => turn.sequence)).toEqual([1, 2, 3]);
 
       store.recordTurn("s1", {
@@ -409,26 +409,23 @@ describe("UsageStore", () => {
           tools: [], activations: [],
         });
       }
-      const first = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2);
+      const first = store.exportTurnUsageBatch(startedAt - 1, 2);
       expect(first.acknowledged_sequence).toBe(0);
       expect(first.has_more).toBe(true);
       expect(first.turns.map((turn) => turn.turn_id)).toEqual(["turn-1", "turn-2"]);
 
-      expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2).turns
+      expect(store.exportTurnUsageBatch(startedAt - 1, 2).turns
         .map((turn) => turn.turn_id)).toEqual(["turn-1", "turn-2"]);
 
-      store.acknowledgeTurnUsage("https://cloud.example", 2);
-      expect(database.query("SELECT acknowledged_sequence FROM turn_usage_sync_state WHERE target_url = ?")
-        .get("https://cloud.example")).toEqual({ acknowledged_sequence: 2 });
+      store.acknowledgeUsage("turns", 2);
       UsageStore.migrate(database);
-      expect(store.turnUsageAcknowledgedSequence("https://cloud.example")).toBe(2);
-      const second = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 2);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(2);
+      const second = store.exportTurnUsageBatch(startedAt - 1, 2);
       expect(second.turns.map((turn) => turn.turn_id)).toEqual(["turn-3"]);
       expect(second.has_more).toBe(false);
 
-      expect(store.turnUsageAcknowledgedSequence("https://other.example")).toBeUndefined();
-      expect(() => store.acknowledgeTurnUsage("https://other.example", 1))
-        .toThrow("turn usage sync target not initialized: https://other.example");
+      expect(store.turnUsageAcknowledgedSequence("account:other")).toBeUndefined();
+      expect(() => store.acknowledgeUsage("turns", 1, "account:other")).toThrow("Usage stream not initialized");
     } finally {
       database.close(true);
     }
@@ -452,7 +449,7 @@ describe("UsageStore", () => {
         { kind: "skill_activation", name: "demo", module: "amazon_fba", calls: 1, errors: 0, duration_ms: 0, detail: "" },
         { kind: "skill_use", name: "demo", module: "amazon_fba", calls: 1, errors: 0, duration_ms: 0, detail: "explicit" },
       ]);
-      const batch = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10);
+      const batch = store.exportTurnUsageBatch(startedAt - 1, 10);
       const serialized = JSON.stringify(batch);
       expect(serialized).not.toContain("secret-session");
       expect(batch.turns[0]).toMatchObject({
@@ -506,20 +503,23 @@ describe("UsageStore", () => {
       `);
       UsageStore.migrate(database);
       const store = new UsageStore(database);
-      const batch = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10);
-      expect(store.exportTurnUsageBatch("old-target", 0).turns).toEqual([]);
-      expect(store.turnUsageAcknowledgedSequence("old-target")).toBe(1);
-      expect(store.turnUsageAcknowledgedSequence("old-target", "account:a")).toBeUndefined();
-      expect(batch.turns).toEqual([expect.objectContaining({
-        sequence: 1, turn_id: "legacy-turn", credential_source: "unknown", platform: "feishu", bot_id: "bot-9", model: "deepseek-chat",
-      })]);
+      const batch = store.exportTurnUsageBatch(startedAt - 1, 10);
+      expect(store.exportTurnUsageBatch(0).turns).toEqual([]);
+      expect(store.turnUsageAcknowledgedSequence()).toBe(1);
+      expect(store.turnUsageAcknowledgedSequence("account:a")).toBeUndefined();
+      expect(batch.turns).toEqual([]);
+      expect(store.exportTurnUsage(365)).toMatchObject([{
+        turn_id: "legacy-turn", credential_source: "unknown",
+      }]);
+      expect(database.query("SELECT platform,bot_id,model FROM turn_usage").get())
+        .toEqual({ platform: "feishu", bot_id: "bot-9", model: "deepseek-chat" });
 
       store.recordTurn("s1", {
         turn_id: "new-turn", started_at: startedAt + 1, status: "completed", elapsed_ms: 1,
         input_tokens: 0, output_tokens: 0, tool_calls: 0, api_calls: 1, tools: [], activations: [],
       });
-      expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10).turns
-        .map((turn) => turn.sequence)).toEqual([1, 2]);
+      expect(store.exportTurnUsageBatch(startedAt - 1, 10).turns
+        .map((turn) => turn.sequence)).toEqual([2]);
     } finally {
       database.close(true);
     }
@@ -536,7 +536,7 @@ describe("UsageStore", () => {
         activations: Array(500).fill({ skill: "demo", module: "default" }),
         uses: Array.from({ length: 500 }, (_, i) => ({ skill: `skill-${i}`, module: "default", source: "implicit" })),
       });
-      const items = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1).turns[0]!.items;
+      const items = store.exportTurnUsageBatch(startedAt - 1).turns[0]!.items;
       expect(items).toHaveLength(500);
       expect(Array.isArray(items) && items.at(-1)).toEqual({ kind: "skill_use", name: "skill-498", module: "default", calls: 1 });
     } finally {
@@ -555,23 +555,62 @@ test("new call counts accumulate on historical usage without resetting its uploa
     store.recordTurn("s", oldTurn);
     database.run(`INSERT INTO turn_usage_items (turn_id, session_id, started_at, kind, name, module, detail)
       VALUES ('old', 's', ?, 'skill_execution', 'demo', 'default', 'legacy command')`, [startedAt]);
-    const first = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10);
+    const first = store.exportTurnUsageBatch(startedAt - 1, 10);
     // A turn recorded before skill_use existed keeps uploading its legacy skill rows.
     expect(first.turns[0]!.items).toEqual([
       { kind: "skill_activation", name: "demo", module: "default", calls: 1 },
       { kind: "skill_execution", name: "demo", module: "default", calls: 1 },
     ]);
     store.recordTurn("s", oldTurn);
-    expect(store.exportTurnUsageBatch("https://cloud.example", startedAt - 1).turns[0]!.items)
+    expect(store.exportTurnUsageBatch(startedAt - 1).turns[0]!.items)
       .toContainEqual({ kind: "skill_execution", name: "demo", module: "default", calls: 1 });
-    store.acknowledgeTurnUsage("https://cloud.example", Number(first.turns[0]!.sequence));
+    store.acknowledgeUsage("turns", Number(store.exportTurnUsageBatch(0).turns[0]!.sequence));
     store.recordTurn("s", { ...base, turn_id: "new", activations: Array(2).fill({ skill: "demo", module: "default" }),
       uses: [{ skill: "demo", module: "default", source: "implicit" }] });
     expect(store.skillUsageStats(30, "demo")).toEqual([expect.objectContaining({ activations: 3 })]);
-    const batch = store.exportTurnUsageBatch("https://cloud.example", startedAt - 1, 10);
+    const batch = store.exportTurnUsageBatch(startedAt - 1, 10);
     expect(batch.turns.map(turn => turn.turn_id)).toEqual(["new"]);
     expect(batch.turns[0]!.items).toEqual([
       { kind: "skill_use", name: "demo", module: "default", calls: 1 },
     ]);
   } finally { database.close(true); }
+});
+
+test("migrates the maximum processed position per owner and stream without replaying an old URL", () => {
+  const db = usageDatabase();
+  try {
+    db.exec(`
+      CREATE TABLE turn_usage_sync_state (target_url TEXT PRIMARY KEY, acknowledged_sequence INTEGER, updated_at REAL);
+      INSERT INTO turn_usage_sync_state VALUES ('legacy', 7, 0);
+      CREATE TABLE turn_usage_sync_cursors (target_url TEXT, upload_owner TEXT, acknowledged_sequence INTEGER, updated_at REAL);
+      CREATE TRIGGER device_usage_cursor_insert AFTER INSERT ON turn_usage_sync_cursors WHEN NEW.upload_owner='device'
+        BEGIN INSERT OR IGNORE INTO turn_usage_sync_state VALUES(NEW.target_url, NEW.acknowledged_sequence, 0); END;
+      INSERT INTO turn_usage_sync_cursors VALUES ('old', 'device', 5, 0), ('new', 'device', 3, 0),
+        ('old', 'account:a', 9, 0), ('new', 'account:a', 4, 0), ('old', 'account:b', 1, 0);
+      ALTER TABLE media_usage_uploads RENAME TO image_usage_uploads;
+      CREATE TABLE image_usage_sync_cursors (target_url TEXT, upload_owner TEXT, acknowledged_sequence INTEGER);
+      INSERT INTO image_usage_sync_cursors VALUES ('old', 'account:a', 2), ('new', 'account:a', 3);
+      INSERT INTO image_usage_uploads VALUES (3, 'purged', 'call', 'account:a');
+      DELETE FROM image_usage_uploads;
+    `);
+    db.transaction(() => UsageStore.migrate(db))();
+    UsageStore.migrate(db);
+    const store = new UsageStore(db);
+    expect(store.turnUsageAcknowledgedSequence()).toBe(7);
+    expect(store.turnUsageAcknowledgedSequence("account:a")).toBe(9);
+    expect(store.turnUsageAcknowledgedSequence("account:b")).toBe(1);
+    // Purged history must not leave new rows behind a migrated acknowledgement.
+    store.recordTurn("s", { upload_owner: "account:a", turn_id: "new", started_at: startedAt,
+      status: "completed", elapsed_ms: 1, input_tokens: 1, output_tokens: 2,
+      tool_calls: 0, api_calls: 1, tools: [], activations: [] });
+    store.recordMediaUsage({ upload_owner: "account:a", turn_id: "new", session_id: "s", tool_call_id: "call",
+      created_at: startedAt, kind: "image", provider: "openai", model: "img", credential_source: "personal",
+      input_images: 0, generated_images: 1, duration_ms: 100, status: "success" });
+    expect(store.exportTurnUsageBatch(0, 1, "account:a").turns[0]?.sequence).toBe(10);
+    expect(store.exportMediaUsageBatch(0, 1, "account:a")[0]?.sequence).toBe(4);
+    expect(db.query("SELECT upload_owner,processed_sequence FROM usage_sync_progress WHERE stream='media'").all())
+      .toEqual([{ upload_owner: "account:a", processed_sequence: 3 }]);
+    expect(db.query("SELECT name FROM sqlite_master WHERE name IN ('image_usage_sync_cursors','turn_usage_sync_cursors','turn_usage_sync_state')").all())
+      .toEqual([]);
+  } finally { db.close(); }
 });

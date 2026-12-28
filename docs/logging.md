@@ -102,7 +102,7 @@ Successful health polling and repetitive stream updates should not dominate INFO
 | 入站路由与调度 | session、route、排队、steering 和取消；[Router](../apps/gateway/src/orchestration/router.ts)、[Scheduler](../apps/gateway/src/orchestration/scheduler.ts) |
 | 飞书接入与交付 | 连接、消息归一化、资源获取和卡片交付；[飞书适配](../apps/gateway/src/channels/feishu/) |
 | exec 进程 | 创建、等待、退出、终止和后台完成通知；[Process manager](../packages/agent/runtime/src/tooling/coding/process-manager.ts) |
-| 用量同步 | `data_sync_uploaded`、`data_sync_skipped`、`data_sync_failed`；[TurnUsageSyncService](../packages/agent/runtime/src/operations/turn-usage-sync.ts) |
+| 用量同步 | `data_sync_uploaded`、`data_sync_failed`、`usage_row_quarantined`、`team_inventory_sync_failed`，见 [UsageSyncService](../packages/agent/runtime/src/operations/usage-sync/service.ts) |
 | MCP 与 Skill | 连接及工具注册、Skill 发现与刷新；[MCP](../packages/agent/runtime/src/tooling/mcp.ts)、[Skill](../packages/agent/runtime/src/tooling/skills.ts) |
 | 启动与关闭 | 组件 ready、停止和失败回滚；[生命周期手册](desktop/gateway/gateway_lifecycle.md) |
 

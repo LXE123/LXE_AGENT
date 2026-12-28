@@ -8,7 +8,7 @@ export * from "./tooling/coding-tools";
 export { buildExecOutputStep, sanitizeToolDisplayText } from "./tooling/tool-display";
 export * from "./tooling/exec-shell";
 export * from "./tooling/mcp";
-export * from "./operations/turn-usage-sync";
+export * from "./operations/usage-sync/service";
 export * from "./statistics/turn-statistics";
 export * from "./providers/model-image";
 export * from "./providers/config-paths";
