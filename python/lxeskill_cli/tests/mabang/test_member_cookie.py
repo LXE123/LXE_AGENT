@@ -28,7 +28,7 @@ def test_member_source_is_consistent_across_all_consumers(monkeypatch, reverse, 
     monkeypatch.setattr(time, "time", lambda: NOW)
     domains = {
         AMZ: [member("sibling", expiry)] + [
-            {"name": name, "value": "ok", "expires": -1} for name in ("PHPSESSID", "signed", "route")
+            {"name": name, "value": "ok", "expires": -1} for name in ("PHPSESSID", "signed")
         ],
         ".mabangerp.com": [member("parent")],
         MAIN: [member("main", NOW + 301)],

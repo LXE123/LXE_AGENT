@@ -349,6 +349,7 @@ def test_fetch_fba_stores_uses_auth_cookie_and_c_m_key(monkeypatch) -> None:
     assert _form_value(call, "mod") == "fbanew.list"
     assert _form_value(call, "cMKey") == "memcache-key"
     assert "MABANG_ERP_PRO_MEMBERINFO_LOGIN_COOKIE=memcache-key" in call["headers"]["Cookie"]
+    assert "route=route-value" in call["headers"]["Cookie"]
     assert "mabang_lite_rowsPerPage=100" in call["headers"]["Cookie"]
 
 
