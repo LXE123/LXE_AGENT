@@ -5,7 +5,7 @@ import { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
 import { readLocalApiKey } from "@lxe/runtime/providers/local-auth";
 import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
 import { isAbsolute, join } from "node:path";
-import { createImageService, imageTools } from "./imagegen";
+import { createImageService, imageTools, type ImageUsage } from "./imagegen";
 
 import { imageMcp } from "./manifest";
 
@@ -19,16 +19,18 @@ export function serveImageMcp(dataRoot: string, resolveKey?: Parameters<typeof c
   const server = new Server({ name: IMAGE_MCP_NAME, version: "1.0.0" }, { capabilities: { tools: {} } });
   server.setRequestHandler("tools/list", async () => ({ tools: imageTools }));
   server.setRequestHandler("tools/call", async ({ params }, { mcpReq }) => {
+    const meta: { files?: string[]; "lxe/usage"?: ImageUsage } = {};
     try {
       const caller = params._meta?.[IMAGE_CALL_META] as JsonObject | undefined;
       if (typeof caller?.session_id !== "string" || !caller.session_id
         || typeof caller.workspace !== "string" || !isAbsolute(caller.workspace)) throw new Error("Missing session workspace for image tool");
       const policy = { mode: parsePermissionMode(caller.permission), workspaceRoot: caller.workspace, sessionId: caller.session_id };
       const input = (params.arguments ?? {}) as JsonObject;
-      const result = await generate(params.name, input, policy, mcpReq.signal);
-      return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }], _meta: { files: [result.path] } };
+      const result = await generate(params.name, input, policy, mcpReq.signal, usage => { meta["lxe/usage"] = usage; });
+      meta.files = [result.path];
+      return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }], _meta: meta };
     } catch (error) {
-      return { isError: true, content: [{ type: "text", text: error instanceof ToolExecutionError ? error.modelContent()
+      return { isError: true, ...(meta["lxe/usage"] && { _meta: meta }), content: [{ type: "text", text: error instanceof ToolExecutionError ? error.modelContent()
         : error instanceof Error ? error.message : String(error) }] };
     }
   });

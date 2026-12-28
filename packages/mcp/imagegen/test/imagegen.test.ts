@@ -8,7 +8,7 @@ import { ExecutionPaths } from "@lxe/runtime/permissions/execution-paths";
 import type { ExecutionPolicy } from "@lxe/runtime/permissions/policy";
 import { readLocalApiKey } from "@lxe/runtime/providers/local-auth";
 import { ToolExecutionError } from "@lxe/runtime/tooling/registry";
-import { createImageService } from "../src/imagegen";
+import { createImageService, type ImageUsage } from "../src/imagegen";
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWZkAAAAASUVORK5CYII=";
 const roots: string[] = [];
@@ -26,8 +26,9 @@ function setup(send: NonNullable<Parameters<typeof createImageService>[2]>) {
   const generate = createImageService(new ExecutionPaths(root), provider => readLocalApiKey(auth, provider), send);
   const controller = new AbortController();
   const policy: ExecutionPolicy = { mode: "workspace-write", workspaceRoot: workspace, sessionId: "s1" };
-  const run = (input: JsonObject, tool = "openai_imagegen") => generate(tool, input, policy, controller.signal);
-  return { run, root, workspace, controller, policy, generate, saveKey };
+  const reports: ImageUsage[] = [];
+  const run = (input: JsonObject, tool = "openai_imagegen") => generate(tool, input, policy, controller.signal, usage => reports.push(usage));
+  return { run, root, workspace, controller, policy, generate, saveKey, reports };
 }
 
 test("generates through the official endpoint, uploads original references in order, and edits the returned PNG", async () => {
@@ -57,6 +58,10 @@ test("generates through the official endpoint, uploads original references in or
   const edited = await tool.run({ prompt: "Place the first image in the second scene", filename: "白瓷杯-布景", model: "gpt-image-2.6-sunburst", referenced_image_paths: [original!, attachment] });
   expect(basename(edited.path)).toBe("白瓷杯-布景.png");
   expect(edited.model).toBe("gpt-image-2.6-sunburst");
+  expect(tool.reports).toEqual([
+    { kind: "image", provider: "openai", model: generated.model, input_images: 0, generated_images: 1 },
+    { kind: "image", provider: "openai", model: edited.model, input_images: 2, generated_images: 1 },
+  ]);
   const request = requests[1]!;
   expect(request.url).toBe("https://api.openai.com/v1/images/edits");
   expect(request.headers.get("authorization")).toBe("Bearer updated-personal-key");
@@ -149,6 +154,7 @@ test("provider rejection preserves the redacted error and request ID without ret
   for (const value of ["401", "req-image", "invalid_api_key", "Rejected"]) expect(diagnostic).toContain(value);
   expect(diagnostic).not.toContain("test-secret-key");
   expect(calls).toBe(1);
+  expect(tool.reports).toHaveLength(0);
   expect(existsSync(join(tool.workspace, ".lxeagent"))).toBe(false);
 });
 
@@ -165,7 +171,19 @@ test("cancelling an in-flight call and receiving corrupt image data leave no art
   const broken = setup(async () => Response.json({ data: [{ b64_json: "broken" }] }));
   broken.saveKey("test-key");
   await expect(broken.run({ prompt: "draw" })).rejects.toThrow("b64_json");
+  expect(broken.reports).toHaveLength(0);
   expect(existsSync(join(broken.workspace, ".lxeagent"))).toBe(false);
+});
+
+test("an unexpected HTTP error shape retains actual diagnostics without exposing private response fields", async () => {
+  const tool = setup(async () => Response.json({
+    message: "quota exhausted", usage: { total_tokens: 15 }, data: [{ b64_json: png, encrypted_edit_state: "private" }],
+  }, { status: 429 }));
+  tool.saveKey("test-key");
+  const error = await tool.run({ prompt: "draw" }).catch(cause => cause);
+  expect(error.message).toContain("quota exhausted");
+  for (const field of ["total_tokens", png, "private"]) expect(error.message).not.toContain(field);
+  expect(tool.reports[0]).toMatchObject({ usage: { total_tokens: 15 } });
 });
 
 test("Ark uses its own key and endpoint for generation and ordered edits, including OpenAI output", async () => {
@@ -206,4 +224,33 @@ test("Ark surfaces per-image errors on HTTP 200 with a redacted diagnostic", asy
   expect(error.message).toContain("ImageRejected");
   expect(error.message).toContain("ark-log");
   expect(error.message).not.toContain("secret-test");
+});
+
+test("Ark delivers the first successful PNG after a failed item, using the provider's actual model and counts", async () => {
+  const usage = { input_images: 0, generated_images: 1, total_tokens: 15, output_tokens: 15 };
+  const tool = setup(async () => Response.json({
+    model: "seedream-version", data: [{ error: { code: "Rejected" } }, { b64_json: png }], usage,
+  }));
+  tool.saveKey("test-key", "volcengine");
+  const result = await tool.run({ prompt: "cat" }, "volcengine_imagegen");
+  expect(readFileSync(result.path).toString("base64")).toBe(png);
+  expect(tool.reports).toEqual([{
+    kind: "image", provider: "volcengine", model: "seedream-version", input_images: 0, generated_images: 1, usage,
+  }]);
+});
+
+test.each([200, 400])("failed Ark calls keep provider usage and redacted diagnostics on HTTP %i", async status => {
+  const usage = { generated_images: 0, input_images: 1, total_tokens: 0 };
+  const tool = setup(async () => Response.json({ usage, error: { code: "Rejected", message: "Rejected secret-test" } },
+    { status, headers: { "x-tt-logid": "ark-log" } }));
+  tool.saveKey("secret-test", "volcengine");
+  const error = await tool.run({ prompt: "cat" }, "volcengine_imagegen").catch(cause => cause);
+  expect(error.message).toContain("ark-log");
+  expect(error.message).toContain("Rejected");
+  expect(error.message).not.toContain("secret-test");
+  expect(error.message).not.toContain("usage");
+  expect(tool.reports).toEqual([{
+    kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028", input_images: 1, generated_images: 0, usage,
+  }]);
+  expect(existsSync(join(tool.workspace, ".lxeagent"))).toBe(false);
 });

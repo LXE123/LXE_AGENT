@@ -4,7 +4,7 @@ import { expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
-import { McpManager, SqliteRuntimeStore, ToolRegistry } from "@lxe/runtime";
+import { McpManager, OfficialMcpConnector, SqliteRuntimeStore, ToolRegistry, type McpCallResult } from "@lxe/runtime";
 import { generationMcpConfigs } from "../src/managed-mcps";
 import { registerMcpDiscoveryTools } from "../src/mcp-discovery";
 import { AgentRunHandle } from "../src/run-handle";
@@ -27,7 +27,11 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
       if (!(oa && ["gpt-image-2.6-flare", "gpt-image-2.6-sunburst"].includes(body.model) && init.headers.Authorization === "Bearer test-oa")
         && !(ark && body.model === "doubao-seedream-5-5-261028" && init.headers.Authorization === "Bearer test-ark"
           && body.image[0] === "data:image/png;base64,${png}")) throw Error("unexpected provider request");
-      return Response.json({data: [{b64_json: "${png}"}]});
+      const usage = oa
+        ? {input_tokens: 5, input_tokens_details: {text_tokens: 5, image_tokens: 0}, output_tokens: 50, total_tokens: 55}
+        : {input_images: 1, generated_images: 1, output_tokens: 99, total_tokens: 99};
+      if (body.prompt === "broken") return Response.json({data: [{b64_json: "bm90LXBuZw=="}], usage});
+      return Response.json({data: [{b64_json: "${png}"}], usage: {...usage, debug: "private"}});
     }}));`);
   const pipe = desktop ? await startDesktopPipe({ token: "image-test-token", call: async (method, params) => {
     expect(method).toBe(IMAGE_CREDENTIAL_METHOD);
@@ -43,7 +47,17 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
   expect(server.shared).toBe(true);
   server.args.unshift("--preload", mock);
   const config = { servers: [server] };
-  const manager = new McpManager(config);
+  // Observe the stdio results before the tool adapter removes host metadata.
+  const calls: McpCallResult[] = [];
+  const connector = new OfficialMcpConnector();
+  const manager = new McpManager(config, { async connect(server, signal) {
+    const connection = await connector.connect(server, signal);
+    return { ...connection, async callTool(...args) {
+      const result = await connection.callTool(...args);
+      calls.push(result);
+      return result;
+    } };
+  } });
   const store = new SqliteRuntimeStore(join(root, "agent.sqlite3"));
   const registry = new ToolRegistry();
   registerMcpDiscoveryTools(registry, config, store);
@@ -64,10 +78,27 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
       if (first.isError) return first.content;
       const next = await tools.mcp__imagegen__volcengine_imagegen({prompt:"snow", filename:"橘猫-雪景", referenced_image_paths:[first.structuredContent.path]});
       if (next.isError) return next.content;
-      return [first.structuredContent, next.structuredContent];
+      return [first, next];
     `, "workspace-write");
-    const results = JSON.parse(String(edited.content[0]?.text));
+    const scriptResults = JSON.parse(String(edited.content[0]?.text));
+    const results = scriptResults.map((item: McpCallResult) => item.structuredContent);
     expect(results).toMatchObject([{ model: "gpt-image-2.6-flare" }, { model: "doubao-seedream-5-5-261028" }]);
+    expect(calls.map(({ meta }) => ({ files: meta?.files, "lxe/usage": meta?.["lxe/usage"] }))).toEqual([
+      { files: [results[0].path], "lxe/usage": {
+        kind: "image", provider: "openai", model: results[0].model, input_images: 0, generated_images: 1,
+        usage: { input_tokens: 5, input_tokens_details: { text_tokens: 5, image_tokens: 0 }, output_tokens: 50, total_tokens: 55 },
+      } },
+      { files: [results[1].path], "lxe/usage": {
+        kind: "image", provider: "volcengine", model: results[1].model, input_images: 1, generated_images: 1,
+        usage: { input_images: 1, generated_images: 1, output_tokens: 99, total_tokens: 99 },
+      } },
+    ]);
+    for (const item of scriptResults) {
+      expect(item.meta).toBeUndefined();
+      expect(item._meta).toBeUndefined();
+      expect(Object.keys(item.structuredContent).sort()).toEqual(["model", "path"]);
+      expect(item.content).toEqual([{ type: "text", text: JSON.stringify(item.structuredContent) }]);
+    }
     expect(edited.files).toEqual(results.map((item: { path: string }) => item.path));
     expect(edited.files!.map(file => basename(file))).toEqual(["橘猫-原图.png", "橘猫-雪景.png"]);
     for (const file of edited.files!) {
@@ -76,8 +107,15 @@ test.each([true, false])("Image MCP delivers originals over stdio, using desktop
     }
     const variant = await run('return (await tools.mcp__imagegen__openai_imagegen({prompt:"cat", model:"gpt-image-2.6-sunburst", filename:"sunburst"})).structuredContent', "workspace-write");
     expect(JSON.parse(String(variant.content[0]?.text))).toMatchObject({ model: "gpt-image-2.6-sunburst" });
+    expect(calls.at(-1)?.meta?.["lxe/usage"]).toMatchObject({ model: "gpt-image-2.6-sunburst" });
+    const broken = await run('return await tools.mcp__imagegen__openai_imagegen({prompt:"broken"})', "workspace-write");
+    expect(broken.content[0]?.text).toContain("non-PNG");
+    expect(broken.content[0]?.text).not.toContain("usage");
+    expect(calls.at(-1)?.meta?.["lxe/usage"]).toMatchObject({ usage: { total_tokens: 55 } });
+    expect(calls.at(-1)?.meta?.files).toBeUndefined();
     const denied = await run('return (await tools.mcp__imagegen__openai_imagegen({prompt:"cat"})).content', "read-only");
     expect(denied.content[0]?.text).toContain("read-only");
+    expect(calls.at(-1)?.meta?.["lxe/usage"]).toBeUndefined();
     expect(denied.files).toBeUndefined();
     expect(exposure.schemas().map(t => t.name)).toEqual(["codemode"]);
   } finally {
