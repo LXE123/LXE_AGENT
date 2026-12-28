@@ -1700,6 +1700,10 @@ describe("independent CLI skill permissions", () => {
       await expect(service.destinationUrl("agent_dashboard")).rejects.toThrow("只有管理员");
       await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("只有管理员");
       expect(await service.destinationUrl("erp_dashboard")).toBe(account.serverOrigin + "/workbench?open=erp");
+      web_destinations = ["agent_dashboard", "erp_dashboard"];
+      await account.refreshProfile();
+      expect(await service.destinationUrl("agent_dashboard")).toBe(account.serverOrigin + "/workbench?open=statistics");
+      await expect(service.destinationUrl("admin_dashboard")).rejects.toThrow("当前账号没有访问权限");
       role = "admin";
       expect(await service.retry()).toMatchObject({account_role:"admin", is_admin:false, native_access:{is_admin:false}});
       web_destinations = ["erp_dashboard"];
