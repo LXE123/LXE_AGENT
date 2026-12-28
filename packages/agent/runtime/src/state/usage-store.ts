@@ -5,6 +5,7 @@ import type { MediaUsageRecord, RuntimeTurnUsageRecord } from "../engine/types";
 import { allPrepared, clippedText, getPrepared, parseObject, text } from "./sql";
 
 // Read-only statistics normalization. Uploads and stored events retain their original values.
+const chatTokens = "input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens";
 const statisticsModule = "CASE WHEN module = 'amazon_replenish' THEN 'replenishment' ELSE module END";
 
 /**
@@ -311,6 +312,22 @@ export class UsageStore {
     };
   }
 
+  // The three navigation totals share one snapshot. Loading them doesn't
+  // require skill discovery or decoding providers' token breakdowns.
+  activitySummary(days: number) {
+    const { period, bounds } = this.activityRange(days);
+    const counts = this.get<{ total_tokens: number; skill_uses: number; generated_images: number }>(`
+      SELECT
+        (SELECT COALESCE(SUM(${chatTokens}), 0) FROM turn_usage
+         WHERE started_at >= ? AND started_at < ?) AS total_tokens,
+        (SELECT COALESCE(SUM(calls), 0) FROM turn_usage_items
+         WHERE kind = 'skill_use' AND started_at >= ? AND started_at < ?) AS skill_uses,
+        (SELECT COALESCE(SUM(generated_images), 0) FROM media_usage
+         WHERE kind = 'image' AND created_at >= ? AND created_at < ?) AS generated_images
+    `, ...bounds, ...bounds, ...bounds)!;
+    return { ...period, ...counts };
+  }
+
   imageUsageStats(days: number, source?: "personal" | "company") {
     const { period, bounds } = this.activityRange(days);
     const where = "kind = 'image' AND created_at >= ? AND created_at < ?"
@@ -358,9 +375,9 @@ export class UsageStore {
     const counters = `SUM(llm_calls) AS llm_calls, SUM(input_tokens) AS input_tokens,
       SUM(output_tokens) AS output_tokens, SUM(cache_read_input_tokens) AS cache_read_input_tokens,
       SUM(cache_creation_input_tokens) AS cache_creation_input_tokens,
-      SUM(input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens) AS total_tokens`;
+      SUM(${chatTokens}) AS total_tokens`;
     const from = `FROM turn_usage WHERE started_at >= ? AND started_at < ?
-      AND (llm_calls > 0 OR input_tokens + output_tokens + cache_read_input_tokens + cache_creation_input_tokens > 0)`;
+      AND (llm_calls > 0 OR ${chatTokens} > 0)`;
     const daily = this.all<JsonObject>(`
       SELECT date(started_at, 'unixepoch', 'localtime') AS day, ${counters}
       ${from} GROUP BY day ORDER BY day
@@ -432,7 +449,8 @@ export class UsageStore {
     const counters = `SUM(CASE WHEN kind = 'skill_activation' THEN calls ELSE 0 END) AS activations,
       SUM(CASE WHEN kind = 'skill_use' THEN calls ELSE 0 END) AS uses`;
     const items = this.all<JsonObject>(`
-      SELECT name, MAX(${statisticsModule}) AS module, ${counters}, MAX(started_at) AS last_used_at
+      SELECT name, MAX(${statisticsModule}) AS module, ${counters},
+             COALESCE(MAX(CASE WHEN kind = 'skill_use' THEN started_at END), MAX(started_at)) AS last_used_at
       ${from} GROUP BY name ORDER BY uses DESC, activations DESC, name
     `, ...params);
     const daily = this.all<JsonObject>(`

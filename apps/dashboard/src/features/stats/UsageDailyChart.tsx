@@ -1,11 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { ActivityPeriod } from "@lxe/desktop-protocol";
-import { Select } from "../../shared/ui/field";
-import { formatCompactNumber, formatNumber } from "../../shared/format";
+import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { animateTransition, useMotion } from "../../shared/motion";
 import { SegmentedControl } from "../../shared/ui/choice";
 import { chartTicks, fillDailyRange, type DailyPoint } from "./usage-chart-model";
+import { UsageNumber } from "./UsageNumber";
 
 const FLIP_DURATION_MS = 380;
 
@@ -200,11 +200,11 @@ function UsageDailyChart({
   };
   return (
     <div className="usage-chart-body">
-      <div className="usage-chart-yaxis" aria-hidden="true">
+      <div className="usage-chart-yaxis">
         <span style={{ bottom: "0%" }}>0</span>
         {ticks.map((tick, index) => (
           <span key={tick} style={{ bottom: `${((index + 1) / ticks.length) * 100}%` }}>
-            {formatCompactNumber(tick)}
+            <UsageNumber value={tick} />
           </span>
         ))}
       </div>
@@ -291,35 +291,23 @@ export type ChartMode = "bars" | "line";
 export type ChartControls = {
   mode: ChartMode;
   onModeChange: (mode: ChartMode) => void;
-  selected: string;
-  onSelect: (key: string) => void;
 };
 
-export function UsageChartSection<Row extends { day: string }>({
-  data, metrics, mode, onModeChange, selected, onSelect,
-}: ChartControls & {
-  data: ActivityPeriod & { daily: Row[] };
-  metrics: { value: Exclude<keyof Row, "day"> & string; label: string }[];
+export function UsageChartSection({ period, daily, label, mode, onModeChange }: ChartControls & {
+  period: ActivityPeriod;
+  daily: DailyPoint[];
+  label: string;
 }) {
   const { usage: t } = useUiText();
-  const metric = metrics.find(option => option.value === selected) ?? metrics[0]!;
-  const field = metric.value;
-  const daily = useMemo(() => data.daily.map(row => ({ day: row.day, value: Number(row[field]) })), [data.daily, field]);
   return (
     <section className="usage-section usage-chart-section">
       <div className="usage-chart-head">
         <h3>{t.dailyTitle}</h3>
-        <div className="usage-chart-side">
-          <Select size="sm" className="usage-metric" aria-label={t.metricAria} value={field}
-            onChange={event => onSelect(event.currentTarget.value)}>
-            {metrics.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-          </Select>
-          <SegmentedControl size="sm" label={t.chartModeAria} value={mode}
-            options={[{ value: "bars", label: t.chartModeBars }, { value: "line", label: t.chartModeLine }]}
-            onChange={onModeChange} />
-        </div>
+        <SegmentedControl size="sm" className="usage-chart-side" label={t.chartModeAria} value={mode}
+          options={[{ value: "bars", label: t.chartModeBars }, { value: "line", label: t.chartModeLine }]}
+          onChange={onModeChange} />
       </div>
-      <UsageDailyChart daily={daily} days={data.days} endDay={data.end_day} mode={mode} label={metric.label} />
+      <UsageDailyChart daily={daily} days={period.days} endDay={period.end_day} mode={mode} label={label} />
     </section>
   );
 }

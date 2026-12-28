@@ -499,6 +499,8 @@ tasks:
       days: 7,
       totals: { turns: 1, input_tokens: 3, skill_activations: 1, active_days: 1 },
     });
+    expect(await call({ operation: "stats.summary", input: { days: 7 } }))
+      .toMatchObject({ days: 7, total_tokens: 5, skill_uses: 0, generated_images: 2 });
     expect(await call({ operation: "stats.models", input: { days: 7 } })).toMatchObject({
       daily: [{ llm_calls: 1, total_tokens: 5 }], items: [{ input_tokens: 3, output_tokens: 2, cache_read_input_tokens: 0 }],
     });

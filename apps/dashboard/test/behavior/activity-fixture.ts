@@ -1,4 +1,4 @@
-import type { ImageStatPayload, ImageStatsPayload, ModelStatsPayload, SkillStatPayload, StatsOverviewPayload, ToolStatPayload } from "@lxe/desktop-protocol";
+import type { ImageStatPayload, ImageStatsPayload, ModelStatsPayload, SkillStatPayload } from "@lxe/desktop-protocol";
 
 // Dates are relative so range changes exercise the complete local window.
 export function activityFixture(operation: string, days: number, source?: unknown): unknown {
@@ -11,12 +11,14 @@ export function activityFixture(operation: string, days: number, source?: unknow
     return [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
   });
   const period = { days, start_day: dates[0]!, end_day: dates.at(-1)! };
-  if (mode === "empty") return { ...period, daily: [], items: [] };
+  if (mode === "empty") return operation === "stats.summary"
+    ? { ...period, total_tokens: 0, skill_uses: 0, generated_images: 0 }
+    : { ...period, daily: [], items: [], totals: { generated_images: 0 } };
   // The runtime recovery fixture expects a single active day with seven turns.
   const daily = dates.map((day, index) => {
     const age = days - index;
     const turns = age % 3 === 0 ? 0 : (age * 7) % 34;
-    return { day, turns, tool_calls: turns * 4, error_turns: age === 13 ? 2 : 0 };
+    return { day, turns };
   }).filter(row => row.turns && (mode || row.day === period.end_day));
   const chat = (turns: number) => ({
     llm_calls: turns * 2, input_tokens: turns * 800, output_tokens: turns * 1200,
@@ -24,19 +26,22 @@ export function activityFixture(operation: string, days: number, source?: unknow
   });
   const turns = daily.reduce((n, row) => n + row.turns, 0);
   const last_used_at = now.getTime() / 1000;
-  if (operation === "stats.overview") return {
-    ...period, peak_hour: 14, daily,
-    totals: { turns, active_days: daily.length, error_turns: days >= 13 ? 2 : 0, tool_calls: turns * 4, ...chat(turns), skill_activations: 3 },
-  } satisfies StatsOverviewPayload;
+  if (operation === "stats.summary") return {
+    ...period, total_tokens: chat(turns).total_tokens, skill_uses: 4, generated_images: days,
+  };
+  const secondary = Math.min(10, Math.floor(turns / 2));
   if (operation === "stats.models") return {
     ...period, daily: daily.map(row => ({ day: row.day, ...chat(row.turns) })),
     items: [
-      { provider: "openai", model: "gpt-6-luna", ...chat(turns - 10) },
-      { provider: "gemini", model: "gemini-2.5-pro", ...chat(10) },
+      { provider: "openai", model: "gpt-6-luna", ...chat(turns - secondary) },
+      { provider: "gemini", model: "gemini-2.5-pro", ...chat(secondary) },
     ],
   } satisfies ModelStatsPayload;
   if (operation === "stats.images") {
-    const calls = days - 3;
+    if (source === "personal" && days === 7) {
+      return { ...period, daily: [], items: [], totals: { generated_images: 0 } };
+    }
+    const calls = days === 7 ? days : days - 3;
     const noDetails = { input_image_tokens: null, input_text_tokens: null, output_image_tokens: null, output_text_tokens: null };
     const items = ([
       { provider: "openai", model: "gpt-image-2.6-flare", credential_source: "company",
@@ -49,7 +54,7 @@ export function activityFixture(operation: string, days: number, source?: unknow
       { provider: "openai", model: "gpt-image-2.6-flare", credential_source: "personal",
         calls: 1, errors: 0, duration_ms: 29500, input_images: 0, generated_images: 1,
         input_tokens: null, output_tokens: null, total_tokens: null, ...noDetails },
-    ] satisfies ImageStatPayload[]).filter(row => !source || source === row.credential_source);
+    ] satisfies ImageStatPayload[]).filter(row => (days !== 7 || row.credential_source === "company") && (!source || source === row.credential_source));
     const totals = items.reduce((result, row) => ({
       calls: result.calls + row.calls, input_images: result.input_images + row.input_images,
       generated_images: result.generated_images + row.generated_images, duration_ms: result.duration_ms + row.duration_ms,
@@ -61,12 +66,12 @@ export function activityFixture(operation: string, days: number, source?: unknow
       })),
     } satisfies ImageStatsPayload;
   }
-  if (operation === "stats.skills.list") return { ...period, daily: [{ day: period.end_day, uses: 2, activations: 3 }], items: [
-    { name: "frontend-design", module: "default", uses: 2, activations: 3, last_used_at },
-  ] satisfies SkillStatPayload[] };
-  if (operation === "stats.tools.list") return {
-    ...period, daily: daily.map(row => ({ day: row.day, calls: row.tool_calls, errors: 0, duration_ms: row.tool_calls * 80 })),
-    items: [{ name: "read_file", calls: turns * 4, errors: 0, turns, duration_ms: turns * 320, last_used_at }] satisfies ToolStatPayload[],
+  if (operation === "stats.skills.list") return {
+    ...period, daily: [{ day: period.end_day, uses: 4, activations: 7 }], items: [
+      { name: "imagegen", module: "default", uses: 3, activations: 4, last_used_at },
+      { name: "frontend-design", module: "default", uses: 1, activations: 1, last_used_at },
+      { name: "read-only-legacy", module: "default", uses: 0, activations: 2, last_used_at },
+    ] satisfies SkillStatPayload[],
   };
   return undefined;
 }

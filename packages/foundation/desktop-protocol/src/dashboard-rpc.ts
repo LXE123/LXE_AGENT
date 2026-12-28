@@ -654,6 +654,11 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   "channels.feishu.owner.pair": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
   "channels.feishu.reconnect": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
   "stats.overview": { input: { days?: number }; result: StatsOverviewPayload };
+  "stats.summary": { input: { days?: number }; result: ActivityPeriod & {
+    total_tokens: number;
+    skill_uses: number;
+    generated_images: number;
+  } };
   "stats.models": { input: { days?: number }; result: ModelStatsPayload };
   "stats.images": { input: { days?: number; credential_source?: ImageStatPayload["credential_source"] }; result: ImageStatsPayload };
   "stats.skills.list": { input: { days?: number }; result: ApiList<SkillStatPayload> & ActivityPeriod & {
@@ -1104,6 +1109,7 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
         days: integerValue(input.days, `${operation}.days`, 30, 1, 365),
         ...(input.credential_source === undefined ? {} : { credential_source: input.credential_source }),
       } };
+    case "stats.summary":
     case "stats.models":
     case "stats.overview":
     case "stats.skills.list":

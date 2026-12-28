@@ -440,8 +440,8 @@ const dashboard = {
           pairing: feishuPairing?.appId === appId ? { code: feishuPairing.code, expires_at: feishuPairing.expires_at } : null,
         };
       }
-      case "stats.skills.list": case "stats.tools.list": case "stats.models": case "stats.images":
-      case "stats.overview": return activityFixture(call.operation, Number(call.input.days ?? 30), call.input.credential_source);
+      case "stats.skills.list": case "stats.models": case "stats.images":
+      case "stats.summary": return activityFixture(call.operation, Number(call.input.days ?? 30), call.input.credential_source);
       default: throw new Error(`Unexpected fixture RPC: ${call.operation}`);
     }
   },

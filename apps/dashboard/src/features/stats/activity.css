@@ -44,7 +44,6 @@
 .usage-period { font-variant-numeric: tabular-nums; }
 .usage-source { gap: var(--space-12); }
 .usage-details-head { margin-bottom: var(--space-8); }
-.usage-metric { width: fit-content; }
 
 .activity-theme .workspace-view-content { container: activity-content / inline-size; }
 .activity-theme .dashboard-refresh-indicator { background: var(--surface-popover); }
@@ -58,72 +57,24 @@
 .activity-theme [role="tabpanel"] { padding-top: var(--space-20); }
 .usage-range { width: fit-content; }
 
-/* Summary strip and its loading placeholders */
-.usage-summary-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-24) 0;
-  overflow: hidden;
-  padding: var(--space-8) 0 var(--space-20);
-  border-bottom: 1px solid var(--border);
-}
-
-.usage-summary-strip[data-count="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-
-.usage-summary-item,
-.usage-skel-cell {
-  display: grid;
-  gap: var(--space-10);
-  padding: 0 var(--space-20);
-  border-color: var(--border);
-  border-right-style: solid;
-  border-right-width: 1px;
-}
-
-:is(.usage-summary-item, .usage-skel-cell):first-child { padding-left: 0; }
-:is(.usage-summary-item, .usage-skel-cell):last-child {
-  padding-right: 0;
-  border-right-style: none;
-}
-
-.usage-summary-item {
-  min-width: 0;
-}
-
 .usage-summary-value {
-  overflow: hidden;
-  color: var(--text);
-  font-size: var(--font-size-title);
-  font-weight: var(--font-weight-medium);
-  line-height: var(--line-height-tight);
-  letter-spacing: -0.02em;
+  display: flex;
+  gap: var(--space-6);
+  align-items: baseline;
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.usage-summary-strip[data-count="6"] .usage-summary-value {
-  font-size: var(--font-size-title-sm);
-}
-
-.usage-summary-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
-  overflow: hidden;
   color: var(--text-soft);
-  font-size: var(--font-size-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.usage-summary-label svg {
-  flex: 0 0 auto;
-  color: var(--text-muted);
+.usage-summary-value strong {
+  color: inherit;
+  font-size: var(--font-size-title);
+  line-height: var(--line-height-tight);
+  font-weight: var(--font-weight-medium);
+  letter-spacing: -0.02em;
 }
 
-.tone-danger .usage-summary-value,
-.tone-danger .usage-summary-label svg { color: var(--danger); }
+.usage-summary-value small { font-size: var(--font-size-small); }
+.activity-theme [aria-selected="true"] .usage-summary-value { color: var(--text); }
 
 /* Chart heading, legend and display controls */
 .usage-chart-section {
@@ -150,13 +101,6 @@
   color: var(--text);
 }
 
-.usage-chart-side {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-12);
-}
-
 .usage-legend-dot {
   display: inline-block;
   width: 9px;
@@ -168,7 +112,8 @@
 .usage-chart-body {
   --border-strong: var(--chart-baseline);
   position: relative;
-  padding-left: var(--space-40);
+  --axis-width: 8ch;
+  padding-left: var(--axis-width);
   margin-right: var(--space-20);
   background-image: linear-gradient(
     to top,
@@ -192,11 +137,11 @@
   position: absolute;
   top: 0;
   left: 0;
-  width: 30px;
+  width: calc(var(--axis-width) - var(--space-8));
   height: var(--chart-height);
 }
 
-.usage-chart-yaxis span {
+.usage-chart-yaxis > span {
   position: absolute;
   right: 0;
   transform: translateY(50%);
@@ -278,8 +223,8 @@
 .usage-chart-points {
   position: absolute;
   top: 0;
-  left: var(--space-40);
-  width: calc(100% - var(--space-40));
+  left: var(--axis-width);
+  width: calc(100% - var(--axis-width));
   height: var(--chart-height);
   pointer-events: none;
   animation: usage-lines-fade var(--duration-slow) ease both;
@@ -370,18 +315,12 @@
   align-items: center;
   gap: var(--space-8);
 }
+.usage-count { cursor: help; }
 .usage-token-detail {
   text-decoration: underline dotted var(--text-muted);
   text-underline-offset: 0.25em;
   cursor: help;
 }
-.usage-num-danger {
-  color: var(--danger);
-  font-weight: var(--font-weight-semibold);
-}
-
-.usage-num-zero { color: var(--text-muted); }
-
 /* Loading skeleton */
 .usage-skel-block,
 .usage-skel-bar {
@@ -393,20 +332,6 @@
 @keyframes usage-skel-sweep {
   from { background-position: 180% 0; }
   to { background-position: -80% 0; }
-}
-
-.usage-skel-label {
-  display: block;
-  width: 56%;
-  height: 10px;
-  border-radius: var(--radius-sm);
-}
-
-.usage-skel-value {
-  display: block;
-  width: 34%;
-  height: 18px;
-  border-radius: var(--radius-sm);
 }
 
 .usage-skel-chart {
@@ -435,31 +360,12 @@
   border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 }
 
-/* Responsive summary columns and page insets */
-@container activity-content (min-width: 641px) and (max-width: 1060px) {
-  .usage-summary-strip[data-count="6"] {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    row-gap: var(--space-16);
-  }
-  .usage-summary-strip[data-count="6"] > :nth-child(3n) { border-right: 0; padding-right: 0; }
-  .usage-summary-strip[data-count="6"] > :nth-child(3n + 1) { padding-left: 0; }
+@container activity-content (max-width: 520px) {
+  .usage-summary-value strong { font-size: var(--font-size-title-sm); }
 }
 
-@container activity-content (max-width: 640px) {
-  .usage-summary-strip, .usage-summary-strip[data-count="6"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: var(--space-16);
-  }
-  :is(.usage-summary-item, .usage-skel-cell):nth-child(odd) { padding: 0 var(--space-12) 0 0; }
-  :is(.usage-summary-item, .usage-skel-cell):nth-child(even) {
-    padding: 0 0 0 var(--space-12);
-    border-right: 0;
-  }
-}
-
-@container activity-content (max-width: 420px) {
-  .usage-summary-value { font-size: var(--font-size-title-sm); }
-  .usage-chart-side { width: 100%; justify-content: space-between; }
+@container activity-content (max-width: 360px) {
+  .usage-summary-value strong { font-size: var(--font-size-body); }
 }
 
 @media (max-width: 800px) {

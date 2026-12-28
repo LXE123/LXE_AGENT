@@ -21,28 +21,44 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.ok(sizes.every(s => s.width > 0 && s.scroll <= s.width + 1), JSON.stringify(sizes));
   };
   const tab = async index => {
-    await click(`.activity-theme [role=tab]:nth-child(${index})`);
+    await click(`.activity-theme [role=tab]:nth-child(${index}) .usage-summary-value strong`);
     await waitFor(`document.querySelector('.activity-theme [role=tab]:nth-child(${index})').ariaSelected === 'true'
       && !!document.querySelector('.usage-details tbody tr')`, "active tab ready");
   };
-  const changeMetric = async value => {
-    await js(`(() => {
-      const select = document.querySelector('.usage-chart-side select');
-      select.value = '${value}';
-      select.dispatchEvent(new Event('change', {bubbles:true}));
-    })()`);
-    await settle();
-  };
-  const values = () => js("[...document.querySelectorAll('.usage-summary-value')].map(e=>e.textContent)");
-  await step("activity preserves range queries, chart modes, keyboard data access and breakdowns", async () => {
+  const values = () => js("[...document.querySelectorAll('.usage-summary-value strong')].map(e=>e.textContent)");
+  const headings = () => js("[...document.querySelectorAll('.usage-details th')].map(e=>e.textContent)");
+  await step("the three usage totals switch local-day trends and load only their own details", async () => {
     await open("activity");
-    await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "30 days rendered");
-    assert.equal((await values()).length, 4);
-    assert.ok((await state()).calls.filter(c => c.operation.startsWith("stats.")).every(c => c.operation === "stats.overview"));
+    await waitFor("document.querySelectorAll('.usage-chart-day').length===30 && document.querySelector('.usage-summary-value strong')?.textContent === '637.44万'", "30 days and totals");
+    assert.deepEqual(await values(), ["637.44万", "4", "30"]);
+    assert.equal(await js("document.querySelectorAll('.activity-theme [role=tab]').length"), 3);
+    assert.ok(await js("document.querySelector('.activity-theme [aria-selected=true]').textContent.includes('Token 消耗')"));
+    const initial = (await state()).calls.filter(c => c.operation.startsWith("stats.")).map(c => c.operation);
+    assert.deepEqual([...new Set(initial)].sort(), ["stats.models", "stats.summary"]);
     assert.ok(await js("document.querySelector('.usage-period').textContent.includes(document.querySelector('.usage-chart-day').dataset.day)"));
-    await screenshot("activity-overview");
-    // Keep pointer hover from reopening a tooltip during the keyboard check.
+    assert.deepEqual(await headings(), ["模型", "总 Token", "非缓存输入", "输出", "缓存读取", "缓存写入"]);
+    assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tfoot td')].map(e=>e.textContent)"),
+      ["合计", "637.44万", "26.56万", "39.84万", "531.2万", "39.84万"]);
+    assert.ok(await js("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('Token 消耗: 134,400')"));
+    await screenshot("activity-models");
+    const point = await js(`(() => {
+      const r = document.querySelector('.usage-summary-value strong').getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    })()`);
+    win.webContents.sendInputEvent({ type: "mouseMove", ...point });
+    const tip = "document.querySelector('.ui-tooltip:popover-open')?.textContent";
+    await waitFor(`${tip} === "6,374,400"`, "hover reveals exact total");
     win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+    await waitFor(`!${tip}`, "hover ended");
+    await focus(".usage-range input:checked");
+    await key("Tab");
+    await waitFor(`${tip} === "6,374,400"`, "keyboard reveals exact total");
+    await key("Escape");
+    await focus(".usage-details tbody .usage-model");
+    await key("Tab");
+    await waitFor(`${tip} === "6,182,400"`, "keyboard reveals exact model count");
+    await key("Escape");
+    assert.ok(await js("document.querySelector('.usage-chart-yaxis').textContent.includes('20万')"));
     await focus('.usage-chart-day[tabindex="0"]');
     await waitFor("Boolean(document.querySelector('.usage-chart-tooltip[role=tooltip]'))", "focused day data");
     assert.ok(await js("document.querySelector('.usage-chart-tooltip[role=tooltip]').textContent.includes(document.activeElement.dataset.day)"));
@@ -52,55 +68,62 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("document.activeElement===document.querySelector('.usage-chart-day')"), true);
     await key("Escape");
     await waitFor("!document.querySelector('.usage-chart-tooltip[role=tooltip]')", "Escape dismissed the day tooltip");
-    await changeMetric("tool_calls");
-    await waitFor("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('顶层工具调用: 28')", "tool metric");
     await click('.usage-chart-side input[value=line]');
     assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 1);
     for (const days of [7, 90, 30]) {
       await click(`.usage-range input[value="${days}"]`);
       await waitFor(`document.querySelectorAll('.usage-chart-day').length===${days} && !document.querySelector('.dashboard-refresh-indicator')`, "range ready");
-      assert.ok((await state()).calls.some(c => c.operation === "stats.overview" && c.input.days === days));
+      for (const op of ["stats.summary", "stats.models"]) {
+        assert.ok((await state()).calls.some(c => c.operation === op && c.input.days === days));
+      }
       assert.equal(await js("document.querySelectorAll('.usage-range input:checked').length"), 1);
-      assert.equal(await js("document.querySelector('.usage-chart-side select').value"), "tool_calls");
       assert.ok(await js(`[':first-child', ':last-child'].every(end => {
         const day = document.querySelector('.usage-chart-day' + end);
         return day.querySelector('.usage-chart-label').textContent === day.dataset.day.slice(5);
       })`));
     }
-    await tab(2);
-    assert.equal((await values()).length, 6);
-    assert.deepEqual(await js("[...document.querySelectorAll('.usage-details th')].slice(-2).map(e=>e.textContent)"), ["缓存读取", "缓存写入"]);
-    await changeMetric("cache_read_input_tokens");
-    await waitFor("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('缓存读取: 112,000')", "cache read metric");
-    await changeMetric("cache_creation_input_tokens");
-    await waitFor("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('缓存写入: 8,400')", "cache write metric");
-    await screenshot("activity-models");
+    await focus('.activity-theme [role=tab][aria-selected=true]');
+    await key("Right");
+    await waitFor("document.querySelector('.usage-details h3')?.textContent === '技能明细'", "keyboard switches to skill uses");
+    assert.deepEqual(await headings(), ["技能名称", "使用次数", "最近使用"]);
+    assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tbody tr')].map(row=>row.cells[1].textContent)"), ["3", "1"]);
+    assert.ok(await js("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('技能使用: 4')"));
+    await screenshot("activity-skills");
     await tab(3);
-    assert.equal((await values())[0], "30");
+    assert.deepEqual(await headings(), ["模型", "密钥来源", "输入图片", "生成图片", "生图 Token"]);
     assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tbody tr')].map(row=>row.cells[1].textContent)"),
       ["公司", "个人", "个人"]);
     assert.equal(await js("document.querySelector('.usage-details tr:last-child .usage-token-detail').textContent"), "—");
     const tokenTips = await js(`[...document.querySelectorAll('.usage-details .usage-token-detail')].map(cell =>
       document.getElementById(cell.getAttribute('aria-describedby')).textContent)`);
+    assert.equal(await js("document.querySelector('.usage-token-detail').textContent"), "2.4万");
+    assert.ok(tokenTips[0].includes("总 Token 23,950"));
     assert.ok(tokenTips[0].includes("文本 200 · 图像 300") && tokenTips[0].includes("文本 0 · 图像 23,450"));
     assert.ok(tokenTips[1].includes("输入 Token —"));
     for (const [source, count, rows] of [["company", "27", 1], ["personal", "3", 2]]) {
       await click(`.usage-source input[value=${source}]`);
       await waitFor(`document.querySelectorAll('.usage-details tbody tr').length === ${rows}`, "source-filtered models");
-      assert.equal((await values())[0], count);
+      assert.deepEqual(await values(), ["637.44万", "4", count]);
       assert.equal(await js("document.querySelectorAll('.usage-chart-day[aria-label$=\": 1\"]').length"), Number(count));
       assert.ok((await state()).calls.some(c => c.operation === "stats.images" && c.input.credential_source === source));
     }
-    await tab(4);
-    assert.equal((await values())[2], "100%");
-    await tab(5);
-    assert.deepEqual((await values()).slice(0, 3), ["2", "3", "1"]);
+    await click(".usage-range input[value='7']");
+    await waitFor("!!document.querySelector('.usage-page .ui-empty-state') && document.querySelectorAll('.usage-summary-value strong')[2].textContent === '0'", "filtered empty state");
+    assert.ok(await js("document.querySelector('.usage-source input[value=personal]').checked"));
+    await click(".usage-source input[value=all]");
+    await waitFor("document.querySelectorAll('.usage-chart-day').length===7", "clear empty filter");
+    await click(".usage-source input[value=company]");
+    await tab(1);
+    assert.equal((await values())[2], "7");
     await tab(3);
-    assert.equal((await values())[0], "3");
+    assert.equal(await js("document.querySelector('.usage-source input[value=all]').checked"), true);
     assert.equal(await js("document.querySelector('.usage-chart-side input[value=line]').checked"), true);
-    for (const operation of ["stats.models", "stats.images", "stats.skills.list", "stats.tools.list"]) {
-      assert.ok((await state()).calls.some(c => c.operation === operation && c.input.days === 30));
-    }
+    const calls = (await state()).calls;
+    assert.ok(!calls.some(c => ["stats.overview", "stats.tools.list"].includes(c.operation)));
+    assert.ok(calls.some(c => c.operation === "stats.skills.list" && c.input.days === 30));
+    await load("?app=1&workspaces=1&contracts=1&stats=empty&section=activity&language=zh");
+    await waitFor("!!document.querySelector('.usage-page .ui-empty-state')", "no activity");
+    assert.deepEqual(await values(), ["0", "0", "0"]);
   });
   await step("activity charts remain readable across themes and narrow windows", async () => {
     await open("activity");
@@ -123,7 +146,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
           };
         })()`);
         assert.deepEqual(table, { named: true, maxHeight: "360px", headerMatchesSurface: true,
-          numeric: [false, false, true, true, true, true, true, true] });
+          numeric: [false, false, true, true, true] });
         await screenshot("activity-" + theme);
       }
       await click(".usage-chart-side input[value=line]");
@@ -134,16 +157,17 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       await open("activity", "en");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "narrow chart");
       assert.equal(await js("document.documentElement.dataset.motion"), "off");
+      assert.equal((await values())[0], "6.37M");
       await click(".usage-range input[value='90']");
       await waitFor("document.querySelectorAll('.usage-chart-day').length===90 && !document.querySelector('.dashboard-refresh-indicator')", "90 days");
-      await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-chart, .usage-summary-value");
+      await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-chart, .activity-theme [role=tablist], .activity-theme [role=tab], .usage-summary-value");
       const labels = await js("Array.from(document.querySelectorAll('.usage-chart-label')).filter(e=>e.textContent).map(e=>{const r=document.createRange();r.selectNodeContents(e);const b=r.getBoundingClientRect();return {left:b.left,right:b.right}})");
       assert.ok(labels.length >= 2);
       assert.ok(labels.slice(1).every((label, i) => label.left > labels[i].right), "date labels must not overlap");
       await screenshot("activity-narrow-en");
       await tab(2);
       await noOverflow(".content-panel, .usage-page, .usage-summary-value");
-      await screenshot("activity-models-narrow-en");
+      await screenshot("activity-skills-narrow-en");
       await tab(3);
       await noOverflow(".content-panel, .usage-page, .usage-summary-value");
     } finally { await setAnimations(js, true); await win.setContentSize(1200, 900); }

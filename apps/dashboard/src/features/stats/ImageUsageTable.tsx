@@ -1,11 +1,11 @@
 import type { ImageStatPayload } from "@lxe/desktop-protocol";
-import { FailureCount } from "../../shared/components";
-import { formatDurationMs, formatNumber } from "../../shared/format";
+import { formatNumber } from "../../shared/format";
 import { ICON } from "../../shared/icon-size";
 import { useUiText } from "../../shared/i18n";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import { Table } from "../../shared/ui/table";
 import { Tooltip } from "../../shared/ui/tooltip";
+import { UsageNumber } from "./UsageNumber";
 
 const tokens = (value: number | null) => value === null ? "—" : formatNumber(value);
 
@@ -20,17 +20,14 @@ export function ImageUsageTable({ rows }: { rows: ImageStatPayload[] }) {
   const details = (text: number | null, image: number | null) =>
     text === null && image === null ? null : <><br />{t.tokenDetails(tokens(text), tokens(image))}</>;
   return (
-    <Table label={t.imagesTable} minWidth={840} stickyHeader maxHeight={360}>
+    <Table label={t.imagesTable} minWidth={620} stickyHeader maxHeight={360}>
       <thead>
         <tr>
           <th scope="col">{t.model}</th>
           <th scope="col">{t.source}</th>
-          <th scope="col" data-numeric>{t.columnCalls}</th>
-          <th scope="col" data-numeric>{t.columnErrors}</th>
           <th scope="col" data-numeric>{t.inputImages}</th>
           <th scope="col" data-numeric>{t.outputImages}</th>
           <th scope="col" data-numeric>{t.imageTokens}</th>
-          <th scope="col" data-numeric>{t.columnAvgDuration}</th>
         </tr>
       </thead>
       <tbody>
@@ -45,21 +42,21 @@ export function ImageUsageTable({ rows }: { rows: ImageStatPayload[] }) {
               </Tooltip>
             </td>
             <td>{t[row.credential_source]}</td>
-            <td data-numeric>{formatNumber(row.calls)}</td>
-            <td data-numeric><FailureCount value={row.errors} /></td>
-            <td data-numeric>{formatNumber(row.input_images)}</td>
-            <td data-numeric>{formatNumber(row.generated_images)}</td>
+            <td data-numeric><UsageNumber value={row.input_images} /></td>
+            <td data-numeric><UsageNumber value={row.generated_images} /></td>
             <td data-numeric>
               <Tooltip content={<>
-                {t.inputTokens} {tokens(row.input_tokens)}
+                {t.totalsTokens} {tokens(row.total_tokens)}
+                <br />{t.inputTokens} {tokens(row.input_tokens)}
                 {details(row.input_text_tokens, row.input_image_tokens)}
                 <br />{t.outputTokens} {tokens(row.output_tokens)}
                 {details(row.output_text_tokens, row.output_image_tokens)}
               </>}>
-                <span className="usage-token-detail" tabIndex={0}>{tokens(row.total_tokens)}</span>
+                <span className="usage-token-detail" tabIndex={0}>
+                  {row.total_tokens === null ? "—" : t.formatCount(row.total_tokens)}
+                </span>
               </Tooltip>
             </td>
-            <td data-numeric>{formatDurationMs(row.duration_ms / row.calls)}</td>
           </tr>
         ))}
       </tbody>

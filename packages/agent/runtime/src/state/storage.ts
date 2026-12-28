@@ -1286,6 +1286,10 @@ export class SqliteRuntimeStore implements RuntimeStore {
     return this.usage().usageOverview(days);
   }
 
+  activitySummary(days: number) {
+    return this.usage().activitySummary(days);
+  }
+
   modelUsageStats(days: number): JsonObject {
     return this.usage().modelUsageStats(days);
   }

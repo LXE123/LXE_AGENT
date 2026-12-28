@@ -37,6 +37,9 @@ describe("UsageStore", () => {
         });
       }
       const period = { start_day: start, end_day: end, days: 7 };
+      expect(store.activitySummary(7)).toEqual({ ...period, total_tokens: 36, skill_uses: 2, generated_images: 2 });
+      expect(store.activitySummary(1)).toEqual({ days: 1, start_day: end, end_day: end,
+        total_tokens: 18, skill_uses: 1, generated_images: 1 });
       expect(store.usageOverview(7)).toMatchObject({
         ...period, totals: { turns: 2, active_days: 2, error_turns: 1, tool_calls: 2 },
         daily: [{ day: start, turns: 1, error_turns: 1 }, { day: end, turns: 1, error_turns: 0 }],
@@ -59,10 +62,29 @@ describe("UsageStore", () => {
     }
   });
 
+  test("a later skill file read without a use does not advance last use or increase the total", () => {
+    const database = usageDatabase();
+    try {
+      const store = new UsageStore(database);
+      const base = { status: "completed", elapsed_ms: 5, input_tokens: 0, output_tokens: 0,
+        tool_calls: 0, api_calls: 0, tools: [], activations: [{ skill: "demo", module: "default" }] };
+      store.recordTurn("s1", { ...base, turn_id: "used", started_at: startedAt,
+        uses: [{ skill: "demo", module: "default", source: "explicit" }] });
+      store.recordTurn("s1", { ...base, turn_id: "read", started_at: startedAt + 10 });
+      expect(store.activitySummary(7).skill_uses).toBe(1);
+      expect(store.skillActivity(7).items).toMatchObject([
+        { name: "demo", uses: 1, activations: 2, last_used_at: startedAt },
+      ]);
+    } finally {
+      database.close(true);
+    }
+  });
+
   test("media calls persist independently, deduplicate per turn and nested ID, and stay local", () => {
     const database = usageDatabase();
     try {
       const store = new UsageStore(database);
+      expect(store.activitySummary(7)).toMatchObject({ total_tokens: 0, skill_uses: 0, generated_images: 0 });
       const call = {
         session_id: "s1", turn_id: "turn-1", tool_call_id: "code/1", created_at: Date.now() / 1000,
         kind: "image", provider: "openai", model: "image-model", credential_source: "personal",
@@ -90,6 +112,7 @@ describe("UsageStore", () => {
         totals: { generated_images: 2, input_images: 2, calls: 1, duration_ms: 125 },
         daily: [{ generated_images: 2, calls: 1 }], items: [{ credential_source: "company", calls: 1 }],
       });
+      expect(store.activitySummary(7)).toMatchObject({ total_tokens: 0, skill_uses: 0, generated_images: 4 });
       const saved = database.query("SELECT usage_json FROM media_usage WHERE turn_id = ? AND tool_call_id = ?")
         .get("turn-1", "code/1") as { usage_json: string };
       expect(JSON.parse(saved.usage_json)).toEqual({ usage: call.usage });

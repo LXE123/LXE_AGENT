@@ -301,6 +301,7 @@ export class DashboardService {
     "mcp.servers.list": () => this.mcpServers() as Promise<DashboardRpcResult<"mcp.servers.list">>,
     "mcp.servers.update": (input) => this.updateMcp(input) as Promise<DashboardRpcResult<"mcp.servers.update">>,
     "stats.overview": (input) => this.overview(input.days) as DashboardRpcResult<"stats.overview">,
+    "stats.summary": input => this.options.store.activitySummary(this.days(input.days)),
     "stats.models": input => this.options.store.modelUsageStats(this.days(input.days)) as DashboardRpcResult<"stats.models">,
     "stats.images": input => this.options.store.imageUsageStats(this.days(input.days), input.credential_source) as DashboardRpcResult<"stats.images">,
     "stats.skills.list": (input) => {

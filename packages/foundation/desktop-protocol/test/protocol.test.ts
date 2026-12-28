@@ -20,6 +20,8 @@ const roundTripEvent = (event: unknown): AgentEvent => decodeAgentEvent(
 
 describe("desktop agent protocol", () => {
   test("activity accepts calendar windows and only known credential sources", () => {
+    expect(parseDashboardRpcCall({ operation: "stats.summary", input: {} }).input).toEqual({ days: 30 });
+    expect(() => parseDashboardRpcCall({ operation: "stats.summary", input: { credential_source: "personal" } })).toThrow();
     expect(parseDashboardRpcCall({ operation: "stats.models", input: {} }).input).toEqual({ days: 30 });
     const operation = "stats.images";
     expect(parseDashboardRpcCall({ operation, input: { days: 7, credential_source: "company" } }).input)

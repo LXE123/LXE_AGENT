@@ -55,3 +55,35 @@
   min-height: var(--control-md); padding: var(--space-6) 0; font-size: var(--font-size-ui);
 }
 .ui-view-nav[data-variant="inline"] .ui-tab-item[aria-current="page"] { border-bottom-color: var(--brand-orange); }
+
+/* Summary values double as the tab controls. Keep each column a single target. */
+.ui-tabs[data-variant="metrics"] {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0;
+  container-type: inline-size;
+}
+
+.ui-tabs[data-variant="metrics"] .ui-tab-item {
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: var(--space-12) var(--space-16) var(--space-16);
+  gap: var(--space-8);
+  font-size: var(--font-size-ui);
+  font-weight: var(--font-weight-medium);
+}
+
+.ui-tabs[data-variant="metrics"] .ui-tab-item:hover { background: var(--fill); }
+.ui-tabs[data-variant="metrics"] .ui-tab-item[aria-selected="true"] {
+  border-bottom-color: var(--chart-blue);
+  color: var(--text);
+}
+
+@container (max-width: 520px) {
+  .ui-tabs[data-variant="metrics"] .ui-tab-item {
+    padding-inline: var(--space-6);
+    font-size: var(--font-size-small);
+  }
+}

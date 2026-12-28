@@ -18,7 +18,7 @@
   font-size: var(--font-size-ui);
 }
 
-.ui-table > :is(thead, tbody) > tr > :is(th, td) {
+.ui-table > :is(thead, tbody, tfoot) > tr > :is(th, td) {
   padding: var(--space-10) var(--space-12);
   text-align: start;
   vertical-align: top;
@@ -48,4 +48,9 @@
 
 .ui-table > tbody > tr:not(:last-child) > :is(th, td) {
   border-bottom: 1px solid var(--fill);
+}
+
+.ui-table > tfoot > tr > td {
+  border-top: 1px solid var(--border);
+  font-weight: var(--font-weight-semibold);
 }

@@ -368,28 +368,35 @@ export function useConversationActivityQuery(sessionId: string, enabled = true) 
   });
 }
 
-export type ActivityTab = "overview" | "models" | "images" | "tools" | "skills";
+export type ActivityTab = "models" | "skills" | "images";
 export type ImageSource = "all" | "personal" | "company";
 
 export function useActivityQuery(tab: ActivityTab, days: number, source: ImageSource, enabled: boolean) {
+  const refresh = {
+    enabled,
+    refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
+    refetchIntervalInBackground: false,
+  } as const;
+  const summary = useQuery({
+    ...refresh,
+    queryKey: dashboardQueryKeys.stats.byType("summary", days),
+    queryFn: () => callDashboard({ operation: "stats.summary", input: { days } }),
+  });
   const key = dashboardQueryKeys.stats.byType(tab, days);
-  return useQuery({
+  const detail = useQuery({
+    ...refresh,
     queryKey: tab === "images" ? [...key, source] : key,
     queryFn: async () => {
       switch (tab) {
-        case "overview": return { tab, ...await callDashboard({ operation: "stats.overview", input: { days } }) };
         case "models": return { tab, ...await callDashboard({ operation: "stats.models", input: { days } }) };
         case "images": return { tab, ...await callDashboard({
           operation: "stats.images", input: source === "all" ? { days } : { days, credential_source: source },
         }) };
-        case "tools": return { tab, ...await callDashboard({ operation: "stats.tools.list", input: { days } }) };
         case "skills": return { tab, ...await callDashboard({ operation: "stats.skills.list", input: { days } }) };
       }
     },
-    enabled,
-    refetchInterval: enabled ? STATS_REFRESH_INTERVAL_MS : false,
-    refetchIntervalInBackground: false,
   });
+  return { summary, detail };
 }
 
 const FEISHU_PAIRING_POLL_MS = 2_000;
