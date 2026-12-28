@@ -208,7 +208,10 @@ export class FilePreviewService {
         const version = await this.directoryVersion(value);
         request.controller.signal.throwIfAborted();
         return { version };
-      } catch (error) { if (id) this.release(id); throw error; }
+      } catch (error) {
+        if (id && this.requests.get(id) === request) this.release(id);
+        throw error;
+      }
     }
     if (call.operation === "directory-version") {
       const value = this.directoryWatches.get(this.requestId(call.input.request_id));

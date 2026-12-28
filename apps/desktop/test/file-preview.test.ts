@@ -234,7 +234,19 @@ test("directory subscriptions detect changes, enforce roots, release, and open o
   await expect(f.service.call({ operation: "open-workspace", input: { session_id: "other" } })).rejects.toThrow("Session");
   await f.service.call({ operation: "open-workspace", input: { session_id: "s" } }); expect(f.nativeCalls).toEqual([await realpath(f.workspace)]);
   f.service.release("tree"); await expect(f.service.call({ operation: "directory-version", input: { request_id: "tree" } })).rejects.toThrow("closed");
-  const pending = f.service.call({ operation: "watch-directory", input: { session_id: "s", path: "", request_id: "cancel" } }); f.service.release("cancel"); await expect(pending).rejects.toThrow();
+});
+
+test("a cancelled directory watch cannot close a replacement using the same request ID", async () => {
+  const { service } = await fixture();
+  const watch = () => service.call({ operation: "watch-directory", input: { session_id: "s", path: "", request_id: "tree" } });
+  const pending = watch();
+  service.release("tree");
+  // Reuse the ID before the first workspace lookup can finish.
+  const [cancelled, replacement] = await Promise.allSettled([pending, watch()]);
+  expect(cancelled).toMatchObject({ status: "rejected", reason: { name: "AbortError" } });
+  if (replacement.status === "rejected") throw replacement.reason;
+  const current = await service.call({ operation: "directory-version", input: { request_id: "tree" } });
+  expect(current.version).toBeString();
 });
 
 test("file errors cross IPC as data and distinguish deleted source, invalid references and missing helpers", async () => {
