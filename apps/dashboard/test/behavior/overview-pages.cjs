@@ -8,10 +8,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await load(`?app=1&workspaces=1&contracts=1&stats=1&section=${section}&language=${language}`);
     await waitFor("Boolean(document.querySelector('.app-shell'))", "App ready");
   };
+  const settleLayout = async () => {
+    await js("document.fonts.ready"); await settle();
+    await waitFor("document.getAnimations().every(a => a.effect?.getComputedTiming().endTime === Infinity || a.playState !== 'running')", "transitions settled");
+  };
   const screenshot = async name => {
     if (!process.env.LXE_OVERVIEW_SCREENSHOTS) return;
-    await js("document.fonts.ready"); await settle();
-    await waitFor("document.getAnimations().every(a => a.effect?.getComputedTiming().endTime === Infinity || a.playState !== 'running')", "transitions settled for capture");
+    await settleLayout();
     mkdirSync(process.env.LXE_OVERVIEW_SCREENSHOTS, { recursive: true });
     writeFileSync(join(process.env.LXE_OVERVIEW_SCREENSHOTS, name + ".png"), (await win.webContents.capturePage()).toPNG());
   };
@@ -37,12 +40,15 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.deepEqual([...new Set(initial)].sort(), ["stats.models", "stats.summary"]);
     assert.equal(await js("document.querySelector('.usage-period > span').textContent"),
       await js("[':first-child', ':last-child'].map(end => document.querySelector('.usage-chart-day' + end).dataset.day).join(' – ')"));
-    assert.equal(await js("document.querySelector('.usage-details-head').textContent"), "模型用量");
+    assert.equal(await js("document.querySelector('.usage-details-head span').textContent"), "总 Token 包含非缓存输入、输出、缓存读取和缓存写入。");
     assert.deepEqual(await headings(), ["模型", "总 Token", "非缓存输入", "输出", "缓存读取", "缓存写入"]);
     assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tfoot td')].map(e=>e.textContent)"),
       ["合计", "637.44万", "26.56万", "39.84万", "531.2万", "39.84万"]);
     assert.ok(await js("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('Token 消耗: 134,400')"));
     await screenshot("activity-models");
+    // Start the hover after the initial layout settles, also in runs without screenshots.
+    win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
+    await settleLayout();
     const point = await js(`(() => {
       const r = document.querySelector('.usage-summary-value strong').getBoundingClientRect();
       return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
@@ -87,11 +93,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await focus('.activity-theme [role=tab][aria-selected=true]');
     await key("Right");
     await waitFor("document.querySelector('.usage-details h3')?.textContent === '技能明细'", "keyboard switches to skill uses");
+    assert.equal(await js("document.querySelector('.usage-details-head span').textContent"), "同一轮对话中重复使用同一技能只计一次。");
     assert.deepEqual(await headings(), ["技能名称", "使用次数", "最近使用"]);
     assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tbody tr')].map(row=>row.cells[1].textContent)"), ["3", "1"]);
     assert.ok(await js("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('技能使用: 4')"));
     await screenshot("activity-skills");
     await tab(3);
+    assert.equal(await js("document.querySelector('.usage-details-head span').textContent"), "各供应商的 Token 分开统计，缺少用量时显示「—」。");
     assert.deepEqual(await headings(), ["模型", "密钥来源", "输入图片", "生成图片", "生图 Token"]);
     assert.deepEqual(await js("[...document.querySelectorAll('.usage-details tbody tr')].map(row=>row.cells[1].textContent)"),
       ["公司", "个人", "个人"]);
