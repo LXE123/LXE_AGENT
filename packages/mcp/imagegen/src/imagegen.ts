@@ -17,7 +17,9 @@ import { ARK_MODEL, arkRequest, parseArkResponse } from "./volcengine";
 
 const OPENAI = "openai_imagegen";
 const ARK = "volcengine_imagegen";
-export type ImageUsage = ReturnType<typeof parseOpenAIResponse | typeof parseArkResponse>["usage"];
+type ProviderUsage = ReturnType<typeof parseOpenAIResponse | typeof parseArkResponse>["usage"];
+type ImageCredentials = { apiKey: string; credential_source: "personal" | "company" };
+export type ImageUsage = ProviderUsage & Pick<ImageCredentials, "credential_source">;
 type Provider = ImageUsage["provider"];
 
 function imageTool(name: string, description: string, maxReferences: number, properties: JsonObject) {
@@ -108,7 +110,7 @@ type ImageCall = {
   provider: Provider;
   model: string;
   references: number;
-  reportUsage: ((usage: ImageUsage) => void) | undefined;
+  reportUsage: (usage: ProviderUsage) => void;
 };
 
 function errorDetails(value: unknown) {
@@ -135,7 +137,7 @@ async function readGeneratedPng(response: Response, key: string, signal: AbortSi
     const parse = provider === "openai" ? parseOpenAIResponse : parseArkResponse;
     const { response: payload, images, usage, hasReportedUsage } = parse(raw, model, references);
     // A provider may have charged for the request even if local PNG delivery fails.
-    if (hasReportedUsage) reportUsage?.(usage);
+    if (hasReportedUsage) reportUsage(usage);
     if (payload.error) throw failure(errorDetails(payload.error));
     const encoded = images.find(image => image.b64_json)?.b64_json;
     if (!response.ok || !encoded) {
@@ -148,7 +150,7 @@ async function readGeneratedPng(response: Response, key: string, signal: AbortSi
     if (detectReadImageMime(png) !== "image/png") throw failure("Response contains non-PNG data");
     // Decode before publication. The delivered bytes are the full original, including alpha.
     await new Bun.Image(png).resize(1, 1).png().bytes();
-    if (!hasReportedUsage) reportUsage?.(usage);
+    if (!hasReportedUsage) reportUsage(usage);
     return { png, model: usage.model };
   } catch (error) {
     signal.throwIfAborted();
@@ -157,7 +159,8 @@ async function readGeneratedPng(response: Response, key: string, signal: AbortSi
   }
 }
 
-export function createImageService(executionPaths: ExecutionPaths, getApiKey: (provider: Provider, model: string, signal: AbortSignal) => string | Promise<string>,
+export function createImageService(executionPaths: ExecutionPaths,
+  resolveCredentials: (provider: Provider, model: string, signal: AbortSignal) => ImageCredentials | Promise<ImageCredentials>,
   send: typeof harnessFetch = harnessFetch) {
   return async (name: string, input: JsonObject, policy: ExecutionPolicy, signal: AbortSignal, reportUsage?: (usage: ImageUsage) => void) => {
     const { model, filename, fields, references } = parseInput(name, input);
@@ -165,7 +168,7 @@ export function createImageService(executionPaths: ExecutionPaths, getApiKey: (p
     signal.throwIfAborted();
     const temporary = join(executionPaths.artifactRoot(policy), "images", `${randomUUID()}.part`);
     const checked = inspectFileWriteTarget(policy, temporary, true, executionPaths);
-    const key = await getApiKey(provider, model, signal);
+    const { apiKey: key, credential_source } = await resolveCredentials(provider, model, signal);
     signal.throwIfAborted();
     if (!key) throw new ToolExecutionError("failed_precondition",
       `请先在「设置 → 模型与额度」保存个人 ${provider === "openai" ? "OpenAI" : "火山方舟"} API Key。`);
@@ -182,7 +185,10 @@ export function createImageService(executionPaths: ExecutionPaths, getApiKey: (p
       signal.throwIfAborted();
       throw new ToolExecutionError("external_api_error", safeProviderErrorText(providerErrorText(error), [key]));
     }
-    const result = await readGeneratedPng(response, key, signal, { provider, model, references: sources.length, reportUsage });
+    const result = await readGeneratedPng(response, key, signal, {
+      provider, model, references: sources.length,
+      reportUsage: usage => reportUsage?.({ ...usage, credential_source }),
+    });
     signal.throwIfAborted();
     const path = await saveMediaFile(() => recheckFileWriteTarget(policy, temporary, checked, executionPaths).path,
       filename, "png", signal, file => file.writeFile(result.png, { signal }));

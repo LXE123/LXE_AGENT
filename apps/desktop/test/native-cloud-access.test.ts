@@ -457,7 +457,7 @@ test("media gets just-in-time, model-bound credentials without persisting the co
     expect(calls).toBe(0);
     expect(f.config.companyMedia()).toEqual(["image", "video"]);
     await expect(cloud.mediaCredentials("image", "openai", "gpt-image-2.6-flare", signal)).rejects.toThrow("模型与额度");
-    expect((await picture()).apiKey).toBe("company-fixture-1");
+    expect(await picture()).toEqual({ apiKey: "company-fixture-1", source: "cloud" });
     const submitted = await movie();
     expect(submitted).toMatchObject({ apiKey: "company-fixture-2", workspaceId: "ws-company" });
     // Existing tasks keep their original payer. Unbound legacy tasks cannot guess a company workspace.
@@ -702,7 +702,7 @@ test("media consent is blocked during a refresh and available right after cleari
     expect(f.config.managedLlmState().credentials).toHaveLength(0);
     await expect(picture()).rejects.toThrow("已暂停");
     cloud.confirmPersonalMedia("image");
-    expect((await picture()).apiKey).toBe("private-ark");
+    expect(await picture()).toEqual({ apiKey: "private-ark", source: "local" });
     expect(f.requests).toHaveLength(requests);
   } finally { await cloud.stop(); }
 });

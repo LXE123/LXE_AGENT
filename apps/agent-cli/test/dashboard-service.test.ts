@@ -318,6 +318,11 @@ tasks:
       tools: [{ name: "demo_tool", calls: 1, errors: 0, duration_ms: 5 }],
       activations: [{ skill: "demo", module: "default" }],
     });
+    store.recordMediaUsage({
+      session_id: "session-one", turn_id: "turn-one", tool_call_id: "script/1", created_at: Date.now() / 1000,
+      kind: "image", provider: "volcengine", model: "seed", credential_source: "company", status: "success",
+      input_images: 1, generated_images: 2, duration_ms: 500, usage: { output_tokens: 200, total_tokens: 200 },
+    });
     const tools = new ToolRegistry();
     tools.register({
       name: "demo_tool",
@@ -492,7 +497,8 @@ tasks:
       .toMatchObject({ name: "inventory", enabled: false });
     expect(await call({ operation: "stats.overview", input: { days: 7 } })).toMatchObject({
       days: 7,
-      totals: { turns: 1, input_tokens: 3, skill_activations: 1 },
+      totals: { turns: 1, input_tokens: 3, skill_activations: 1, generated_images: 2 },
+      images: [{ provider: "volcengine", model: "seed", credential_source: "company", input_tokens: null, total_tokens: 200 }],
     });
     expect(await call({ operation: "stats.skills.list", input: { days: 7 } })).toMatchObject({
       days: 7,

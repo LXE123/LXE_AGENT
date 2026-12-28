@@ -21,6 +21,7 @@ import type {
   RuntimeImageViewRecord,
   RuntimeAttachmentRecord,
   RuntimeSessionRecord,
+  MediaUsageRecord,
   RuntimeStore,
   RuntimeTurnContextRecord,
   RuntimeTurnUsageRecord,
@@ -1275,6 +1276,10 @@ export class SqliteRuntimeStore implements RuntimeStore {
       );
       this.usage().recordTurn(safeSessionId, metrics);
     })();
+  }
+
+  recordMediaUsage(record: MediaUsageRecord): void {
+    this.usage().recordMediaUsage(record);
   }
 
   usageOverview(days: number): JsonObject {

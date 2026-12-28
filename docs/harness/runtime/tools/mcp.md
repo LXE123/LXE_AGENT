@@ -184,12 +184,16 @@ stdio 保留 SDK 原本的探测子进程机制，只记录 SDK 建连与工具�
 
 内置的 `imagegen` MCP 服务提供 `openai_imagegen` 和 `volcengine_imagegen` 两个工具，默认使用 `codemode` 暴露方式。每次调用返回模型名称和 PNG 文件路径，脚本可以把这个路径传给另一家供应商继续编辑。生成的图片可以在桌面端通过文件链接打开，也可以在右侧预览。
 
-图像 MCP 通过 `_meta["lxe/usage"]` 把单次用量交给宿主。它包含 `kind: "image"`、`provider`、`model`、`input_images` 和 `generated_images`。模型名优先用响应值，缺失时用请求值。供应商返回的有效用量字段保留在 `usage` 中，缺失的 token 数不补零。
+图像 MCP 通过 `_meta["lxe/usage"]` 把单次用量交给宿主。它包含 `kind: "image"`、`provider`、`model`、`credential_source`、`input_images` 和 `generated_images`。模型名优先用响应值，缺失时用请求值。桌面端按本次实际取得的密钥标明来源，个人密钥记作 `personal`，公司密钥记作 `company`。独立 CLI 的本地密钥记作 `personal`。供应商返回的有效用量字段保留在 `usage` 中，缺失的 token 数不补零。
 
 - [OpenAI 生图](https://developers.openai.com/api/reference/resources/images/methods/generate)和[改图](https://developers.openai.com/api/reference/resources/images/methods/edit)按提交的参考图数和响应中成功的图片项计数。保留输入、输出和总 token 数，以及图像和文本 token 明细。若有 `svg_usage`，单独保留在 `usage` 同级。
 - [火山方舟](https://docs.volcengine.com/docs/ark/image-generation-api?lang=zh)优先使用 `usage.input_images` 和 `usage.generated_images`，包括明确返回的 0。缺失或无效时逐项回退到参考图数和成功图片项数。保留 `output_tokens` 和 `total_tokens`。
 
-成图数描述供应商的输出。单图工具仍只交付第一张可用的 Base64 PNG，成功写入后才设置 `_meta.files`。供应商已返回用量时，即使工具最终报错，宿主仍能读到该用量。Code Mode 脚本和模型看不到这些元数据。当前只传递用量，尚未写入统计库。
+成图数描述供应商的输出。单图工具仍只交付第一张可用的 Base64 PNG，成功写入后才设置 `_meta.files`。供应商已返回用量时，即使工具最终报错，宿主仍能读到该用量。Code Mode 脚本和模型看不到这些元数据。
+
+宿主只接收受管图像服务的用量。每次 MCP 调用返回后立即校验并写入本机的 [`media_usage` 表](../../../storage/README.md#数据库存储)。一个 Code Mode 脚本里的多次调用分别记录，已返回的用量不会因脚本随后失败而丢失。未收到用量的失败请求不计入图像明细，统计写入失败也不会阻断工具交付。
+
+活动页通过 `stats.overview` 查询本地数据。图片按调用返回时所在的本地自然日统计，按供应商、实际型号和密钥来源分行。某项 token 数只要有一次漏报，就显示为「—」。聊天 token 和回合原有的工具调用数维持原口径。升级前的图像用量无法从历史消息可靠还原，不做回填。
 
 独立的 `videogen` 服务通过 Code Mode 提供 `aliyun_videogen`。首次调用提交 HappyWan 任务并返回任务 ID；用同一个工具传入 ID 可以等待结果，并将成片保存到工作区的 `.lxeagent/artifacts/videos/`。桌面端通过专用本机管道按次提供北京地域的百炼凭据。七种用法和本地素材传递方式见[视频生成与编辑 Skill](../../../../skills/videogen/SKILL.md)。
 

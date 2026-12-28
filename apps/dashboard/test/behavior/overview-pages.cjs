@@ -23,7 +23,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
   await step("activity preserves range queries, chart modes, keyboard data access and breakdowns", async () => {
     await open("activity");
     await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "30 days rendered");
-    assert.equal(await js("document.querySelectorAll('.usage-summary-value').length"), 5);
+    assert.equal(await js("document.querySelectorAll('.usage-summary-value').length"), 6);
+    assert.equal(await js("document.querySelector('.usage-summary-item:last-child strong').textContent"), "30");
     // Keep pointer hover from reopening a tooltip during the keyboard check.
     win.webContents.sendInputEvent({ type: "mouseMove", x: 1, y: 1 });
     await focus('.usage-chart-day[tabindex="0"]');
@@ -35,6 +36,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     assert.equal(await js("document.activeElement===document.querySelector('.usage-chart-day')"), true);
     await key("Escape");
     await waitFor("!document.querySelector('.usage-chart-tooltip[role=tooltip]')", "Escape dismissed the day tooltip");
+    await click('.usage-chart-side input[value=generated_images]');
+    await waitFor("document.querySelector('.usage-chart-day:last-child').ariaLabel.includes('生成图片: 1')", "image metric");
+    await focus('.usage-chart-day:last-child');
+    await waitFor("document.querySelector('.usage-chart-tooltip b')?.textContent === '1'", "image focus value");
+    await key("Escape");
     await click('.usage-chart-side input[value=line]');
     assert.equal(await js("document.querySelectorAll('.usage-chart-lines polyline').length"), 1);
     for (const days of [7, 90, 30]) {
@@ -45,10 +51,18 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
       }
       assert.equal(await js("document.querySelectorAll('.usage-page > .usage-range input:checked').length"), 1);
     }
-    for (let i = 1; i <= 2; i++) {
+    assert.equal(await js("document.querySelector('.usage-chart-side input[value=generated_images]').checked"), true);
+    for (let i = 1; i <= 3; i++) {
       await click(`.usage-breakdown:nth-child(${i}) > summary`);
       assert.ok(await js(`document.querySelector('.usage-breakdown:nth-child(${i})').open && document.querySelector('.usage-breakdown:nth-child(${i}) tbody tr').checkVisibility()`));
     }
+    assert.deepEqual(await js("[...document.querySelectorAll('.usage-images tbody tr')].map(row=>row.cells[1].textContent)"),
+      ["公司", "个人", "个人"]);
+    assert.equal(await js("document.querySelector('.usage-images tr:last-child .usage-token-detail').textContent"), "—");
+    const tokenTips = await js(`[...document.querySelectorAll('.usage-images .usage-token-detail')].map(cell =>
+      document.getElementById(cell.getAttribute('aria-describedby')).textContent)`);
+    assert.ok(tokenTips[0].includes("文本 200 · 图像 300") && tokenTips[0].includes("文本 0 · 图像 23,450"));
+    assert.ok(tokenTips[1].includes("输入 Token —"));
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
       const tables = await js(`[...document.querySelectorAll('.usage-breakdown table')].map(table => {
@@ -62,7 +76,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
           numeric: [...table.tHead.rows[0].cells].map(th => th.hasAttribute('data-numeric')),
         };
       })`);
-      assert.deepEqual(tables, [[false, true, false], [false, true, true, true, true, false]].map(numeric =>
+      assert.deepEqual(tables, [[false, false, true, true, true, true, true], [false, true, false], [false, true, true, true, true, false]].map(numeric =>
         ({ named: true, maxHeight: "360px", headerMatchesSurface: true, numeric })));
     }
   });
@@ -71,12 +85,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor("document.querySelectorAll('.usage-chart-day').length===30", "chart loaded");
     try {
       await setAnimations(js, false);
+      await click(".usage-chart-side input[value=generated_images]");
+      await click(".usage-images > summary");
       for (const theme of ["light", "dark"]) {
         await js(`document.documentElement.dataset.theme='${theme}'`); await settle();
         await noOverflow(".content-panel, .workspace-view, .usage-page, .usage-summary-value");
-        const colors = await js("Array.from(document.querySelectorAll('.usage-chart-legend i')).map(e=>getComputedStyle(e).backgroundColor)");
-        assert.equal(colors.length, 1);
-        assert.notEqual(colors[0], await js("getComputedStyle(document.querySelector('.tone-danger .usage-summary-value')).color"));
+        const color = await js("getComputedStyle(document.querySelector('.usage-chart-bar')).backgroundColor");
+        assert.notEqual(color, await js("getComputedStyle(document.querySelector('.tone-danger .usage-summary-value')).color"));
         await screenshot("activity-" + theme);
       }
       await click(".usage-chart-side input[value=line]");

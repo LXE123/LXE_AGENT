@@ -12,16 +12,18 @@ type ChartTip = {
   x: number;
   y: number;
   day: string;
-  turns: number;
+  value: number;
 };
 
 function UsageDailyChart({
   daily,
   days,
+  metric,
   mode
 }: {
   daily: StatsOverviewPayload["daily"];
   days: number;
+  metric: "turns" | "generated_images";
   mode: "bars" | "line";
 }) {
   const t = useUiText();
@@ -32,7 +34,10 @@ function UsageDailyChart({
   const chartRef = useRef<HTMLDivElement | null>(null);
   const previousRectsRef = useRef<Map<string, { left: number; width: number }> | null>(null);
   const lastDaysRef = useRef(days);
-  const filled = useMemo(() => fillDailyRange(daily, days), [daily, days]);
+  const label = metric === "turns" ? t.usage.dailyLegendTurns : t.usage.generatedImages;
+  const filled = useMemo(() => fillDailyRange(daily, days).map(entry => ({
+    day: entry.day, value: entry[metric] ?? 0,
+  })), [daily, days, metric]);
   const tabStop = filled.findIndex((entry) => entry.day === focusedDay);
   useLayoutEffect(() => {
     const chart = chartRef.current;
@@ -41,15 +46,15 @@ function UsageDailyChart({
     observer.observe(chart);
     return () => observer.disconnect();
   }, [daily.length > 0]);
-  useLayoutEffect(() => { setTip(null); }, [days, mode, daily]);
+  useLayoutEffect(() => { setTip(null); }, [days, mode, daily, metric]);
   const { max, ticks } = chartTicks(
-    Math.max(1, ...filled.map((entry) => entry.turns))
+    Math.max(1, ...filled.map((entry) => entry.value))
   );
-  const turnsPolylineRef = useRef<SVGPolylineElement | null>(null);
+  const polylineRef = useRef<SVGPolylineElement | null>(null);
   const previousLineRef = useRef<{
     count: number;
     max: number;
-    byDay: Map<string, { index: number; turns: number }>;
+    byDay: Map<string, { index: number; value: number }>;
   } | null>(null);
   const renderedPointsRef = useRef<[number, number][] | null>(null);
 
@@ -109,20 +114,20 @@ function UsageDailyChart({
       count: filled.length,
       max,
       byDay: new Map(
-        filled.map((entry, index) => [entry.day, { index, turns: entry.turns }])
+        filled.map((entry, index) => [entry.day, { index, value: entry.value }])
       )
     };
     const nextFinal = filled.map((entry, index): [number, number] => [
       ((index + 0.5) / next.count) * 100,
-      100 - (entry.turns / next.max) * 100
+      100 - (entry.value / next.max) * 100
     ]);
     const previous = previousLineRef.current;
     previousLineRef.current = next;
-    const turnsLine = turnsPolylineRef.current;
-    if (!previous || !turnsLine || !motion) {
+    const line = polylineRef.current;
+    if (!previous || !line || !motion) {
       if (!motion) {
         // A cancelled morph may have overwritten the points React last rendered.
-        turnsLine?.setAttribute("points", nextFinal.map(point => point.join(",")).join(" "));
+        line?.setAttribute("points", nextFinal.map(point => point.join(",")).join(" "));
         previousLineRef.current = null;
       }
       renderedPointsRef.current = nextFinal;
@@ -136,7 +141,7 @@ function UsageDailyChart({
       if (sameCount && rendered?.[index]) return rendered[index];
       const old = previous.byDay.get(entry.day);
       return old
-        ? [((old.index + 0.5) / previous.count) * 100, 100 - (old.turns / previous.max) * 100]
+        ? [((old.index + 0.5) / previous.count) * 100, 100 - (old.value / previous.max) * 100]
         : [((index + 0.5) / next.count) * 100, 100];
     });
     let raf = 0;
@@ -148,7 +153,7 @@ function UsageDailyChart({
         const [endX, endY] = nextFinal[index];
         return [startX + (endX - startX) * eased, startY + (endY - startY) * eased];
       });
-      turnsLine.setAttribute("points", current.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" "));
+      line.setAttribute("points", current.map(([x, y]) => `${x.toFixed(3)},${y.toFixed(3)}`).join(" "));
       renderedPointsRef.current = current;
       if (progress < 1) raf = requestAnimationFrame(step);
     };
@@ -172,14 +177,14 @@ function UsageDailyChart({
         return `${x},${y}`;
       })
       .join(" ");
-  const turnsLinePoints = linePoints(filled.map((entry) => entry.turns));
+  const points = linePoints(filled.map((entry) => entry.value));
   const showTip = (
     element: HTMLButtonElement,
-    entry: StatsOverviewPayload["daily"][number]
+    entry: typeof filled[number]
   ) => {
     const rect = element.getBoundingClientRect();
     const x = Math.max(100, Math.min(window.innerWidth - 100, rect.left + rect.width / 2));
-    setTip({ x, y: rect.top, day: entry.day, turns: entry.turns });
+    setTip({ x, y: rect.top, day: entry.day, value: entry.value });
   };
   const moveFocus = (event: ReactKeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = event.key === "ArrowRight" ? Math.min(index + 1, filled.length - 1)
@@ -209,7 +214,7 @@ function UsageDailyChart({
             data-day={entry.day}
             key={entry.day}
             tabIndex={index === (tabStop < 0 ? filled.length - 1 : tabStop) ? 0 : -1}
-            aria-label={`${entry.day}, ${t.usage.dailyLegendTurns}: ${formatNumber(entry.turns)}`}
+            aria-label={`${entry.day}, ${label}: ${formatNumber(entry.value)}`}
             onFocus={(event) => { setFocusedDay(entry.day); showTip(event.currentTarget, entry); }}
             onBlur={() => setTip(null)}
             onClick={(event) => showTip(event.currentTarget, entry)}
@@ -220,9 +225,9 @@ function UsageDailyChart({
             <span className="usage-chart-bars" aria-hidden="true">
               {mode === "bars" ? (
                 <span
-                  className="usage-chart-bar turns"
+                  className="usage-chart-bar"
                   style={{
-                    height: `${Math.max(entry.turns > 0 ? 2 : 0, (entry.turns / max) * 100)}%`,
+                    height: `${Math.max(entry.value > 0 ? 2 : 0, (entry.value / max) * 100)}%`,
                     maxWidth: barMaxWidth,
                     animationDelay: `${Math.min(index * 14, 420)}ms`
                   }}
@@ -244,9 +249,8 @@ function UsageDailyChart({
             viewBox="0 0 100 100"
           >
             <polyline
-              className="turns"
-              points={turnsLinePoints}
-              ref={turnsPolylineRef}
+              points={points}
+              ref={polylineRef}
               vectorEffect="non-scaling-stroke"
             />
           </svg>
@@ -257,8 +261,8 @@ function UsageDailyChart({
                 return (
                   <i
                     key={entry.day}
-                    className="usage-chart-point turns"
-                    style={{ left: `${x}%`, top: `${100 - (entry.turns / max) * 100}%` }}
+                    className="usage-chart-point"
+                    style={{ left: `${x}%`, top: `${100 - (entry.value / max) * 100}%` }}
                   />
                 );
               })}
@@ -270,9 +274,9 @@ function UsageDailyChart({
         <div className="usage-chart-tooltip" role="tooltip" style={{ left: tip.x, top: tip.y }}>
           <strong>{tip.day}</strong>
           <span>
-            <i className="usage-legend-dot turns" />
-            {t.usage.dailyLegendTurns}
-            <b>{formatNumber(tip.turns)}</b>
+            <i className="usage-legend-dot" />
+            {label}
+            <b>{formatNumber(tip.value)}</b>
           </span>
         </div>
       ) : null}
@@ -287,20 +291,21 @@ export function UsageChartSection({ daily, days, chartMode, setChartMode }: {
   setChartMode: (mode: "bars" | "line") => void;
 }) {
   const t = useUiText();
+  const [metric, setMetric] = useState<"turns" | "generated_images">("turns");
   return (
     <section className="usage-section usage-chart-section">
       <div className="usage-chart-head">
         <h3>{t.usage.dailyTitle}</h3>
         <div className="usage-chart-side">
-          <div className="usage-chart-legend">
-            <span><i className="usage-legend-dot turns" />{t.usage.dailyLegendTurns}</span>
-          </div>
+          <SegmentedControl label={t.usage.metricAria} value={metric}
+            options={[{ value: "turns", label: t.usage.dailyLegendTurns }, { value: "generated_images", label: t.usage.generatedImages }]}
+            onChange={setMetric} />
           <SegmentedControl label={t.usage.chartModeAria} value={chartMode}
             options={[{ value: "bars", label: t.usage.chartModeBars }, { value: "line", label: t.usage.chartModeLine }]}
             onChange={setChartMode} />
         </div>
       </div>
-      <UsageDailyChart daily={daily} days={days} mode={chartMode} />
+      <UsageDailyChart daily={daily} days={days} mode={chartMode} metric={metric} />
     </section>
   );
 }

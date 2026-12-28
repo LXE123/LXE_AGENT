@@ -1,5 +1,6 @@
 import type { JsonObject } from "@lxe/protocol";
 import type { ToolExposure } from "../registry";
+import type { MediaUsage } from "@lxe/protocol/media-usage";
 
 /** "host" is only available through an injected transport, never through user configuration. */
 export type McpTransportKind = "stdio" | "streamable-http" | "host";
@@ -19,6 +20,8 @@ export interface McpServerConfig {
   callerMetadataKey?: string;
   /** Host-owned local service. Receives call policy and may publish workspace file artifacts. */
   workspaceArtifacts?: boolean;
+  /** Only set by the host for a managed service, never read from user JSON. */
+  mediaUsageKind?: MediaUsage["kind"];
   platforms?: readonly string[];
   enabled: boolean;
   shared?: boolean;

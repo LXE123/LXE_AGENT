@@ -23,7 +23,9 @@ function setup(send: NonNullable<Parameters<typeof createImageService>[2]>) {
   mkdirSync(workspace);
   const auth = join(root, "auth.json");
   const saveKey = (key: string, provider = "openai") => writeFileSync(auth, JSON.stringify({ [provider]: { type: "api_key", key } }));
-  const generate = createImageService(new ExecutionPaths(root), provider => readLocalApiKey(auth, provider), send);
+  const generate = createImageService(new ExecutionPaths(root), provider => ({
+    apiKey: readLocalApiKey(auth, provider), credential_source: "personal",
+  }), send);
   const controller = new AbortController();
   const policy: ExecutionPolicy = { mode: "workspace-write", workspaceRoot: workspace, sessionId: "s1" };
   const reports: ImageUsage[] = [];
@@ -59,8 +61,8 @@ test("generates through the official endpoint, uploads original references in or
   expect(basename(edited.path)).toBe("白瓷杯-布景.png");
   expect(edited.model).toBe("gpt-image-2.6-sunburst");
   expect(tool.reports).toEqual([
-    { kind: "image", provider: "openai", model: generated.model, input_images: 0, generated_images: 1 },
-    { kind: "image", provider: "openai", model: edited.model, input_images: 2, generated_images: 1 },
+    { kind: "image", provider: "openai", credential_source: "personal", model: generated.model, input_images: 0, generated_images: 1 },
+    { kind: "image", provider: "openai", credential_source: "personal", model: edited.model, input_images: 2, generated_images: 1 },
   ]);
   const request = requests[1]!;
   expect(request.url).toBe("https://api.openai.com/v1/images/edits");
@@ -235,7 +237,7 @@ test("Ark delivers the first successful PNG after a failed item, using the provi
   const result = await tool.run({ prompt: "cat" }, "volcengine_imagegen");
   expect(readFileSync(result.path).toString("base64")).toBe(png);
   expect(tool.reports).toEqual([{
-    kind: "image", provider: "volcengine", model: "seedream-version", input_images: 0, generated_images: 1, usage,
+    kind: "image", provider: "volcengine", credential_source: "personal", model: "seedream-version", input_images: 0, generated_images: 1, usage,
   }]);
 });
 
@@ -250,7 +252,7 @@ test.each([200, 400])("failed Ark calls keep provider usage and redacted diagnos
   expect(error.message).not.toContain("secret-test");
   expect(error.message).not.toContain("usage");
   expect(tool.reports).toEqual([{
-    kind: "image", provider: "volcengine", model: "doubao-seedream-5-5-261028", input_images: 1, generated_images: 0, usage,
+    kind: "image", provider: "volcengine", credential_source: "personal", model: "doubao-seedream-5-5-261028", input_images: 1, generated_images: 0, usage,
   }]);
   expect(existsSync(join(tool.workspace, ".lxeagent"))).toBe(false);
 });

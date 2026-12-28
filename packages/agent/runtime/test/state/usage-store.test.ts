@@ -12,6 +12,51 @@ const usageDatabase = (): Database => {
 const startedAt = Math.floor(Date.now() / 1_000) - 60;
 
 describe("UsageStore", () => {
+  test("media calls persist independently, deduplicate per turn and nested ID, and stay local", () => {
+    const database = usageDatabase();
+    try {
+      const store = new UsageStore(database);
+      const call = {
+        session_id: "s1", turn_id: "turn-1", tool_call_id: "code/1", created_at: Date.now() / 1000,
+        kind: "image", provider: "openai", model: "image-model", credential_source: "personal",
+        input_images: 2, generated_images: 1, duration_ms: 125, status: "success",
+        usage: { input_tokens: 0, output_tokens: 12, total_tokens: 12, input_tokens_details: { image_tokens: 0, text_tokens: 0 } },
+      } as const;
+      store.recordMediaUsage(call);
+      store.recordMediaUsage(call);
+      store.recordMediaUsage({ ...call, tool_call_id: "code/2", credential_source: "company", generated_images: 2 });
+      store.recordMediaUsage({ ...call, turn_id: "turn-2", status: "error", usage: { output_tokens: 8 } });
+      store.recordMediaUsage({ ...call, turn_id: "turn-3", created_at: call.created_at - 10 * 86400 });
+      UsageStore.migrate(database);
+      expect(store.usageOverview(7)).toMatchObject({
+        totals: { turns: 0, generated_images: 4, input_tokens: 0, output_tokens: 0 },
+        daily: [{ turns: 0, tool_calls: 0, generated_images: 4 }],
+        images: [
+          { credential_source: "personal", calls: 2, errors: 1, duration_ms: 250, input_images: 4, generated_images: 2,
+            input_tokens: null, output_tokens: 20, total_tokens: null },
+          { credential_source: "company", calls: 1, input_images: 2, generated_images: 2, input_tokens: 0, total_tokens: 12 },
+        ],
+      });
+      expect(store.usageOverview(30)).toMatchObject({ totals: { generated_images: 5 } });
+      const saved = database.query("SELECT usage_json FROM media_usage WHERE turn_id = ? AND tool_call_id = ?")
+        .get("turn-1", "code/1") as { usage_json: string };
+      expect(JSON.parse(saved.usage_json)).toEqual({ usage: call.usage });
+      store.recordTurn("s1", { turn_id: "turn-1", started_at: call.created_at, status: "cancelled",
+        elapsed_ms: 1, input_tokens: 2, output_tokens: 3, api_calls: 1, tool_calls: 1, tools: [], activations: [] });
+      expect(store.usageOverview(7)).toMatchObject({
+        totals: { turns: 1, generated_images: 4, input_tokens: 2, output_tokens: 3, tool_calls: 1 },
+        daily: [{ turns: 1, tool_calls: 1, generated_images: 4 }],
+      });
+      const batch = store.exportTurnUsageBatch("https://cloud.example", call.created_at - 1, 10);
+      expect(batch.turns).toHaveLength(1);
+      for (const field of ["image-model", "credential_source", "generated_images", "input_tokens_details"]) {
+        expect(JSON.stringify(batch.turns)).not.toContain(field);
+      }
+    } finally {
+      database.close(true);
+    }
+  });
+
   test("migrates without agent_sessions so usage stands on its own", () => {
     const database = usageDatabase();
     try {

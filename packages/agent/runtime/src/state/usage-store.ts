@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 import type { JsonObject } from "@lxe/protocol";
-import type { RuntimeTurnUsageRecord } from "../engine/types";
+import type { MediaUsageRecord, RuntimeTurnUsageRecord } from "../engine/types";
 import { allPrepared, clippedText, getPrepared, parseObject, text } from "./sql";
 
 // Read-only statistics normalization. Uploads and stored events retain their original values.
 const statisticsModule = "CASE WHEN module = 'amazon_replenish' THEN 'replenishment' ELSE module END";
 
 /**
- * Owns the turn_usage* tables: per-turn telemetry, tool/skill counters and the
- * cloud export cursor. Deliberately independent of session lifecycle — usage
+ * Owns local media usage, per-turn telemetry, tool/skill counters and the
+ * turn export cursor. Deliberately independent of session lifecycle — usage
  * rows outlive the sessions they describe so exports are never lost.
  */
 export class UsageStore {
@@ -56,6 +56,26 @@ export class UsageStore {
         duration_ms INTEGER NOT NULL DEFAULT 0,
         detail TEXT NOT NULL DEFAULT ''
       );
+      CREATE TABLE IF NOT EXISTS media_usage (
+        turn_id TEXT NOT NULL,
+        tool_call_id TEXT NOT NULL,
+        session_id TEXT NOT NULL,
+        created_at REAL NOT NULL,
+        kind TEXT NOT NULL,
+        provider TEXT NOT NULL,
+        model TEXT NOT NULL,
+        credential_source TEXT NOT NULL,
+        input_images INTEGER NOT NULL,
+        generated_images INTEGER NOT NULL,
+        input_tokens INTEGER,
+        output_tokens INTEGER,
+        total_tokens INTEGER,
+        usage_json TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL,
+        status TEXT NOT NULL,
+        PRIMARY KEY (turn_id, tool_call_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_media_usage_kind_created ON media_usage (kind, created_at);
       CREATE TABLE IF NOT EXISTS team_skill_inventory_state (
         singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
         installation_id TEXT NOT NULL,
@@ -259,6 +279,57 @@ export class UsageStore {
     })();
   }
 
+  // Independent of recordTurn: a completed call survives a failed or cancelled script.
+  recordMediaUsage(record: MediaUsageRecord): void {
+    const { usage, svg_usage } = record;
+    this.database.query(`
+      INSERT INTO media_usage (
+        turn_id, tool_call_id, session_id, created_at, kind, provider, model, credential_source,
+        input_images, generated_images, input_tokens, output_tokens, total_tokens, usage_json, duration_ms, status
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(turn_id, tool_call_id) DO NOTHING
+    `).run(
+      record.turn_id, record.tool_call_id, record.session_id, record.created_at, record.kind,
+      record.provider, record.model, record.credential_source, record.input_images, record.generated_images,
+      usage?.input_tokens ?? null, usage?.output_tokens ?? null, usage?.total_tokens ?? null,
+      JSON.stringify({ usage, svg_usage }), record.duration_ms, record.status,
+    );
+  }
+
+  private imageStats(days: number) {
+    // Match the exact local calendar dates shown by the chart, including across DST.
+    const since = "kind = 'image' AND created_at >= unixepoch('now', 'localtime', 'start of day', ?, 'utc')";
+    const offset = `-${days - 1} days`;
+    const daily = this.all<{ day: string; generated_images: number }>(`
+      SELECT date(created_at, 'unixepoch', 'localtime') AS day, SUM(generated_images) AS generated_images
+      FROM media_usage WHERE ${since} GROUP BY day
+    `, offset);
+    // A partial sum would understate usage when one response did not report a counter.
+    const rows = this.all<JsonObject>(`
+      WITH images AS (
+        SELECT *, json_extract(usage_json, '$.usage.input_tokens_details.image_tokens') AS input_image_tokens,
+                  json_extract(usage_json, '$.usage.input_tokens_details.text_tokens') AS input_text_tokens,
+                  json_extract(usage_json, '$.usage.output_tokens_details.image_tokens') AS output_image_tokens,
+                  json_extract(usage_json, '$.usage.output_tokens_details.text_tokens') AS output_text_tokens
+        FROM media_usage WHERE ${since}
+      )
+      SELECT provider, model, credential_source, COUNT(*) AS calls,
+             SUM(status = 'error') AS errors, SUM(duration_ms) AS duration_ms,
+             SUM(input_images) AS input_images, SUM(generated_images) AS generated_images,
+             CASE WHEN COUNT(input_tokens) = COUNT(*) THEN SUM(input_tokens) END AS input_tokens,
+             CASE WHEN COUNT(output_tokens) = COUNT(*) THEN SUM(output_tokens) END AS output_tokens,
+             CASE WHEN COUNT(total_tokens) = COUNT(*) THEN SUM(total_tokens) END AS total_tokens,
+             CASE WHEN COUNT(input_image_tokens) = COUNT(*) THEN SUM(input_image_tokens) END AS input_image_tokens,
+             CASE WHEN COUNT(input_text_tokens) = COUNT(*) THEN SUM(input_text_tokens) END AS input_text_tokens,
+             CASE WHEN COUNT(output_image_tokens) = COUNT(*) THEN SUM(output_image_tokens) END AS output_image_tokens,
+             CASE WHEN COUNT(output_text_tokens) = COUNT(*) THEN SUM(output_text_tokens) END AS output_text_tokens
+      FROM images
+      GROUP BY provider, model, credential_source
+      ORDER BY generated_images DESC, calls DESC, provider, model, credential_source
+    `, offset);
+    return { rows, daily };
+  }
+
   usageOverview(days: number): JsonObject {
     const safeDays = Math.max(1, Math.min(Math.trunc(days), 365));
     const cutoff = Date.now() / 1_000 - safeDays * 86_400;
@@ -271,11 +342,20 @@ export class UsageStore {
              COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error_turns
       FROM turn_usage WHERE started_at >= ?
     `, cutoff) ?? {};
-    const dailyTurns = this.all<Record<string, unknown>>(`
+    const dailyTurns = this.all<{ day: string; turns: number; tool_calls: number }>(`
       SELECT date(started_at, 'unixepoch', 'localtime') AS day, COUNT(*) AS turns,
              COALESCE(SUM(tool_calls), 0) AS tool_calls
       FROM turn_usage WHERE started_at >= ? GROUP BY day ORDER BY day ASC
     `, cutoff);
+    const images = this.imageStats(safeDays);
+    const daily = new Map(dailyTurns.map(row => [row.day, { ...row, generated_images: 0 }]));
+    let generatedImages = 0;
+    for (const row of images.daily) {
+      const day = daily.get(row.day) ?? { day: row.day, turns: 0, tool_calls: 0, generated_images: 0 };
+      day.generated_images = row.generated_images;
+      generatedImages += row.generated_images;
+      daily.set(row.day, day);
+    }
     const skillReads = this.get<{ calls: number }>("SELECT COALESCE(SUM(calls), 0) AS calls FROM turn_usage_items WHERE kind = 'skill_activation' AND started_at >= ?", cutoff);
     // The hour the operator actually works in, in their own timezone: the busiest
     // one wins, and the earliest breaks a tie so the answer is stable.
@@ -295,10 +375,10 @@ export class UsageStore {
         cache_read_input_tokens: Number(totals.cache_read_input_tokens ?? 0),
         cache_creation_input_tokens: Number(totals.cache_creation_input_tokens ?? 0),
         skill_activations: Number(skillReads?.calls ?? 0),
+        generated_images: generatedImages,
       },
-      daily: dailyTurns.map((row) => ({
-        day: text(row.day), turns: Number(row.turns ?? 0), tool_calls: Number(row.tool_calls ?? 0),
-      })),
+      daily: [...daily.values()].sort((a, b) => a.day.localeCompare(b.day)),
+      images: images.rows,
     };
   }
 

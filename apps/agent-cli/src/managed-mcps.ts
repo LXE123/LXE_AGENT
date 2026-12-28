@@ -50,6 +50,7 @@ export function generationMcpConfigs(dataRoot: string, environment: Environment)
     connectorName: service.title, connectorDescription: service.description,
     startupTimeoutMs: 15_000, toolTimeoutMs: 600_000, exposure: "codemode", enabledTools: new Set(), disabledTools: new Set(),
     callerMetadataKey: service.callerMetadataKey, workspaceArtifacts: true,
+    ...(service.name === imageMcp.name && { mediaUsageKind: "image" as const }),
   }));
 }
 

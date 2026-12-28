@@ -49,7 +49,7 @@
 /* Summary strip and its loading placeholders */
 .usage-summary-strip {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: var(--space-24) 0;
   overflow: hidden;
   padding: var(--space-8) 0 var(--space-20);
@@ -110,8 +110,7 @@
 
 /* Chart heading, legend and display controls */
 .usage-chart-section {
-  --series-turns: var(--chart-blue);
-  --series-turns-line: var(--chart-blue);
+  --series-color: var(--chart-blue);
   --chart-height: 200px;
   padding: var(--space-4) 0 var(--space-16);
 }
@@ -138,19 +137,6 @@
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-16) var(--space-24);
-}
-
-.usage-chart-legend {
-  display: flex;
-  gap: var(--space-12);
-  font-size: var(--font-size-small);
-  color: var(--text-soft);
-}
-
-.usage-chart-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-4);
 }
 
 .usage-legend-dot {
@@ -257,8 +243,8 @@
   transition: filter var(--duration-fast) ease, height var(--duration-slow) ease;
 }
 
-.usage-chart-bar.turns,
-.usage-legend-dot.turns { background: var(--series-turns); }
+.usage-chart-bar,
+.usage-legend-dot { background: var(--series-color); }
 
 @keyframes usage-bar-rise {
   from { transform: scaleY(0); }
@@ -285,7 +271,7 @@
   stroke-linejoin: round;
 }
 
-.usage-chart-lines polyline.turns { stroke: var(--series-turns-line); }
+.usage-chart-lines polyline { stroke: var(--series-color); }
 
 @keyframes usage-lines-fade {
   from { opacity: 0; }
@@ -305,7 +291,7 @@
     top var(--duration-slow) var(--ease-out);
 }
 
-.usage-chart-point.turns { background: var(--series-turns-line); }
+.usage-chart-point { background: var(--series-color); }
 
 @keyframes usage-point-pop {
   from { transform: translate(-50%, -50%) scale(0); }
@@ -352,6 +338,16 @@
 /* Expandable skill and tool tables */
 .usage-breakdowns { border-top: 1px solid var(--border); }
 .usage-breakdowns:empty { display: none; }
+.usage-image-model {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.usage-token-detail {
+  text-decoration: underline dotted var(--text-muted);
+  text-underline-offset: 0.25em;
+  cursor: help;
+}
 .usage-breakdown {
   padding: 0;
   border-bottom: 1px solid var(--border);

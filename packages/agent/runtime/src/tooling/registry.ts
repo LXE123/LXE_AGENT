@@ -1,7 +1,7 @@
 import { type ExecutionPolicy } from "../permissions/policy";
 import { skillPathKey } from "./skill-files";
 import type { JsonObject, WorkspaceContext } from "@lxe/protocol";
-import type { RuntimeHandle, ToolExecutionResult, ToolSchema } from "../engine/types";
+import type { MediaUsageRecord, RuntimeHandle, ToolExecutionResult, ToolSchema } from "../engine/types";
 import type { WorkspaceSearchService } from "./workspace-search";
 import { searchCatalog } from "@earendil-works/pi-codemode/discovery";
 import { createDiscoveryCatalog } from "./discovery-catalog";
@@ -44,6 +44,7 @@ export interface ToolDefinition extends ToolSchema {
     platform?: string;
     workspaceSearch?: WorkspaceSearchService;
     publishArtifact?: (path: string) => void;
+    recordMediaUsage?: (record: MediaUsageRecord) => void | Promise<void>;
   }): Promise<ToolExecutionResult>;
 }
 

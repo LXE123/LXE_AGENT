@@ -454,6 +454,24 @@ export type ToolStatPayload = {
   last_used_at: number;
 };
 
+export type ImageStatPayload = {
+  provider: string;
+  model: string;
+  credential_source: "personal" | "company";
+  calls: number;
+  errors: number;
+  duration_ms: number;
+  input_images: number;
+  generated_images: number;
+  input_tokens: number | null;
+  output_tokens: number | null;
+  total_tokens: number | null;
+  input_image_tokens: number | null;
+  input_text_tokens: number | null;
+  output_image_tokens: number | null;
+  output_text_tokens: number | null;
+};
+
 export type StatsOverviewPayload = {
   days: number;
   /** Local hour of day the operator is busiest in, or null when nothing ran. */
@@ -466,11 +484,14 @@ export type StatsOverviewPayload = {
     input_tokens: number;
     output_tokens: number;
     skill_activations?: number;
+    generated_images?: number;
   };
+  images?: ImageStatPayload[];
   daily: Array<{
     day: string;
     turns: number;
     tool_calls: number;
+    generated_images?: number;
   }>;
 };
 

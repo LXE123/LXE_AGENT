@@ -4,7 +4,7 @@ import { SegmentedControl } from "../../shared/ui/choice";
 import { Table } from "../../shared/ui/table";
 import { Notice } from "../../shared/ui/notice";
 import { useState } from "react";
-import { Inbox, BookOpen, Coins, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
+import { Inbox, BookOpen, Coins, Images, MessagesSquare, TriangleAlert, Wrench } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { ICON } from "../../shared/icon-size";
@@ -18,6 +18,7 @@ import { FailureCount } from "../../shared/components";
 import { formatDate, formatDurationMs, formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { UsageChartSection } from "./UsageDailyChart";
+import { ImageUsageTable } from "./ImageUsageTable";
 
 export const USAGE_RANGE_OPTIONS = [7, 30, 90];
 
@@ -29,7 +30,7 @@ function StatsSkeleton() {
     <div ref={observeActivity} className="usage-page usage-skeleton" aria-busy="true" aria-label={t.usage.loading}>
       <span className="usage-skel-block usage-skel-range" />
       <div className="usage-summary-strip">
-        {Array.from({ length: 5 }, (_, index) => (
+        {Array.from({ length: 6 }, (_, index) => (
           <div className="usage-skel-cell" key={index}>
             <span className="usage-skel-block usage-skel-label" />
             <span className="usage-skel-block usage-skel-value" />
@@ -85,7 +86,7 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
       options={USAGE_RANGE_OPTIONS.map(option => ({ value: String(option), label: t.usage.rangeDays(String(option)) }))}
       onChange={value => setDays(Number(value))} />
   );
-  if (!overview || !overview.totals.turns) {
+  if (!overview || (!overview.totals.turns && !overview.images?.length)) {
     return (
       <div className="usage-page">
         {rangeControl}
@@ -101,7 +102,8 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
     { label: t.usage.totalsErrorTurns, value: formatNumber(totals.error_turns), tone: dangerTone(totals.error_turns), icon: TriangleAlert },
     { label: t.usage.totalsToolCalls, value: formatNumber(totals.tool_calls), tone: "", icon: Wrench },
     { label: t.usage.totalsReads, value: formatNumber(totals.skill_activations ?? 0), tone: "", icon: BookOpen },
-    { label: t.usage.totalsTokens, value: formatNumber(totals.input_tokens + totals.output_tokens), tone: "", icon: Coins }
+    { label: t.usage.totalsTokens, value: formatNumber(totals.input_tokens + totals.output_tokens), tone: "", icon: Coins },
+    { label: t.usage.generatedImages, value: formatNumber(totals.generated_images ?? 0), tone: "", icon: Images },
   ];
 
   return (
@@ -130,6 +132,9 @@ export function StatsView({ enabled = true }: { enabled?: boolean }) {
       <UsageChartSection daily={overview.daily} days={days} chartMode={chartMode} setChartMode={setChartMode} />
 
       <div className="usage-breakdowns">
+        {overview.images?.length ? (
+          <ImageUsageTable rows={overview.images} total={totals.generated_images ?? 0} />
+        ) : null}
         {skillStats.length ? (
           <details className="usage-section usage-breakdown">
             <summary>

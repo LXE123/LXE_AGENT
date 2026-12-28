@@ -16,6 +16,7 @@ import type { RuntimeWireTraceAttempt } from "../providers/wire-trace";
 import type { WorkspaceLease, WorkspaceSnapshot } from "../workspace/instance-manager";
 import type { SkillCatalogSnapshot } from "../tooling/skills";
 import type { ToolReference } from "../tooling/tool-reference";
+import type { MediaUsage } from "@lxe/protocol/media-usage";
 
 export interface TextBlock extends JsonObject {
   type: "text";
@@ -266,6 +267,15 @@ export interface MessageWriteReceipt {
   persisted_revision: number;
 }
 
+export interface MediaUsageRecord extends MediaUsage {
+  session_id: string;
+  turn_id: string;
+  tool_call_id: string;
+  created_at: number;
+  duration_ms: number;
+  status: "success" | "error";
+}
+
 export interface RuntimeStore {
   start(): Promise<void>;
   stop(): Promise<void>;
@@ -294,6 +304,7 @@ export interface RuntimeStore {
   saveContextDisplay?(sessionId: string, epoch: string, snapshot: import("@lxe/protocol").ContextDisplaySnapshot): Promise<void>;
   patchSessionState(sessionId: string, patch: JsonObject): Promise<void>;
   recordTurn(sessionId: string, metrics: RuntimeTurnUsageRecord): Promise<void>;
+  recordMediaUsage?(record: MediaUsageRecord): void | Promise<void>;
 }
 
 export interface SystemPromptContext {
