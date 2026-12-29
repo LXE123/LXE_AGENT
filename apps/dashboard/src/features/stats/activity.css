@@ -329,7 +329,6 @@
   align-items: center;
   gap: var(--space-8);
 }
-.usage-count { cursor: help; }
 .usage-token-detail {
   text-decoration: underline dotted var(--text-muted);
   text-underline-offset: 0.25em;

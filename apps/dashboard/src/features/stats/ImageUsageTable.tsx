@@ -5,7 +5,7 @@ import { useUiText } from "../../shared/i18n";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import { Table } from "../../shared/ui/table";
 import { Tooltip } from "../../shared/ui/tooltip";
-import { UsageNumber } from "./UsageNumber";
+import { UsageNumber } from "../../shared/ui/usage-number";
 
 const tokens = (value: number | null) => value === null ? "—" : formatNumber(value);
 

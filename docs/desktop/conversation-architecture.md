@@ -61,6 +61,10 @@ flowchart TD
 
 请求前或溢出重试时，模型开始生成历史摘要后，`display_metrics.phase` 为 `compacting_context`，桌面显示“正在压缩上下文”。
 
+输入框的上下文面板从 `display_metrics.context_breakdown` 读取各类占用和压缩预留。每项百分比都以整个窗口为分母。重开会话时读取 `context_display` 快照，旧快照没有分类时只展示已有的总占用和剩余空间。
+
+下方的缓存命中率按一轮内各次请求的输入量累计计算，等于缓存读取量除以新增输入、缓存读取和缓存写入之和。没有输入数据时显示“—”。输出量单独列出。回合结束后保留最近一轮的结果。
+
 **最终回答由 Runtime 标记。** 历史投影和实时流共用 `textPresentation`。最后一次生成中的非空白正文才可能标为 `final`。这次生成还必须没有工具调用、没有报错或中止，回合也没有失败或取消。即使只读到较早的一页，历史投影也会检查同一回合后面是否还有生成。前端直接读取 `presentation`。[历史投影](../../packages/agent/runtime/src/display/conversation-projection.ts) · [实时流](../../packages/agent/runtime/src/engine/final-answer-streamer.ts)
 
 **工具预览也由 Runtime 生成。** 历史和实时都通过 `conversationToolStep` 使用 `buildToolDisplayStep`，传入 `showInput: true, showResultDetails: true`。它遮盖已识别的凭据，用占位文本替换图片数据，并截断过长的预览。`exec` 的命令保留完整长度和换行，照常脱敏。Runtime 在裁剪模型上下文前生成结果或错误预览，随工具结果保存。旧记录可以从调用和结果重建预览。[工具预览](../../packages/agent/runtime/src/tooling/tool-display.ts)

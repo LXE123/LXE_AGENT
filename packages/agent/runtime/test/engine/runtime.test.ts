@@ -3262,6 +3262,10 @@ test("persists coherent display observations and isolates persistence failures",
     input_tokens:100,output_tokens:50,cache_read_input_tokens:200,
   });
   expect(snapshots.at(-1)!.context_tokens).toBeGreaterThan(300);
+  const { validContextBreakdown } = await import("@lxe/protocol/context-display");
+  for (const snapshot of snapshots) {
+    expect(validContextBreakdown(snapshot.context_breakdown, snapshot.context_tokens, snapshot.context_window_tokens)).toBe(true);
+  }
   expect(begins).toBe(1);
   store.saveContextDisplay=async()=>{throw new Error("fixture sqlite write failure");};
   expect((await runtime.runTurn(job({job_id:"next"}),handle())).status).toBe("completed");

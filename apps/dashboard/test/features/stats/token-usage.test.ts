@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatCacheHitRate, sumTokenCounts } from "../../../src/features/stats/token-usage";
+import { formatCacheHitRate, sumTokenCounts } from "../../../src/shared/token-usage";
 
 const counts = (input: number, read: number, write: number, output: number) => ({
   input_tokens: input, cache_read_input_tokens: read, cache_creation_input_tokens: write,

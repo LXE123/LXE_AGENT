@@ -436,4 +436,9 @@ test("summary accounting cannot change occupancy and terminal maintenance keeps 
   const count=emitted.length;
   await streamer.updateContext({tokens:300,estimatedTokens:200,source:"usage_calibrated",contextWindowTokens:10000});
   expect(emitted).toHaveLength(count);
+  const breakdown = { builtin_tools: 0, system_prompt: 100, mcp_tools: 0, workspace_instructions: 0,
+    skills: 0, mcp_directory: 0, messages: 200, tool_results: 0, reserved: 1000 };
+  await streamer.updateContext({ tokens: 300, estimatedTokens: 200, source: "usage_calibrated", contextWindowTokens: 10000, breakdown });
+  expect(emitted).toHaveLength(count + 1);
+  expect(emitted.at(-1)).toMatchObject({ display_metrics: { context_breakdown: breakdown } });
 });

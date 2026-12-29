@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { contextCategories, type ContextBreakdown } from "@lxe/protocol/context-display";
 import type { RuntimeMessage } from "./types";
 
 export interface ContextTokenAnchor {
@@ -9,10 +10,28 @@ export interface ContextTokenAnchor {
   actualInput: number;
 }
 export interface ContextMeasurement {
+  breakdown?: ContextBreakdown;
   tokens: number;
   estimatedTokens: number;
   source: "estimated" | "usage_calibrated";
   contextWindowTokens: number;
+}
+
+/** Apply provider calibration to the total once. Rounding cumulative boundaries preserves the exact displayed sum. */
+export function fitContextBreakdown(parts: ContextBreakdown, measurement: ContextMeasurement, limit: number): ContextBreakdown {
+  const capacity = measurement.contextWindowTokens;
+  const used = Math.min(measurement.tokens, capacity);
+  const total = contextCategories.reduce((sum, key) => sum + parts[key], 0);
+  let cumulative = 0, allocated = 0;
+  for (const key of contextCategories) {
+    cumulative += parts[key];
+    const end = total ? Math.round(used * cumulative / total) : 0;
+    parts[key] = end - allocated;
+    allocated = end;
+  }
+  if (!total) parts.messages = used;
+  parts.reserved = capacity - Math.max(used, limit);
+  return parts;
 }
 export function validContextAnchor(value: unknown): value is ContextTokenAnchor {
   if (!value || typeof value !== "object") return false;

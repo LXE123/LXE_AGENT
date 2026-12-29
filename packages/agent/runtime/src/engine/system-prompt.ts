@@ -38,6 +38,13 @@ export interface BuildSystemPromptOptions {
 }
 
 export function buildSystemPrompt(options: BuildSystemPromptOptions): string {
+  return buildSystemPromptParts(options).text;
+}
+
+/** Keep section boundaries for display without adding markers to the model input. */
+export function buildSystemPromptParts(options: BuildSystemPromptOptions) {
+  const skills = options.skillPrompt.trim();
+  const workspaceInstructions = options.workspaceInstructions?.trim() ?? "";
   const stable = [
     `## Safety & Boundaries\n${SAFETY}`,
     `## Task Continuity\n${TASK_CONTINUITY}`,
@@ -50,8 +57,8 @@ export function buildSystemPrompt(options: BuildSystemPromptOptions): string {
     options.larkCliAvailable
       ? "The current runtime environment includes `lark-cli`, a CLI dedicated to Feishu/Lark operations. For Feishu/Lark requests, use `exec` to run `lark-cli --help` or `lark-cli skills list` to discover its capabilities."
       : "",
-    options.skillPrompt.trim(),
-    options.workspaceInstructions?.trim() ?? "",
+    skills,
+    workspaceInstructions,
     [
       "## Workspace",
       "Use the most recent environment_context for the current date, timezone, runtime, channel, model and workspace paths.",
@@ -61,5 +68,6 @@ export function buildSystemPrompt(options: BuildSystemPromptOptions): string {
     options.mcpServerDirectory,
   ].filter(Boolean).join("\n\n");
   const fileReferences = 'Tokens prefixed with @ are paths the user referenced. Relative paths resolve from the current workspace. A trailing / marks a directory: list it when its contents matter. Read referenced files when needed before claiming to have inspected them. @"..." quotes paths containing spaces.';
-  return `${stable}\n\n${fileReferences}\n\n${SYSTEM_PROMPT_CACHE_BREAKPOINT}\n\n${volatile}`;
+  const text = `${stable}\n\n${fileReferences}\n\n${SYSTEM_PROMPT_CACHE_BREAKPOINT}\n\n${volatile}`;
+  return { text, skills, workspaceInstructions };
 }

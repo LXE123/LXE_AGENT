@@ -1,4 +1,4 @@
-import type { TokenCounts } from "./token-usage";
+import type { TokenCounts } from "../../shared/token-usage";
 
 export type DailyPoint = { day: string; value: number; tokens?: TokenCounts };
 

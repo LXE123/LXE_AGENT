@@ -176,6 +176,13 @@
   --scrollbar-thumb: var(--border-strong);
   /* Data colors: activity charts and heatmaps. */
   --chart-blue: #2a78d6;
+  --chart-orange: #d46724;
+  --chart-teal: #009783;
+  --chart-gold: #c08b08;
+  --chart-violet: #8b67d5;
+  --chart-slate: #667689;
+  --chart-pink: #c15583;
+  --chart-cyan: #358fae;
   --chart-grid: #e1e0d9;
   --chart-baseline: #c3c2b7;
   /* File format strokes. Keep these independent from action and status colors. */
@@ -303,6 +310,13 @@ button {
   --shadow-medium: rgb(0 0 0 / 28%);
   --shadow-strong: rgb(0 0 0 / 42%);
   --chart-blue: #3987e5;
+  --chart-orange: #fa8743;
+  --chart-teal: #21bba2;
+  --chart-gold: #e4ae36;
+  --chart-violet: #b393ff;
+  --chart-slate: #97a8bf;
+  --chart-pink: #eb87b3;
+  --chart-cyan: #66bdd9;
   --chart-grid: #2c2c2a;
   --chart-baseline: #383835;
   --file-icon-green: #62c98e;

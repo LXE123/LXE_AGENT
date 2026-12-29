@@ -16,8 +16,14 @@ export function sumTokenCounts(rows: readonly TokenCounts[]): TokenCounts {
 
 const percent = new Intl.NumberFormat("en-US", { style: "percent", maximumFractionDigits: 2 });
 
-export function formatCacheHitRate(counts: TokenCounts): string {
+type InputCounts = Pick<TokenCounts, "input_tokens" | "cache_read_input_tokens" | "cache_creation_input_tokens">;
+
+export function totalInputTokens(counts: InputCounts): number {
   // The runtime separates uncached input, reads and writes into disjoint counters.
-  const input = counts.input_tokens + counts.cache_read_input_tokens + counts.cache_creation_input_tokens;
+  return counts.input_tokens + counts.cache_read_input_tokens + counts.cache_creation_input_tokens;
+}
+
+export function formatCacheHitRate(counts: InputCounts): string {
+  const input = totalInputTokens(counts);
   return input > 0 ? percent.format(counts.cache_read_input_tokens / input) : "—";
 }

@@ -4,9 +4,9 @@ import { formatNumber } from "../../shared/format";
 import { useUiText } from "../../shared/i18n";
 import { animateTransition, useMotion } from "../../shared/motion";
 import { SegmentedControl } from "../../shared/ui/choice";
+import { UsageNumber } from "../../shared/ui/usage-number";
 import { chartTicks, fillDailyRange, type DailyPoint } from "./usage-chart-model";
-import { formatCacheHitRate } from "./token-usage";
-import { UsageNumber } from "./UsageNumber";
+import { formatCacheHitRate } from "../../shared/token-usage";
 
 const FLIP_DURATION_MS = 380;
 

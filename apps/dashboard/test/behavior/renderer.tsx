@@ -1,4 +1,4 @@
-import { answer, meta, user } from "../features/sessions/conversation-fixture";
+import { answer, detail as sessionDetail, meta, user } from "../features/sessions/conversation-fixture";
 import { showcaseMessages } from "./conversation-showcase-fixture";
 import { dashboardQueryKeys } from "../../src/api/query-keys";
 import { ConversationContentFixture } from "./conversation-content-fixture";
@@ -12,7 +12,7 @@ import { installTimerClock } from "./timer-clock";
 import { createWorkbenchDetailsFixture, createSkillTaskFixture } from "./workbench-details-fixture";
 import { useApprovalsQuery, useSessionConversationQuery } from "../../src/api/queries";
 import { applyDashboardInvalidation } from "../../src/api/query-client";
-import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode } from "@lxe/desktop-protocol";
+import type { DesktopConversationActivityPayload, PendingApproval, PendingUserQuestion, PermissionMode, SessionDetailPayload } from "@lxe/desktop-protocol";
 import { FilePreviewLayout } from "../../src/features/file-preview/Sidebar";
 import { UpdateControl } from "../../src/desktop/update-control";
 import type { DesktopUpdateState, DesktopUpdateRelease } from "@lxe/desktop-protocol";
@@ -501,7 +501,11 @@ if ("catalogSessionFixture" in window || new URLSearchParams(location.search).ha
 }
 window.lxe = { desktop, dashboard, files } as unknown as LxeDesktopBridge;
 
-type ComposerOptions = { deletedKey?: boolean; runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean; thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean };
+type ComposerOptions = {
+  deletedKey?: boolean; runtimeReady?: boolean; modelSetup?: boolean; modelSaving?: boolean;
+  thinkingSaving?: boolean; running?: boolean; stopping?: boolean; holdSend?: boolean;
+  contextDisplay?: SessionDetailPayload["context_display"];
+};
 const quoteRef = React.createRef<ComposerQuoteAction>();
 let composerOptions: ComposerOptions = {};
 let conversationKey = "";
@@ -520,7 +524,8 @@ function ComposerFixture() {
     permissionMode={detail.permissionMode}
     approvals={query.data?.items.filter(request => request.session_id === conversationKey) ?? []}
     onApprovalChanged={() => { void query.refetch(); }} question={fixtureQuestion}
-    contextDetail={null} activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
+    contextDetail={composerOptions.contextDisplay ? { ...sessionDetail([], [], conversationKey), context_display: composerOptions.contextDisplay } : null}
+    activity={composerOptions.running ? { session_id: "fixture", latest: null, queued: [],
       active: { turn_id: "running", message_id: "running-message", text: "running",
         state: composerOptions.stopping ? "stopping" : "running", started_at: 1, user_persisted_at: 1, settled_at: 0 } } : null}
     conversationKey={conversationKey} quoteRef={quoteRef} currentModel={selected} modelLoading={false}

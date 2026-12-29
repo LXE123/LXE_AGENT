@@ -15,6 +15,9 @@ import {
   validateToolCallClosure,
 } from "../../src/engine/context";
 import { RuntimeProviderError } from "../../src/providers/provider-errors";
+import { normalizeTranscriptMessages } from "../../src/state/transcript";
+import { groupInvokedSkillMessages } from "../../src/tooling/skill-invocations";
+import { validContextBreakdown } from "@lxe/protocol/context-display";
 import { messageFixture } from "../message-fixtures";
 import type {
   RuntimeSessionRecord,
@@ -90,6 +93,58 @@ const summaryPrompt = (provider: SummaryProvider, index = 0): string => {
 };
 
 describe("token-aware runtime context", () => {
+  test("display splits actual prompt sections, grouped skills, tool batches and results without changing the estimate", () => {
+    const native = { name: "read", description: "Read files", input_schema: {} };
+    const mcp = { name: "lookup", description: "Find a document", input_schema: {} };
+    const directory = "Current server instructions";
+    const skills = "Available skills";
+    const workspace = "Instructions from AGENTS.md";
+    const system = ["System", skills, workspace, directory].join("\n\n");
+    const history = groupInvokedSkillMessages([
+      { role: "user", content: "/review my files", promptState: { mcpDirectory: "Previous server instructions" } },
+      { role: "user", content: "Always check both files", runtimeContextKind: "skill_invocation" },
+      { role: "assistant", content: "Checking", promptState: { tools: [native] } },
+      { role: "tool", content: [{ type: "tool_result", tool_call_id: "id", content: "results", is_error: false }] },
+    ]);
+    const capabilities = { midConvo: true, inlineTools: true, currentMcpDirectory: directory };
+    const pipeline = new ContextPipeline({ store: new MemoryStore(), provider: new SummaryProvider(),
+      promptCapabilities: capabilities, contextWindowTokens: 272000 });
+    const sections = { skills: estimateTokens(skills), workspaceInstructions: estimateTokens(workspace), directory,
+      isMcpTool: (name: string) => name === "lookup", additionalTokens: 100 };
+    const display = pipeline.measure(system, history, [native, mcp], undefined, sections);
+    expect(display.tokens).toBe(requestContextTokenEstimate(system, history, [native, mcp], capabilities));
+    const parts = display.breakdown!;
+    expect(validContextBreakdown(parts, display.tokens, 272000)).toBe(true);
+    expect(parts.skills).toBe(estimateTokens(skills) + estimateTokens("Always check both files"));
+    expect(parts.workspace_instructions).toBe(estimateTokens(workspace));
+    expect(parts.mcp_directory).toBeGreaterThan(estimateTokens(directory));
+    expect(parts.mcp_tools).toBe(estimateTokens([mcp]));
+    expect(parts.builtin_tools).toBe(estimateTokens([native]));
+    expect(parts.tool_results).toBe(estimateTokens(history.at(-1)));
+    expect(parts.reserved).toBe(27300);
+    const restored = pipeline.measure(system, normalizeTranscriptMessages(history), [native, mcp], undefined, sections);
+    expect(restored.breakdown).toEqual(parts);
+    const after = pipeline.measure(system, [checkpoint("compacted")], [native], undefined, sections);
+    expect(after.breakdown).toMatchObject({ skills: estimateTokens(skills), tool_results: 0, mcp_tools: 0 });
+    expect(after.breakdown!.messages).toBeGreaterThan(0);
+  });
+
+  test("calibrated rows conserve the displayed total and reserve cannot exceed remaining capacity", () => {
+    const pipeline = new ContextPipeline({ store: new MemoryStore(), provider: new SummaryProvider(),
+      contextWindowTokens: 1000, reserveTokens: 200 });
+    const sections = { skills: 0, workspaceInstructions: 0, directory: undefined, isMcpTool: () => false, additionalTokens: 0 };
+    const fingerprint = "a".repeat(64);
+    const history: RuntimeMessage[] = [{ role: "assistant", content: "answer" }];
+    const estimatedInput = requestContextTokenEstimate("system", history);
+    for (const [actualInput, reserved] of [[100, 200], [875, 125], [1200, 0]] as const) {
+      history[0]!.contextTokenAnchor = { version: 1, fingerprint, requestId: "id", estimatedInput, actualInput };
+      const display = pipeline.measure("system", history, [], fingerprint, sections);
+      expect(display.tokens).toBe(actualInput);
+      expect(validContextBreakdown(display.breakdown, actualInput, 1000)).toBe(true);
+      expect(display.breakdown!.reserved).toBe(reserved);
+    }
+  });
+
   test("reserves pending environment tokens before deciding whether compaction is necessary", async () => {
     const messages = [...closedTurn("old", 1000), { role: "user" as const, content: "next" }];
     const tokens = requestContextTokenEstimate("", messages);
@@ -656,7 +711,6 @@ src/b.ts
 
 test("calibrated compaction transfers a removed anchor and preserves signed pressure after replay", async () => {
   const { contextFingerprint, latestContextAnchor } = await import("../../src/engine/context-meter");
-  const { normalizeTranscriptMessages } = await import("../../src/state/transcript");
   const store = new MemoryStore();
   const provider = new SummaryProvider();
   const pipeline = new ContextPipeline({ provider, store, contextWindowTokens: 2000, reserveTokens: 100, recentRawTokens: 100, preCallThreshold: 0.5 });

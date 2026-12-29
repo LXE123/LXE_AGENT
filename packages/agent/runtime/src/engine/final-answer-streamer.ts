@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type {
   ConversationItem,
   DesktopStreamBatchRequest,
@@ -100,6 +101,7 @@ export class FinalAnswerStreamer {
   private cacheCreationInputTokens = 0;
   private terminalUsageDirty = false;
   private contextTokens = 0;
+  private contextBreakdown?: DisplayMetrics["context_breakdown"];
   private contextSource?: "estimated" | "usage_calibrated";
   private displayStatus: DisplayMetrics["status"] = "running";
   private displayPhase: TurnDisplayPhase = "preparing_context";
@@ -220,8 +222,10 @@ export class FinalAnswerStreamer {
   }
 
   async updateContext(measurement: import("./context-meter").ContextMeasurement): Promise<void> {
-    if (this.deltaFailed || (!this.terminalUsageDirty && this.contextTokens === measurement.tokens && this.contextSource === measurement.source)) return;
+    if (this.deltaFailed || (!this.terminalUsageDirty && this.contextTokens === measurement.tokens &&
+      this.contextSource === measurement.source && isDeepStrictEqual(this.contextBreakdown, measurement.breakdown))) return;
     this.contextTokens = measurement.tokens;
+    this.contextBreakdown = measurement.breakdown;
     this.contextSource = measurement.source;
     this.terminalUsageDirty = false;
     if (this.terminal) {
@@ -563,6 +567,7 @@ export class FinalAnswerStreamer {
       cache_read_input_tokens: this.cacheReadInputTokens,
       cache_creation_input_tokens: this.cacheCreationInputTokens,
       context_tokens: this.contextTokens,
+      ...(this.contextBreakdown && { context_breakdown: this.contextBreakdown }),
       ...(this.contextSource ? { context_source: this.contextSource } : {}),
       context_window_tokens: Math.max(0, Math.trunc(this.options.contextWindowTokens ?? 0)),
     };
