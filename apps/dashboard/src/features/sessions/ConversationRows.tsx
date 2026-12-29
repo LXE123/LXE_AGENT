@@ -49,7 +49,7 @@ export const UnifiedConversationRow = React.memo(function UnifiedConversationRow
   }
   if (row.kind === "answer_meta") return <div className="answer-footer">
     <MessageMeta role="assistant" text={row.answerMeta!.text} createdAt={row.answerMeta!.createdAt}>
-      {onFork && row.answerMeta?.forkable && <ForkMenu placement="reply" disabled={!!forkDisabled} onFork={() => onFork(row.turnId)} />}
+      {onFork && row.answerMeta?.forkable && <ForkMenu disabled={!!forkDisabled} onFork={() => onFork(row.turnId)} />}
     </MessageMeta>
   </div>;
   if (row.kind === "artifacts") return <TurnFileList sessionId={attachmentSessionId} files={row.artifacts ?? []} onOpenFile={onOpenFile} onRevealFile={onRevealFile} />;

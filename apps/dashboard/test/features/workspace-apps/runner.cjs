@@ -30,18 +30,28 @@ app.whenReady().then(async()=>{
  let other;
  try{
   await win.loadURL('app://lxe/test/features/workspace-apps/renderer.html');
-  await wait("document.querySelectorAll('.workspace-open-split').length===3",'three controls');
+  const titleMenu = '#existing .conversation-title-trigger';
+  const openWith = '#existing .conversation-title-menu [aria-haspopup=menu]';
+  await wait("document.querySelectorAll('.workspace-open-split').length===2 && !!document.querySelector('#existing .conversation-title-trigger')",'workspace controls');
   assert.equal(await js("document.querySelector('#new-control .workspace-open-split')"),null,'a new conversation has no open button');
-  await step('Default and successful selection synchronize across both headers and the file tree',async()=>{
-   assert.equal(await js("document.querySelectorAll('.workspace-open-split button[aria-label*=Finder]').length"),3);
-   await click('#second .workspace-open-split button:last-child');await wait("document.querySelectorAll('.workspace-open-menu [role=menuitem]').length===3",'menu');
+  await step('Title submenu launches an application and shares the selection with the file tree',async()=>{
+   assert.equal(await js("document.querySelectorAll('.workspace-open-split button[aria-label*=Finder]').length"),2);
+   await click(titleMenu);
+   assert.equal(await js(`document.querySelector('${openWith}').title`),'/first');
+   const point=await js(`document.querySelector('${openWith}').getBoundingClientRect().toJSON()`);
+   win.webContents.sendInputEvent({type:'mouseMove',x:Math.round(point.left+10),y:Math.round(point.top+10)});
+   await wait("document.querySelectorAll('.workspace-open-menu:popover-open [role=menuitem]').length===3",'submenu on hover');
+   await wait("document.querySelector('.workspace-open-menu').getAnimations().length===0",'submenu entrance');
+   assert.ok(await js("document.querySelector('.workspace-open-menu').getBoundingClientRect().left > document.querySelector('.conversation-title-menu').getBoundingClientRect().right"));
    await checkBorderlessLayer(win, '.ui-popover.workspace-open-menu:popover-open', 'workspace-open-with');
    await click('.workspace-open-menu [role=menuitem]:nth-child(2)');
-   await wait("document.querySelectorAll('.workspace-open-split button[aria-label*=Code]').length===3",'shared selection');
+   await wait("document.querySelectorAll('.workspace-open-split button[aria-label*=Code]').length===2",'shared selection');
+   assert.equal(await js("!!document.querySelector('#existing :popover-open')"),false);
+   assert.equal(await js(`document.activeElement===document.querySelector('${titleMenu}')`),true);
+   win.webContents.sendInputEvent({type:'mouseMove',x:4,y:4});
    assert.deepEqual(await js('fixture.calls.find(c=>c.directory)'),{directory:'/first',id:'vscode'});
    assert.equal(await js("localStorage.getItem('lxe.workspace-open.application.v1')"),'vscode');
    assert.equal(await js("document.querySelectorAll('#existing .conversation-workspace-label').length"),0);
-   assert.ok(await js("document.querySelector('#existing .workspace-open-split button').ariaDescribedByElements[0]?.textContent.endsWith('/first')"));
   });
   await step('Popup keyboard navigation, focus return and sidebar webpage',async()=>{
    // Blank tabs intentionally hide the native view. Load an actual page before checking the menu.
@@ -52,42 +62,69 @@ app.whenReady().then(async()=>{
    await tools.call({operation:'browser.navigate',input:{sessionId:'a',id:'test',url}});
    await wait(()=>browser()?.ready && browser().contents.getURL()===url && browser().view.getVisible(),'webpage visible before menu');
    const view=browser().view;
-   await click('#existing .workspace-open-split button:last-child');
+   await click(titleMenu);
    await wait(()=>browser()?.display==='menu','menu outside the sidebar webpage');
+   assert.equal(await js(`document.activeElement===document.querySelector('${openWith}')`),true);
+   await key('Right');
+   await wait("document.querySelector('.workspace-open-menu:popover-open')?.contains(document.activeElement)",'keyboard opens application list');
+   assert.ok(await js("document.querySelector('.workspace-open-menu').textContent.includes('VS Code (默认)')"));
+   await key('Left');
+   assert.equal(await js(`document.activeElement===document.querySelector('${openWith}')`),true);
+   await key('Right');
    await key('End');
    assert.equal(browser().view,view);
    assert.ok(view.getVisible(),'opening a non-overlapping menu keeps the webpage visible');
    assert.ok(await js("document.activeElement.textContent.includes('终端')"));
    await key('Escape');
-   assert.equal(await js("document.activeElement===document.querySelector('#existing .workspace-open-split button:last-child')"),true);
+   assert.equal(await js(`document.activeElement===document.querySelector('${openWith}')`),true);
    assert.equal(await js("!!document.querySelector('.workspace-open-menu')"),false);
+   await key('Escape');
+   assert.equal(await js(`document.activeElement===document.querySelector('${titleMenu}')`),true);
    await wait(()=>browser()?.display==='live','webpage restored after Escape');
    assert.equal(browser().view,view);
    assert.ok(view.getVisible());
   });
   await step('Launch errors preserve actual diagnostics and previous preference',async()=>{
-   await js("fixture.fail('EACCES: native launcher fixture')");await click('#second .workspace-open-split button:last-child');await click('.workspace-open-menu [role=menuitem]:last-child');
+   await js("fixture.fail('EACCES: native launcher fixture')");await click(titleMenu);await click(openWith);await click('.workspace-open-menu [role=menuitem]:last-child');
    await wait("document.querySelector('[role=alert]')?.textContent.includes('EACCES: native launcher fixture')",'actual error');
    assert.equal(await js("localStorage.getItem('lxe.workspace-open.application.v1')"),'vscode');
    await js("fixture.fail('')");await key('Escape');
   });
   await step('In-flight opening captures the old path without stealing navigation',async()=>{
-   await js('fixture.hold(true)');await click('#existing .workspace-open-split button:first-child');
+   await js('fixture.hold(true)');await click(titleMenu);await click(openWith);await click('.workspace-open-menu [role=menuitem]:nth-child(2)');
    assert.equal(await js("document.querySelectorAll('.workspace-open-split button:not(:disabled)').length"),0);
+   await click(titleMenu);
+   assert.equal(await js(`document.querySelector('${openWith}').disabled`),true);
    await js("fixture.setPath('/second');fixture.release();fixture.hold(false)");await delay(100);
    assert.equal(await js('fixture.calls.filter(c=>c.directory).at(-1).directory'),'/first');
    assert.equal(await js("document.querySelector('#new-control .conversation-workspace-trigger').value"),'workspace:/second');
   });
   await step('Reload restores preference, query retry works, missing preferred app falls back',async()=>{
-   await win.reload();await wait("document.querySelectorAll('.workspace-open-split button[aria-label*=Code]').length===3",'persisted choice');
+   await win.reload();await wait("document.querySelectorAll('.workspace-open-split button[aria-label*=Code]').length===2",'persisted choice');
    await js("fixture.query('registry denied fixture')");await click('#second .workspace-open-split button:last-child');
    assert.ok(await js("document.querySelector('[role=alert]').textContent.includes('registry denied fixture')"));
    await click('.workspace-open-menu [role=menuitem]');assert.equal(await js('fixture.calls.filter(c=>c.directory).at(-1).id'),undefined);
    await js("fixture.query('');fixture.apps([{id:'finder',name:'Finder',icon:null}])");
-   await wait("document.querySelectorAll('.workspace-open-split button').length===3",'single app hides arrow');
+   await wait("document.querySelectorAll('.workspace-open-split button').length===2",'single app hides arrow');
   });
   await step('Light/dark narrow menus stay on screen',async()=>{
    await js("fixture.apps([{id:'finder',name:'Finder',icon:null},{id:'vscode',name:'VS Code '+ 'long '.repeat(30),icon:null}])");
+   const size=win.getContentSize();
+   win.setContentSize(680,600);
+   await wait("innerWidth===680",'narrow window');
+   await js("document.querySelector('#existing h2').textContent='A very long title '.repeat(20)");
+   await click(titleMenu);await click(openWith);
+   await wait("document.querySelector('.workspace-open-menu')?.getAnimations().length===0",'long title submenu');
+   assert.ok(await js(`(() => {
+     const title=document.querySelector('#existing h2'), trigger=document.querySelector('${titleMenu}').getBoundingClientRect();
+     const parent=document.querySelector('.conversation-title-menu').getBoundingClientRect();
+     const child=document.querySelector('.workspace-open-menu').getBoundingClientRect();
+     return title.scrollWidth>title.clientWidth && title.getBoundingClientRect().right<=trigger.left &&
+       trigger.right<=innerWidth && parent.right<=innerWidth && child.left>=0 && child.right<parent.left;
+   })()`),'title truncates and the submenu flips to the left');
+   await key('Escape');await key('Escape');
+   win.setContentSize(...size);
+   await js("document.querySelector('#existing h2').textContent='静态鹈鹕 SVG'");
    for(const theme of ['light','dark']){
     await js(`document.documentElement.dataset.theme='${theme}';document.getElementById('root').style.width='420px'`);
     await click('#second .workspace-open-split button:last-child');
@@ -110,10 +147,18 @@ app.whenReady().then(async()=>{
    await js(`fixture.apps(${JSON.stringify(apps)})`);
    for(const theme of apps.length>1?['light','dark']:[]){
     await js(`document.documentElement.dataset.theme='${theme}'`);
-    await click('#second .workspace-open-split button:last-child');
+    await click(titleMenu);await click(openWith);
     await wait(`document.querySelectorAll('.workspace-open-menu img').length===${apps.filter(a=>a.icon).length} && [...document.querySelectorAll('.workspace-open-menu img')].every(img=>img.complete&&img.naturalWidth>0)`,'real icons render');
-    if(process.env.LXE_WORKSPACE_SCREENSHOT)fs.writeFileSync(path.join(process.env.LXE_WORKSPACE_SCREENSHOT,'native-icons-'+theme+'.png'),(await win.webContents.capturePage()).toPNG());
-    await key('Escape');
+    await wait("document.querySelector('.workspace-open-menu')?.getAnimations().length===0",'native menu entrance');
+    if(process.env.LXE_WORKSPACE_SCREENSHOT){
+     const clip=await js(`(() => {
+       const title=document.querySelector('#existing').getBoundingClientRect();
+       const submenu=document.querySelector('.workspace-open-menu').getBoundingClientRect();
+       return {x:0,y:Math.floor(title.top),width:Math.ceil(submenu.right+24),height:Math.ceil(submenu.bottom-title.top+24)};
+     })()`);
+     fs.writeFileSync(path.join(process.env.LXE_WORKSPACE_SCREENSHOT,'native-icons-'+theme+'.png'),(await win.webContents.capturePage(clip)).toPNG());
+    }
+    await key('Escape');await key('Escape');
    }
    if(process.env.LXE_WORKSPACE_NATIVE_OPEN){
     const folder=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lxe-open-中文 & '));console.log('NATIVE_FOLDER='+folder);

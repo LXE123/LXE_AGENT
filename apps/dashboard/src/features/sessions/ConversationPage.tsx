@@ -24,12 +24,11 @@ export function ConversationPage({ selection, conversation, workspace, actions, 
     <section className="sessions-conversation-shell">
       <FilePreviewLayout sessionId={selectedSessionId ?? ""}>
         <SessionDetailView
-          workspaceControl={<WorkspaceControl
+          workspaceControl={newConversation && <WorkspaceControl
             directory={selectedSession?.workspace.directory ?? ""}
             workspaceId={selectedSession?.workspace_id ?? null}
             defaultDirectory={workspace.defaultDirectory}
             workspaces={workspace.workspaces}
-            editable={newConversation}
             disabled={!dashboardRuntimeReady || conversation.pendingMessages.some(item => !item.error)}
             onChange={actions.switchConversationWorkspace}
             onChoose={actions.chooseConversationWorkspace}

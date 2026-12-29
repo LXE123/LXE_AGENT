@@ -91,7 +91,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, focus, settl
     await waitFor(`document.querySelector('.conversation-header h2')?.textContent === ${JSON.stringify(message)}`, "sent conversation title");
     assert.equal((await state()).calls.find(c => c.operation === "sessions.send").input.session_id, id);
     assert.equal(await js("document.querySelector('.conversation-start')"), null);
-    assert.ok(await js("!!document.querySelector('.conversation-header .conversation-workspace')"));
+    assert.ok(await js("!!document.querySelector('.conversation-header h2 + .conversation-title-trigger')"),
+      "the first send makes workspace actions available beside the title");
     assert.equal((await rect(".conversation-composer")).width, width);
     assert.equal((await rect(".conversation-composer-dock")).bottom, (await rect(".conversation-body")).bottom);
     assert.ok(await js("window.startEditor === document.querySelector('.reference-editor') && document.activeElement === window.startEditor"));
