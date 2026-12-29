@@ -61,7 +61,7 @@ flowchart TD
 
 请求前或溢出重试时，模型开始生成历史摘要后，`display_metrics.phase` 为 `compacting_context`，桌面显示“正在压缩上下文”。
 
-输入框的上下文面板从 `display_metrics.context_breakdown` 读取各类占用和压缩预留。每项百分比都以整个窗口为分母。重开会话时读取 `context_display` 快照，旧快照没有分类时只展示已有的总占用和剩余空间。
+输入框的上下文面板从 `display_metrics.context_breakdown` 读取各类占用和压缩预留。面板将对话与附件（`messages`）和工具返回结果（`tool_results`）合计为「消息」，分段条也只显示一段。每项百分比都以整个窗口为分母。重开会话时读取 `context_display` 快照，旧快照没有分类时只展示已有的总占用和剩余空间。
 
 下方的缓存命中率按一轮内各次请求的输入量累计计算，等于缓存读取量除以新增输入、缓存读取和缓存写入之和。没有输入数据时显示“—”。输出量单独列出。回合结束后保留最近一轮的结果。
 

@@ -182,7 +182,6 @@
   --chart-violet: #8b67d5;
   --chart-slate: #667689;
   --chart-pink: #c15583;
-  --chart-cyan: #358fae;
   --chart-grid: #e1e0d9;
   --chart-baseline: #c3c2b7;
   /* File format strokes. Keep these independent from action and status colors. */
@@ -316,7 +315,6 @@ button {
   --chart-violet: #b393ff;
   --chart-slate: #97a8bf;
   --chart-pink: #eb87b3;
-  --chart-cyan: #66bdd9;
   --chart-grid: #2c2c2a;
   --chart-baseline: #383835;
   --file-icon-green: #62c98e;

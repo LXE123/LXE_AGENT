@@ -78,7 +78,8 @@ export function ComposerContextMeter({
   );
 }
 
-type Segment = typeof contextCategories[number] | "used" | "free" | "reserved" | "available";
+const displayedCategories = contextCategories.filter(key => key !== "tool_results");
+type Segment = typeof displayedCategories[number] | "used" | "free" | "reserved" | "available";
 type Part = { key: Segment; value: number | null };
 
 function ContextDetails({ metrics, usage, restored, total, used, percent }: ReturnType<typeof selectContextDisplay> & {
@@ -88,7 +89,10 @@ function ContextDetails({ metrics, usage, restored, total, used, percent }: Retu
   const [highlight, setHighlight] = useState<Segment | null>(null);
   const parts = metrics?.context_breakdown;
   const groups: Part[][] = validContextBreakdown(parts, used, total)
-    ? [contextCategories.map(key => ({ key, value: parts[key] })),
+    ? [displayedCategories.map(key => ({
+        key,
+        value: key === "messages" ? parts.messages + parts.tool_results : parts[key],
+      })),
       [{ key: "reserved", value: parts.reserved }, { key: "available", value: total - used - parts.reserved }]]
     : [[{ key: "used", value: metrics ? used : null }, { key: "free", value: metrics ? total - used : null }]];
   return (
