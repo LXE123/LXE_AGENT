@@ -42,3 +42,14 @@
 .ui-popover[data-placement="bottom-end"] { position-area: bottom span-left; justify-self: end; }
 .ui-popover[data-placement="top-start"] { position-area: top span-right; justify-self: start; }
 .ui-popover[data-placement="top-end"] { position-area: top span-left; justify-self: end; }
+.ui-popover[data-placement="right-start"] {
+  position-area: right span-bottom;
+  align-self: start;
+  margin: calc(-1 * var(--space-4)) var(--space-8);
+  position-try-fallbacks: flip-inline, flip-block, flip-block flip-inline, --submenu-below;
+}
+@position-try --submenu-below {
+  position-area: bottom;
+  justify-self: anchor-center;
+  margin: 0;
+}

@@ -1,7 +1,7 @@
 import { useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, type HTMLAttributes, type Ref } from "react";
 import "./popover.css";
 
-export type Placement = "bottom-start" | "bottom-end" | "top-start" | "top-end";
+export type Placement = "bottom-start" | "bottom-end" | "top-start" | "top-end" | "right-start";
 
 export interface PopoverProps extends Omit<HTMLAttributes<HTMLDivElement>, "popover"> {
   open: boolean;

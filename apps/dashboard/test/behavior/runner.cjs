@@ -1450,7 +1450,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         const selected = await js("document.querySelector('.conversation-workspace-trigger').value");
         assert.equal(selected, "D:\\资料\\采购");
         assert.equal(await js("document.querySelector('.conversation-workspace-trigger').title"), selected, "chip shows the chosen path on hover");
-        assert.equal(await js("document.querySelector('.conversation-workspace .workspace-open-split')"), null, "new conversation has no open button");
+        assert.equal(await js("document.querySelector('.conversation-title-trigger, .conversation-header .workspace-open-split')"), null, "new conversation has no title menu");
         await js("behavior.failWorkspaceSend(true)");
         await focus(".reference-editor"); await key("Enter");
         await waitFor("document.body.textContent.includes('EACCES: fixture directory denied')", "actual failure displayed");
@@ -1478,10 +1478,13 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await focus(".search-box input"); await win.webContents.insertText("Archived project"); await settle();
         await waitFor("document.querySelector('.session-workspace-result')?.textContent === '/fixture/archive'", "search directory label");
         await click(".session-index-open");
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", "existing chat directory");
+        await click(".conversation-title-trigger");
+        await waitFor("document.querySelector('.conversation-title-menu [aria-haspopup=menu]')?.title === '/fixture/archive'", "existing chat directory");
         assert.equal(await js("Boolean(document.querySelector('.conversation-workspace-trigger'))"), false);
-        await click(".conversation-workspace .workspace-open-split button:first-child");
+        await click(".conversation-title-menu [aria-haspopup=menu]");
+        await click(".workspace-open-menu [role=menuitem]");
         assert.equal((await state()).calls.findLast(call => call.operation === "openWorkspace").input, "/fixture/archive");
+        assert.equal(await js("!!document.querySelector('.conversation-title-menu:popover-open')"), false);
       });
       await step('selected empty directories retain a blank and survive reload without history entries', async () => {
         await click('.session-search-close');
@@ -1508,7 +1511,9 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await label('/fixture/archive'), '采购项目');
         if (await expanded('/fixture/archive') !== 'true') await click(group('/fixture/archive') + ' .workspace-group-toggle');
         await click(group('/fixture/archive') + ' .session-index-open');
-        await waitFor("document.querySelector('.conversation-workspace.is-readonly .workspace-open-split button')?.ariaDescribedByElements[0]?.textContent.endsWith('/fixture/archive')", 'conversation retains directory after rename');
+        await click(".conversation-title-trigger");
+        await waitFor("document.querySelector('.conversation-title-menu [aria-haspopup=menu]')?.title === '/fixture/archive'", 'conversation retains directory after rename');
+        await key("Escape");
         await click(group('/fixture/archive') + ' .workspace-group-header > button:last-child');
         assert.equal(await js('document.querySelector(".conversation-workspace-name").textContent'), '采购项目');
         await beginRename('/fixture/archive'); await enterName('');
