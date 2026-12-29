@@ -9,7 +9,16 @@ const host = require(join(output, 'main/host.cjs'));
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true } }, host.HTML_PREVIEW_SCHEME]);
 app.disableHardwareAcceleration(); app.setPath('userData', profile); app.on('window-all-closed', () => {});
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms)), passed = [], messages = [];
-async function wait(fn, label) { const end = Date.now() + 9000; while (Date.now() < end) { if (await fn()) return; await delay(50); } throw new Error('Timeout: ' + label); }
+async function wait(fn, label, state) {
+  const start = performance.now();
+  let attempts = 0;
+  while (performance.now() - start < 9000) {
+    attempts++;
+    if (await fn()) return;
+    await delay(50);
+  }
+  throw new Error(`Timeout: ${label} ${JSON.stringify({ elapsedMs: Math.round(performance.now() - start), attempts, ...state })}`);
+}
 app.whenReady().then(async () => {
   const workspace = join(profile, '工作区 space'), other = join(profile, 'other');
   mkdirSync(join(workspace, '报告'), { recursive: true }); mkdirSync(other);
@@ -64,13 +73,29 @@ app.whenReady().then(async () => {
   writeFileSync(join(other, 'other.htm'), '<h1 id="other">Other session</h1>');
   const js = code => win.webContents.executeJavaScript(code);
   const frame = () => win.webContents.mainFrame.framesInSubtree.find(f => f.url.startsWith('lxe-preview:'));
-  const inner = code => {
-    const target = frame();
+  const inner = (code, target = frame()) => {
     if (!target) return Promise.reject(new Error('Preview frame is between mounts'));
     // Electron may leave an evaluation pending when its frame is replaced.
     return Promise.race([target.executeJavaScript(code), new Promise((_, reject) => setTimeout(() => reject(new Error('Frame evaluation timed out')), 2000))]);
   };
-  const ready = () => wait(async () => !!frame() && await inner('window.inline===true').catch(() => false), 'interactive frame');
+  const waitForFrame = (code, label) => {
+    const state = { framePresent: false, scriptReady: null, lastScriptError: null };
+    return wait(async () => {
+      const target = frame();
+      state.framePresent = !!target;
+      state.scriptReady = null;
+      if (!target) return false;
+      try {
+        state.scriptReady = !!(await inner(code, target));
+        return state.scriptReady;
+      } catch (error) {
+        // Frame replacement is expected on refresh. Keep the last error if it never recovers.
+        state.lastScriptError = String(error);
+        return false;
+      }
+    }, label, state);
+  };
+  const ready = () => waitForFrame('window.inline===true', 'interactive frame');
   const click = selector => js(`document.querySelector(${JSON.stringify(selector)}).click()`);
   const step = async (name, work) => { await work(); passed.push(name); console.log('PASS ' + name); };
   const openWindow = async url => {
@@ -122,12 +147,12 @@ app.whenReady().then(async () => {
     await step('Dependency and root changes refresh complete bundle', async () => {
       checkingRefresh = true;
       writeFileSync(join(workspace, 'logic.js'), "document.getElementById('relative').textContent='Updated dependency'");
-      await wait(async () => !!frame() && await inner("document.querySelector('#relative')?.textContent==='Updated dependency'").catch(() => false), 'JS refreshed');
+      await waitForFrame("document.querySelector('#relative')?.textContent==='Updated dependency'", 'JS refreshed');
       writeFileSync(rootFile, html.replace('中文交互报告', 'Updated root'));
       await js("window.dispatchEvent(new Event('focus')); undefined");
-      await wait(async () => !!frame() && await inner("document.querySelector('h1')?.textContent==='Updated root'").catch(() => false), 'root refreshed');
+      await waitForFrame("document.querySelector('h1')?.textContent==='Updated root'", 'root refreshed');
       writeFileSync(join(workspace, '样式 表.css'), '#relative{color:rgb(100, 20, 30)}');
-      await wait(async () => !!frame() && await inner("document.querySelector('#relative') && getComputedStyle(document.querySelector('#relative')).color==='rgb(100, 20, 30)'").catch(() => false), 'CSS refreshed');
+      await waitForFrame("document.querySelector('#relative') && getComputedStyle(document.querySelector('#relative')).color==='rgb(100, 20, 30)'", 'CSS refreshed');
       checkingRefresh = false;
       assert.deepEqual(refreshFailures, [], 'refresh prepares only live previews');
     });
@@ -136,13 +161,13 @@ app.whenReady().then(async () => {
       await wait(() => js("document.querySelector('.file-error-details pre')?.textContent.includes('ENOENT')"), 'missing error');
       assert.equal(!!frame(), false);
       writeFileSync(join(workspace, 'missing.js'), 'window.retried=true'); await click('.file-failure-panel>button');
-      await wait(async () => !!frame() && await inner('window.retried===true').catch(() => false), 'retry');
+      await waitForFrame('window.retried===true', 'retry');
       await js("fixture.open('invalid.html')"); await wait(() => js("!!document.querySelector('.file-error-details pre')"), 'UTF-8 diagnostic');
       assert.match(await js("document.querySelector('.file-error-details pre').textContent"), /encoded data|encoding|decode|UTF-8/i);
     });
     await step('Quick file/session switches, close and reload release resources', async () => {
       await js("fixture.open('报告/中文 page.html')"); await delay(10); await js("fixture.open('other.htm','other')");
-      await wait(async () => !!frame() && await inner("document.querySelector('#other')?.textContent==='Other session'").catch(() => false), 'other session');
+      await waitForFrame("document.querySelector('#other')?.textContent==='Other session'", 'other session');
       const old = frame().url; await js('fixture.open(null)'); await wait(() => service.handles.size === 0, 'all handles released');
       await assert.rejects(() => service.htmlDocument(new URL(old).pathname.slice(1)), /closed/);
       await js("fixture.open('报告/中文 page.html')"); await ready(); const beforeRefresh = frame().url;

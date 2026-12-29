@@ -13,12 +13,19 @@ app.whenReady().then(async()=>{
  const options={width:1100,height:740,show:true,webPreferences:{preload:path.join(output,'main','preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,webviewTag:true}};
  const win=new BrowserWindow(options),js=code=>win.webContents.executeJavaScript(code);
  const tools=new host.ManualToolsService(()=>win,output,async()=>profile);tools.register();host.registerTeamSkillsGuest(win.webContents,tools.browsers);
- const page=createServer((_req,res)=>{res.setHeader('Content-Type','text/html');res.end('<title>Sidebar fixture</title>');});
+ const navigation={requestReceived:false};
+ const page=createServer((req,res)=>{
+  if(req.url==='/')navigation.requestReceived=true;
+  res.setHeader('Content-Type','text/html');res.end('<title>Sidebar fixture</title>');
+ });
  const dispose=host.registerDesktopIpc({isTrustedFileSender:event=>event.sender===win.webContents&&event.senderFrame===win.webContents.mainFrame});
- const wait=async(condition,label)=>{
+ const wait=async(condition,label,state)=>{
+  const start=performance.now();
   const check=typeof condition==='function'?condition:()=>js(condition);
   for(let i=0;i<160;i++){if(await check())return;await delay(50);}
-  throw new Error('Timeout '+label+'\n'+await js('document.body.innerText'));
+  const details=JSON.stringify({elapsedMs:Math.round(performance.now()-start),...state});
+  const body=await Promise.race([js('document.body.innerText').catch(String),delay(1000).then(()=>'Body snapshot timed out')]);
+  throw new Error('Timeout '+label+' '+details+'\n'+body);
  };
  const click=async(selector)=>{await js(`document.querySelector(${JSON.stringify(selector)}).click()`);await delay(100);};
  const key=async keyCode=>{
@@ -60,7 +67,15 @@ app.whenReady().then(async()=>{
    const browser=()=>tools.browsers.tabs('a').find(tab=>tab.snapshot.id==='test');
    await wait(()=>browser()?.view,'sidebar browser mounted');
    await tools.call({operation:'browser.navigate',input:{sessionId:'a',id:'test',url}});
-   await wait(()=>browser()?.ready && browser().contents.getURL()===url && browser().view.getVisible(),'webpage visible before menu');
+   await wait(()=>{
+    const tab=browser();
+    navigation.ready=tab?.ready ?? false;
+    navigation.error=tab?.snapshot.error || tab?.navigation?.failure || null;
+    const contents=tab?.contents;
+    navigation.urlMatches=contents && !contents.isDestroyed() ? contents.getURL()===url : null;
+    navigation.visible=tab?.view?.getVisible() ?? null;
+    return navigation.ready && navigation.urlMatches && navigation.visible;
+   },'webpage visible before menu',navigation);
    const view=browser().view;
    await click(titleMenu);
    await wait(()=>browser()?.display==='menu','menu outside the sidebar webpage');

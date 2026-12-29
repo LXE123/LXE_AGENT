@@ -71,6 +71,8 @@ jobs:
           $inputs = (Get-Content -Raw $env:LXE_DESKTOP_RUNTIME_DESCRIPTOR | ConvertFrom-Json).inputs
           "LXE_OFFICE_NODE=$(Join-Path $inputs.node_root 'node.exe')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "LXE_OFFICE_CLI=$(Join-Path $inputs.office_root 'node_modules\@deepseek-ai\libreoffice-kit\lib\cli.js')" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-      - run: bun run verify:source
+      - name: bun run verify:source
+        shell: pwsh
+        run: ./scripts/verify-windows-ci.ps1
         env:
           PYTHONUTF8: "1"
