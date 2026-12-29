@@ -79,6 +79,8 @@ bun run desktop:dev
 
 完整验证把 dashboard 和桌面浏览器测试放在同一组，避免同时争用桌面窗口。其余 Bun 测试与这一组并行，两组均通过后再运行 Python。排查单个分组时可用 `bun run test:ui` 或 `bun run test:other`。需要串行复现时用 `bun run test` 运行所有 Bun 测试，用 `bun run test:py-tools` 运行 Python 测试。详见[测试耗时与审查记录](docs/acceptance/20261226-test-audit.md)和 [Windows 打包手册](docs/desktop/packaging-pipeline.md)。
 
+排查 Windows CI 超时时，展开验证步骤末尾的 `Windows resource samples`。每 5 秒记录一次整机 CPU、可用内存、磁盘平均读写延迟（秒）、TCPv4 已建立连接数和累计连接失败数。时间按 CSV 表头的时区读取，累计值需比较相邻样本。采样异常会显示警告，不改变验证结果。文件引用索引和异步搜索用例失败时会分别报告样本准备、验证和清理耗时。HTML 预览和工作区菜单超时时可查看最后一次页面状态。
+
 ## 数据与隐私
 
 - **存储归属**：Electron 管理桌面配置、凭据、缓存及 Gateway 接入数据；agentcli 管理 Agent 会话和统计，消息及工具记录保存在 JSONL transcript；lxeskillCLI 管理业务数据和配置。
