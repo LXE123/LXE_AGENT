@@ -3,6 +3,7 @@ import { LoadingState } from "../../shared/ui/feedback";
 import { Button } from "../../shared/ui/button";
 import { useEffect, useState } from "react";
 import type { CliCommandPayload, SkillPayload, UserSkillPayload } from "@lxe/desktop-protocol";
+import { isInvocableSkillName } from "@lxe/protocol/skill-references";
 import { queryError, useUserSkillsQuery, useUserSkillContentQuery, useUserSkillMutation } from "../../api/queries";
 import { useUiText } from "../../shared/i18n";
 import { SkillDetailDialog } from "../../shared/ui/skill-detail-dialog";
@@ -37,7 +38,7 @@ function UserSkillPreview({ skill, close, onUse, onRecycled }: {
     footer={<>
       <Button variant="danger-soft" size="lg" className="skill-recycle-button" disabled={mutation.isPending}
         onClick={() => mutation.mutate(skill)}>{t.userSkills.delete}</Button>
-      <Button variant="primary" size="lg" className="skill-use" disabled={!skill.available || mutation.isPending} onClick={onUse}>{t.userSkills.use}</Button>
+      <Button variant="primary" size="lg" className="skill-use" disabled={!skill.available || !isInvocableSkillName(skill.name) || mutation.isPending} onClick={onUse}>{t.userSkills.use}</Button>
     </>} />;
 }
 

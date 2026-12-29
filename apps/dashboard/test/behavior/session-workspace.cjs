@@ -99,11 +99,11 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
     assert.equal((await current()).selection.selectedSession.workspace.directory, '/fixture/selected-delete');
     assert.deepEqual(await js(`behavior.session.cleaned(${JSON.stringify(id)})`), {history:0,activity:null,preview:null,zoom:0,attachments:[]});
   });
-  await step('skill entry appends its prompt only when creation still owns selection', async () => {
+  await step('skill entry inserts a reference and respects a later navigation', async () => {
     await js(`${actions}.startSkillConversation('use', {name:'office-xlsx'})`); await settle();
     const id=(await current()).selection.selectedSessionId;
     const draft=await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(id)})`);
-    assert.match(draft, /Use the office-xlsx skill/);
+    assert.equal(draft, '/office-xlsx ');
     await js(`behavior.holdCreation(true); void ${actions}.startSkillConversation('create')`); await settle();
     await js(`${navigate}('workbench')`); await settle();
     await js('behavior.releaseCreations()'); await settle();
@@ -126,12 +126,18 @@ module.exports = async ({js, step, settle, load, state, waitFor}) => {
     assert.equal(await writes(), before);
     await js('history.back()');
     await waitFor('behavior.session.navigation.route.section === "team-skills"', 'back to catalog');
-    await js(`behavior.useTeamSkill({requestId:'draft', name:'plain-skill'})`);
+    await js(`behavior.useTeamSkill({requestId:'invalid', name:'office-xlsx old'})`);
+    await waitFor('behavior.teamUseResult()?.[0] === "invalid"', 'invalid name rejected');
+    assert.match(await js('behavior.teamUseResult()[1]'), /SKILL\.md/);
+    assert.equal(await writes(), before);
+    assert.equal(await draft(), original);
+    await js(`behavior.useTeamSkill({requestId:'draft', name:'商品主图-v1'})`);
     await waitFor('behavior.teamUseResult()?.[0] === "draft"', 'team draft');
     assert.deepEqual(await js('behavior.teamUseResult()'), ['draft', null]);
     assert.equal((await current()).section, 'sessions');
     const selected = (await current()).selection.selectedSessionId;
-    assert.match(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(selected)})`), /Use the plain-skill skill/);
+    assert.equal(await js(`sessionStorage.getItem('lxe.composer-draft.' + ${JSON.stringify(selected)})`), original + '\n\n/商品主图-v1 ');
+    assert.equal(await writes(), before + 1, 'only the blank session is requested');
   });
   await step('browser back and forward retain the conversation and restore capability preference', async () => {
     const selection=(await current()).selection.selectedSessionId, viewKey=(await current()).viewKey;

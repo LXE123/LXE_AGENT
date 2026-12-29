@@ -47,7 +47,10 @@ module.exports = async ({ load, js, state, click, waitFor, capture, settle }) =>
   await home();
   await waitFor("document.querySelector('.home-shortcuts > :nth-child(3) .home-favorite')?.innerText.includes('周报草稿')", "persisted template");
   await click(".home-shortcuts > :first-child .home-favorite");
-  await waitFor("document.querySelector('.reference-editor')?.textContent.includes('amazon-fba-capacity-report')", "reordered skill draft");
+  await waitFor("document.querySelector('.reference-editor [data-skill-reference]')?.textContent === '/amazon-fba-capacity-report'", "reordered skill reference");
+  assert.equal(await js("document.activeElement.matches('.reference-editor')"), true, "the draft is ready to type");
+  assert.equal(await js("document.querySelector('.reference-editor').textContent"), "/amazon-fba-capacity-report ");
+  assert.equal(await js("document.querySelector('.composer-candidates')"), null);
   await noSend();
   await home();
   await click(".home-shortcuts > :nth-child(3) .home-favorite");

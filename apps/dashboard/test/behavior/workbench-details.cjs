@@ -338,7 +338,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     }
     await js("localStorage.removeItem('lxe.workbench.task-type.v2')");
   });
-  await step("Start using opens the installed FBA form without starting a run or granting permissions", async () => {
+  await step("Start using opens a task form or focuses a slash reference without starting a run", async () => {
     await load("?app=1&workspaces=1&contracts=1&workbench-fixture=1&section=team-skills&platform=darwin&language=zh");
     await waitFor("document.querySelector('.tab-team-skills[aria-current=page]')", "team catalog ready");
     const before = (await state()).calls.length;
@@ -353,6 +353,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     const writes = (await state()).calls.slice(before).filter(call =>
       ["sessions.create", "sessions.permission.set", "sessions.send"].includes(call.operation));
     assert.deepEqual(writes, []);
+    await js(`behavior.useTeamSkill({ requestId:"draft", name:"amazon-fba-capacity-report" })`);
+    await waitFor("document.querySelector('.reference-editor [data-skill-reference]')?.textContent === '/amazon-fba-capacity-report'", "team skill reference in the composer");
+    assert.deepEqual(await js("behavior.teamUseResult()"), ["draft", null]);
+    assert.equal(await js("document.activeElement.matches('.reference-editor')"), true);
+    await win.webContents.insertText("检查库存");
+    await settle();
+    assert.ok((await js("document.querySelector('.reference-editor').textContent")).endsWith("/amazon-fba-capacity-report 检查库存"));
+    assert.equal((await state()).calls.slice(before).some(call => call.operation === "sessions.send"), false);
   });
   await step("A refreshed skill definition reconciles the open form, its submission and its saved edits", async () => {
     const options = (...values) => values.map(value => ({ value, label: value }));

@@ -21,7 +21,6 @@ export const skillsZh = {
     needsRename: "名称需调整",
     renameHint: "要用 / 调用或从工作台启动，请把 SKILL.md 的 name 和目录名改成同一个名称。可用中文、小写字母和数字，词间用单个连字符，最多 64 个字符。例如 商品主图-v1。",
     createPrompt: "请帮我创建一个可复用的技能。我的需求是：",
-    usePrompt: (name: string) => `请使用 ${name} 技能。我的任务是：`,
     useInterrupted: "打开对话时已切换到其他对话，未写入技能草稿，请重新点击「开始使用」。",
   },
   teamSkills: { catalog: {
@@ -87,7 +86,6 @@ export const skillsEn: typeof skillsZh = {
     needsRename: "Rename required",
     renameHint: "To use / or launch from the workbench, set the SKILL.md name and folder to the same name. Use up to 64 lowercase letters, Chinese characters or digits, with single hyphens between words. For example, 商品主图-v1.",
     createPrompt: "Help me create a reusable skill. My requirements are:",
-    usePrompt: (name: string) => `Use the ${name} skill. My task is:`,
     useInterrupted: "The conversation changed before the skill draft was written. Click 开始使用 again.",
   },
   teamSkills: { catalog: {
