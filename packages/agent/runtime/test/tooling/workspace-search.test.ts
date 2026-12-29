@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -8,6 +9,7 @@ import {
   WorkspaceSearchService,
   type WorkspaceGrepRequest,
 } from "../../src/tooling/workspace-search";
+import { searchTestTimeout, withSearchFixture } from "./search-fixture";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -194,19 +196,22 @@ process.stdout.write("src/a.ts:1:hit\\n");
     expect(output).toBe("src/a.ts:1:hit");
   });
 
-  test("keeps fallback grep asynchronous and uses fd for find", async () => {
-    const root = mkdtempSync(join(tmpdir(), "lxe-search-fallback-"));
-    roots.push(root);
+  test("keeps fallback grep asynchronous and uses fd for find", () => withSearchFixture("lxe-search-fallback-", async (root, signal) => {
     const source = join(root, "src");
-    mkdirSync(source, { recursive: true });
+    await mkdir(source);
     for (let index = 0; index < 160; index += 1) {
-      writeFileSync(join(source, `file-${String(index).padStart(3, "0")}.txt`), index === 159 ? "needle\n" : "plain\n");
+      signal.throwIfAborted();
+      await writeFile(join(source, `file-${String(index).padStart(3, "0")}.txt`), index === 159 ? "needle\n" : "plain\n", { signal });
     }
-    writeFileSync(join(source, "binary.unknown"), new Uint8Array([110, 101, 0, 101, 100, 108, 101]));
+    signal.throwIfAborted();
+    await writeFile(join(source, "binary.unknown"), new Uint8Array([110, 101, 0, 101, 100, 108, 101]), { signal });
+  }, async (root, signal) => {
+    const source = join(root, "src");
     const service = new WorkspaceSearchService(root, { ripgrepPath: null });
     let timerRan = false;
     setTimeout(() => { timerRan = true; }, 0);
     const grep = await service.grep({
+      signal,
       pattern: "needle",
       searchPath: source,
       outputMode: "files_with_matches",
@@ -216,10 +221,10 @@ process.stdout.write("src/a.ts:1:hit\\n");
     expect(timerRan).toBe(true);
     expect(grep).toContain("src/file-159.txt");
     expect(grep).not.toContain("binary.unknown");
-    const found = await service.find({ pattern: "file-*.txt", searchPath: source, limit: 2 });
+    const found = await service.find({ pattern: "file-*.txt", searchPath: source, limit: 2, signal });
     expect(found).toContain("src/file-");
     expect(found).toContain("Result limit (2)");
-  });
+  }), searchTestTimeout);
 });
 
 const realRipgrep = resolveRipgrepExecutable();
