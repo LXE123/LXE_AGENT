@@ -429,7 +429,6 @@
 .conversation-context-content [data-part="skills"] { --part-color: var(--chart-violet); }
 .conversation-context-content [data-part="mcp_directory"] { --part-color: var(--chart-slate); }
 .conversation-context-content [data-part="messages"] { --part-color: var(--chart-pink); }
-.conversation-context-content [data-part="tool_results"] { --part-color: var(--chart-cyan); }
 .conversation-context-content [data-part="reserved"] { --part-color: var(--text-disabled); }
 .conversation-context-content [data-part="available"],
 .conversation-context-content [data-part="free"] { --part-color: var(--fill-strong); }

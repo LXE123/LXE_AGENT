@@ -815,16 +815,21 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
           "the trigger hint must not cover the open cache row");
         const text = selector => js(`[...document.querySelectorAll('.conversation-context-panel:popover-open ${selector}')].map(el => el.textContent)`);
         assert.deepEqual(await text(".conversation-context-panel-head > *"), ["37% used", "99.56K / 272K"]);
+        assert.deepEqual(await text('.conversation-context-rows [data-part="messages"] dt'), ["Messages"]);
         assert.deepEqual(await text(".conversation-context-rows dd:first-of-type"),
-          ["11.9K", "3.27K", "6.1K", "3.7K", "5.32K", "780", "22.6K", "45.89K", "27.2K", "145.24K"]);
+          ["11.9K", "3.27K", "6.1K", "3.7K", "5.32K", "780", "68.49K", "27.2K", "145.24K"]);
         assert.equal(await js("document.querySelector('.conversation-context-cache').open"), false);
         assert.deepEqual(await text("summary strong"), ["96.95%"]);
         await js("behavior.composerLanguage('zh')");
         assert.deepEqual(await text(".conversation-context-panel-head > *"), ["已用 37%", "9.96万 / 27.2万"]);
+        assert.deepEqual(await text('.conversation-context-rows [data-part="messages"] dt'), ["消息"]);
+        assert.deepEqual(await text('[data-part="tool_results"]'), []);
+        assert.equal(await js(`Number(document.querySelector('.conversation-context-bar [data-part="messages"]').style.flexGrow)`),
+          breakdown.messages + breakdown.tool_results);
         assert.deepEqual(await text(".conversation-context-rows dd:first-of-type"),
-          ["1.19万", "3,270", "6,100", "3,700", "5,320", "780", "2.26万", "4.59万", "2.72万", "14.52万"]);
+          ["1.19万", "3,270", "6,100", "3,700", "5,320", "780", "6.85万", "2.72万", "14.52万"]);
         assert.deepEqual(await text(".conversation-context-rows dd:last-child"),
-          ["4.4%", "1.2%", "2.2%", "1.4%", "2.0%", "0.3%", "8.3%", "16.9%", "10.0%", "53.4%"]);
+          ["4.4%", "1.2%", "2.2%", "1.4%", "2.0%", "0.3%", "25.2%", "10.0%", "53.4%"]);
         assert.equal(await js(`[...document.querySelectorAll('.conversation-context-bar span')]
           .reduce((sum, el) => sum + Number(el.style.flexGrow), 0)`), 272000);
         await click(".conversation-context-cache summary");
@@ -835,7 +840,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.deepEqual(await text(".conversation-context-cache dd"), ["24.4万", "23.65万", "7,434", "9", "4,184"]);
         assert.deepEqual(await js(`[...document.querySelectorAll('.conversation-context-content [aria-describedby]')]
           .map(el => document.getElementById(el.getAttribute('aria-describedby')).textContent)`),
-          ["99,559", "272,000", "11,900", "22,600", "45,889", "27,200", "145,241", "243,991", "236,548"]);
+          ["99,559", "272,000", "11,900", "68,489", "27,200", "145,241", "243,991", "236,548"]);
         await js(`behavior.updateComposer({contextDisplay:${JSON.stringify({...snapshot,cache_read_input_tokens:0})}})`);
         assert.deepEqual(await text(".conversation-context-rows dd:first-of-type"), ["9.96万", "17.24万"]);
         assert.deepEqual(await text("summary strong"), ["0%"]);
