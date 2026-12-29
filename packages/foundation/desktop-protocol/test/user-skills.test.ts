@@ -12,7 +12,7 @@ test("user skill management uses Dashboard RPC and change notifications", () => 
     { operation: "skills.user.list", input: {} },
     { operation: "skills.user.content", input: { id: "entry", path: "assets/template.md" } },
     { operation: "skills.user.setEnabled", input: { id: "entry", version: "revision", enabled: false } },
-    { operation: "skills.user.delete", input: { id: "entry", version: "revision" } },
+    { operation: "skills.user.delete", input: { id: "entry", version: "revision", permanent: true } },
   ];
   for (const call of calls) {
     expect(parseDashboardRpcCall(call)).toEqual(call);
@@ -24,8 +24,9 @@ test("user skill management uses Dashboard RPC and change notifications", () => 
 
 test("skill mutations require identity and version; invalid notifications are rejected", () => {
   for (const input of [
-    {}, { id: "entry" }, { id: "entry", version: " " }, { path: "/tmp/skill", version: "v" },
-    { id: "entry", version: "v", path: "/tmp/skill" },
+    {}, { id: "entry", permanent: true }, { id: "entry", version: " ", permanent: true }, { path: "/tmp/skill", version: "v", permanent: true },
+    { id: "entry", version: "v", path: "/tmp/skill", permanent: true },
+    { id: "entry", version: "v" }, { id: "entry", version: "v", permanent: false }, { id: "entry", version: "v", permanent: "true" },
   ]) expect(() => parseDashboardRpcCall({ operation: "skills.user.delete", input })).toThrow();
   expect(() => parseDashboardRpcCall({ operation: "skills.team.uninstallTarget", input: { id: "entry", version: "revision" } })).toThrow();
   expect(() => parseDashboardRpcCall({ operation: "skills.team.useTarget", input: { id: "entry" } })).toThrow();

@@ -56,7 +56,7 @@ void app.whenReady().then(async () => {
       return approve;
     },
     confirmUninstall: async (name, version) => { assert.equal(name, "demo"); assert.equal(version, "1.0.1"); return approve; },
-    recycle: async target => {
+    deleteLocalSkill: async target => {
       assert.deepEqual(target, { id: "local-entry", version: "file-revision", name: "demo" });
       delete installed[skillId];
     },

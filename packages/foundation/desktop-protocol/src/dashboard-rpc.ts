@@ -639,7 +639,7 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   "skills.user.list": { input: DashboardRpcEmptyInput; result: ApiList<UserSkillPayload> };
   "skills.user.content": { input: { id: string; path?: string }; result: UserSkillContentPayload };
   "skills.user.setEnabled": { input: { id: string; version: string; enabled: boolean }; result: UserSkillPayload };
-  "skills.user.delete": { input: { id: string; version: string }; result: { id: string; deleted: boolean; recycled_path: string } };
+  "skills.user.delete": { input: { id: string; version: string; permanent: true }; result: { id: string; deleted: boolean } };
   "skills.list": { input: { session_id?: string }; result: ApiList<SkillPayload> };
   "skills.content": { input: { name: string; session_id?: string }; result: SkillContentPayload };
   "skills.reference": {
@@ -1083,8 +1083,10 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
       return { operation, input: { id: textValue(input.id, `${operation}.id`)!,
         version: textValue(input.version, `${operation}.version`)!, enabled: booleanValue(input.enabled, `${operation}.enabled`) } };
     case "skills.user.delete":
-      exactKeys(input, ["id", "version"], `${operation}.input`);
-      return { operation, input: { id: textValue(input.id, `${operation}.id`)!, version: textValue(input.version, `${operation}.version`)! } };
+      exactKeys(input, ["id", "version", "permanent"], `${operation}.input`);
+      // Older clients expected a reversible move and did not prompt for permanent deletion.
+      if (input.permanent !== true) return rpcError("Permanent skill deletion requires explicit confirmation");
+      return { operation, input: { id: textValue(input.id, `${operation}.id`)!, version: textValue(input.version, `${operation}.version`)!, permanent: true } };
     case "skills.content":
       exactKeys(input, ["name", "session_id"], `${operation}.input`);
       return { operation, input: { name: textValue(input.name, `${operation}.name`)!, ...(input.session_id === undefined ? {} : { session_id: textValue(input.session_id, `${operation}.session_id`)! }) } };

@@ -14,14 +14,16 @@ Checked on macOS in a standalone Chromium browser (2026-09-17):
 - Tabs appear as Skills, Tools, Connections, Models in both languages. The + menu still appends Add skill to a draft; Use preserves that draft and never sends automatically.
 - Source/status badges stay compact and left-aligned. Skill preview typography matches conversation Markdown for headings, paragraphs, quotes, lists, code, links and tables; only the preview viewport and opening-title suppression differ.
 - Skill categories and cards use neutral backgrounds without gradients or left accent bars; detail bodies share the dialog background. Icon colors and Markdown reading aids remain. Verify both light and dark themes.
-- All skill sources share the same detail layout. Markdown is shown first, omitting only the opening H1 of SKILL.md; source and copy retain the full document and attached-file headings remain visible; source, copy and skill information are in More. Technical identity, category, source, path and commands are hidden until information is expanded. Official/shared entries have no recycle or Use action.
+- All skill sources share the same detail layout. Markdown is shown first, omitting only the opening H1 of SKILL.md. Source and copy retain the full document and attached-file headings remain visible. Source, copy and skill information are in More. Technical identity, category, source, path and commands are hidden until information is expanded.
 - More supports arrow keys, Home/End, Tab, outside click and Escape. Escape closes the menu before the dialog; closing the dialog returns focus to its card.
 - Copy uses the selected file, including attached templates; clipboard rejection displays its actual message. Official references and user attachments render correctly; binary resources disable copy, and oversized content shows the truncation notice.
 - English details remain usable at 390px and 320px, including wrapped descriptions, More and footer actions.
-- External manifest edits cause stale-version deletion to show the actual error, refresh the content, and allow retry. Recycle closes the detail, removes the card and reports its recovery path.
+- External manifest edits cause stale-version deletion to show the actual error, refresh the content, and allow retry.
 - The browser run issued no `skills.user.setEnabled` calls and left the fixture's persisted disabled configuration byte-for-byte unchanged.
 
-The fixture's `disabled-demo` is deliberately disabled through the file service during setup to check compatibility with existing installations; the Dashboard has no enable/disable operation. All fixture skills and recycle contents are disposable.
+Current acceptance checks cover all three sources. Use inserts an editable slash reference and stays disabled for invalid or unavailable skills. Only user skills offer Delete. Cancel preserves the skill. Confirm permanently removes its folder, closes the dialog and refreshes the list. Run deletion checks only on the disposable fixture skills.
+
+The fixture's `disabled-demo` is deliberately disabled through the file service during setup to check compatibility with existing installations. The Dashboard has no enable/disable operation.
 
 Automated coverage additionally checks stale mutation rejection, restart persistence, shared sources, canonical path activation, native file/exec creation and editing, and shared Python/Bun format fixtures.
 

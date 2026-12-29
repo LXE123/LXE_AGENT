@@ -25,7 +25,7 @@ interface CatalogHost {
   chooseTask(tasks: TeamUseTask[]): Promise<string | null>;
   confirmConversation(name: string, reason: string): Promise<boolean>;
   confirmUninstall(name: string, version: string): Promise<boolean>;
-  recycle(target: TeamUninstallTarget): Promise<void>;
+  deleteLocalSkill(target: TeamUninstallTarget): Promise<void>;
   confirmOverwrite(name: string): Promise<boolean>;
 }
 
@@ -109,7 +109,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       checkActive();
       if (!await host.confirmUninstall(target.name, installedVersion)) return false;
       checkActive();
-      await host.recycle(target);
+      await host.deleteLocalSkill(target);
       return true;
     } finally { changingSkills.delete(id); budget.enforce(); }
   }

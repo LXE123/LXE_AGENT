@@ -566,11 +566,11 @@ export function useUserSkillContentQuery(id: string, path: string) {
     queryFn: () => callDashboard({ operation: "skills.user.content", input: { id, path } }) });
 }
 
-export function useUserSkillMutation(onRecycled: (id: string, path: string) => void) {
+export function useUserSkillMutation(onDeleted: () => void) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (skill: UserSkillPayload) => callDashboard({ operation: "skills.user.delete", input: { id: skill.id, version: skill.version } }),
-    onSuccess: result => { if (result) onRecycled(result.id, result.recycled_path); },
+    mutationFn: (skill: UserSkillPayload) => callDashboard({ operation: "skills.user.delete", input: { id: skill.id, version: skill.version, permanent: true } }),
+    onSuccess: onDeleted,
     // Explicit mutation completion refreshes the visible list, including newly unshadowed skills.
     onSettled: () => client.invalidateQueries({ queryKey: dashboardQueryKeys.skills.all }),
   });

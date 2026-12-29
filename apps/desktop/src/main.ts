@@ -811,12 +811,12 @@ async function bootstrap(): Promise<void> {
       detail: reason, buttons: ["取消", "在对话中使用"], defaultId: 0, cancelId: 0, noLink: true,
     })).response === 1,
     confirmUninstall: async (name, version) => (await dialog.showMessageBox(catalogWindow, {
-      type: "question", title: "从本机卸载", message: `从这台电脑卸载「${name}」v${version}？`,
-      detail: "LXE 会将本机技能文件夹和其中的修改一起移入回收目录。团队成员仍可使用技能库中的版本。",
-      buttons: ["取消", "从本机卸载"], defaultId: 0, cancelId: 0, noLink: true,
+      type: "warning", title: "从本机卸载", message: `从这台电脑卸载「${name}」v${version}？`,
+      detail: "将永久删除整个本地技能文件夹及其中的所有修改，无法撤销。共享技能库中的版本和其他成员的安装不受影响。",
+      buttons: ["取消", "永久删除"], defaultId: 0, cancelId: 0, noLink: true,
     })).response === 1,
-    recycle: async ({ id, version }) => {
-      await gateway.dashboardCall({ operation: "skills.user.delete", input: { id, version } });
+    deleteLocalSkill: async ({ id, version }) => {
+      await gateway.dashboardCall({ operation: "skills.user.delete", input: { id, version, permanent: true } });
       invalidations.push(["skills"]);
     },
     confirmOverwrite: async name => (await dialog.showMessageBox(catalogWindow, {

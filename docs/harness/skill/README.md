@@ -36,7 +36,7 @@ Skill 正文引用的相对资源路径，以该 Skill 所在目录为基准，�
 
 桌面 Skills 页面提供列表、正文与附属文件预览、来源和状态。用户管理的条目归入 Default 展示组，也会显示无效或被遮蔽的条目；展示分组不修改 manifest 类型或授权。新增和“用于对话”只填写新对话草稿，不自动发送。界面当前没有启停开关，但仍读取既有禁用状态。
 
-用户 Skill 的管理通过 Dashboard RPC 完成，不是新增的模型 Tool。这些管理接口使用服务端提供的路径标识和版本，过时请求会失败；删除将整个目录移入 `<dataRoot>/trash/skills`，该目录不参与发现。跨卷时先复制并复核版本再删除源目录；删除失败保留恢复副本并报告位置。恢复可通过对话要求模型移回目录。共享原文件不自动迁移或重写。
+用户 Skill 的管理通过 Dashboard RPC 完成。用户确认删除或从本机卸载后，桌面端调用 `skills.user.delete`，传入服务端提供的标识、版本和 `permanent: true`。服务端重新检查目录归属和版本，过时请求会失败。确认通过后直接删除整个本地用户技能目录及其中的修改，保留共享原文件。旧版本的 `<dataRoot>/trash/skills` 保持原样，仍不参与技能发现。
 
 实现入口：[发现与校验](../../../packages/agent/runtime/src/tooling/skills.ts)、[用户文件管理](../../../packages/agent/runtime/src/tooling/user-skill-files.ts)。
 

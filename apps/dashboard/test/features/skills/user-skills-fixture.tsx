@@ -45,7 +45,7 @@ function Fixture() {
           items={[t.nav.skills, t.nav.tools, t.nav.connections, t.nav.models].map(label => ({ id: label, label }))} />
           <AddSkillMenu onAdd={() => onConversation("create")} /></div></header>
         <SkillsCatalogView skills={skills.data?.items ?? []} commands={[]} onOpen={setDetail} onConversation={onConversation} /></section>}
-    <DetailModal enabled target={detail} onClose={() => setDetail(null)} />
+    <DetailModal enabled target={detail} onClose={() => setDetail(null)} onUseSkill={skill => onConversation("use", skill)} />
     <details><summary>调用记录</summary><pre>{calls.join("\n")}</pre></details>
   </main>;
 }

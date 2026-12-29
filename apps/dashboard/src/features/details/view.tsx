@@ -10,14 +10,17 @@ import { Badge } from "../../shared/ui/badge";
 import { Dialog } from "../../shared/ui/dialog";
 import { SkillDetailDialog } from "../../shared/ui/skill-detail-dialog";
 
-function SkillDetail({ enabled, skill, close, themeClassName }: { enabled: boolean; skill: SkillPayload; close: () => void; themeClassName?: string }) {
+function SkillDetail({ enabled, skill, close, onUse, themeClassName }: {
+  enabled: boolean; skill: SkillPayload; close: () => void; onUse: (skill: SkillPayload) => void; themeClassName?: string;
+}) {
   const t = useUiText();
   const [file, setFile] = useState("SKILL.md");
-  const contentQuery = useSkillContentQuery(skill.name, enabled && file === "SKILL.md");
+  const contentQuery = useSkillContentQuery(skill.name, enabled);
   const referenceQuery = useSkillReferenceQuery(skill.name, file, enabled && file !== "SKILL.md");
   const selected = file === "SKILL.md" ? contentQuery : referenceQuery;
   const active = contentQuery.data ?? skill;
   return <SkillDetailDialog themeClassName={themeClassName} skill={active} title={t.skillDisplayName(active.name, active.name_zh)} close={close}
+    onUse={onUse} useDisabled={!enabled || !contentQuery.isSuccess}
     files={["SKILL.md", ...active.references.map(reference => reference.path)]} selectedFile={file} onSelectFile={setFile}
     content={selected.data?.content} loading={selected.isPending} error={queryError(selected.error)} />;
 }
@@ -61,13 +64,14 @@ function ToolParameters({ parameters }: { parameters: Record<string, unknown> })
   );
 }
 
-export function DetailModal({ enabled, target, onClose, themeClassName }: {
+export function DetailModal({ enabled, target, onClose, onUseSkill, themeClassName }: {
   enabled: boolean; target: DetailTarget; onClose: () => void;
+  onUseSkill: (skill: SkillPayload) => void;
   themeClassName?: string;
 }) {
   if (!target) return null;
   return target.type === "skill"
-    ? <SkillDetail key={target.item.location} enabled={enabled} skill={target.item} close={onClose} themeClassName={themeClassName} />
+    ? <SkillDetail key={target.item.location} enabled={enabled} skill={target.item} close={onClose} onUse={onUseSkill} themeClassName={themeClassName} />
     : <ToolDetail target={target} onClose={onClose} themeClassName={themeClassName} />;
 }
 

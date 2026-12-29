@@ -89,8 +89,7 @@
   .workspace-view-header { flex-wrap: wrap; gap: var(--space-10); }
   .workspace-header-actions { gap: var(--space-8); }
 }
-.user-skill-location, .user-skill-error { overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--font-size-small); }
-.user-skill-error { color: var(--text-soft); }
+.user-skill-error { overflow-wrap: anywhere; white-space: pre-wrap; font-size: var(--font-size-small); color: var(--text-soft); }
 
 /* Skill file preview and metadata. */
 

@@ -2,7 +2,7 @@ import { SkillTypeCatalogContext } from "../skill-type-catalog";
 import { Card } from "./surface";
 import { LoadingState } from "./feedback";
 import { Select } from "./field";
-import { IconButton } from "./button";
+import { Button, IconButton } from "./button";
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import ReactMarkdown from "react-markdown";
@@ -32,8 +32,8 @@ function SkillMoreMenu({ items }: { items: SkillAction[] }) {
 }
 
 /** Shared presentation only; each source retains its existing query and mutation boundaries. */
-export function SkillDetailDialog({ skill, title, close, files, selectedFile, onSelectFile,
-  content, binary = false, truncated = false, loading = false, error, notice, footer, themeClassName = "" }: {
+export function SkillDetailDialog({ skill, title, close, files, selectedFile, onSelectFile, onUse, useDisabled, managementAction,
+  content, binary = false, truncated = false, loading = false, error, notice, themeClassName = "" }: {
   skill: SkillPayload;
   title: string;
   close: () => void;
@@ -46,7 +46,9 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
   loading?: boolean;
   error?: string;
   notice?: ReactNode;
-  footer?: ReactNode;
+  onUse: (skill: SkillPayload) => void;
+  useDisabled?: boolean;
+  managementAction?: ReactNode;
   themeClassName?: string;
 }) {
   const t = useUiText();
@@ -70,6 +72,7 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
     }
   }
   const readable = content !== undefined && !binary && !loading && !error;
+  const invocable = isInvocableSkillName(skill.name);
   const sourceLabel = skill.source === "user" ? t.userSkills.userDirectory
     : skill.source === "shared" ? t.userSkills.shared : t.userSkills.official;
   return <Dialog size="lg" dismissOnBackdrop className={`modal skill-detail-modal ${themeClassName}`} title={title}
@@ -79,10 +82,14 @@ export function SkillDetailDialog({ skill, title, close, files, selectedFile, on
       { label: t.skillModal.copySource, disabled: !readable, action: () => { void copy(); } },
       { label: info ? t.skillModal.hideInfo : t.skillModal.info, action: () => setInfo(!info) },
     ]} />}
-    footer={footer}>
+    footer={<>
+      {managementAction}
+      <Button variant="primary" size="lg" className="skill-use" disabled={!invocable || useDisabled}
+        onClick={() => { close(); onUse(skill); }}>{t.userSkills.use}</Button>
+    </>}>
     <div className="modal-content">
       {notice}
-      {!isInvocableSkillName(skill.name) ? <p role="status">{t.userSkills.renameHint}</p> : null}
+      {!invocable ? <p role="status">{t.userSkills.renameHint}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       {copyResult.error ? <p role="alert">{copyResult.error}</p> : null}
       {copyResult.copied ? <p role="status">{t.common.copied}</p> : null}
