@@ -169,6 +169,7 @@ function App({
         enabled={dashboardRuntimeReady}
         target={detailTarget}
         onClose={() => setDetailTarget(null)}
+        onUseSkill={skill => workspace.actions.startSkillConversation("use", skill)}
       />
     </SkillTypeCatalogContext.Provider>
   );

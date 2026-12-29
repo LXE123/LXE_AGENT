@@ -835,6 +835,7 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("document.querySelector('#composer-candidate-1 svg').dataset.fileType"), "markdown");
         await pointer('#composer-candidate-1'); assert.equal(await draft(), "@销售.md ");
         assert.equal(await js("document.querySelector('.composer-reference-chip svg').dataset.fileType"), "markdown");
+        assert.equal(await js("document.querySelector('.reference-editor .composer-file-reference').spellcheck"), false);
         assert.equal(await js("document.querySelector('.message-reference svg').dataset.fileType"), "markdown");
         assert.equal(await js("document.activeElement.classList.contains('reference-editor')"), true);
         await mount(); await type("/"); await options();
@@ -908,6 +909,8 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         assert.equal(await js("document.querySelector('[data-skill-reference]')?.textContent"), "/office-xlsx");
         await mount(); await type("请使用 /office-xlsx 做表");
         await waitFor("Boolean(document.querySelector('[data-skill-reference]'))", "manual skill decorated");
+        assert.deepEqual(await js("Array.from(document.querySelectorAll('.reference-editor [data-lexical-text]'), el => el.spellcheck)"),
+          [true, false, true], "only the skill reference should skip spell checking, not the surrounding text");
         await key("Enter"); assert.equal((await state()).sends[0].text, "请使用 /office-xlsx 做表");
         await mount(); await type("/商品"); await options(); await key("Enter");
         assert.equal(await draft(), "/商品主图-v1 ");

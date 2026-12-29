@@ -29,10 +29,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.deepEqual(await catalogReads(), expected.sort());
     const legacy = '.skills-catalog button:has(h3[title="fixture-skill old"])';
     await waitFor(`document.querySelector('${legacy}')?.textContent.includes('Rename required')`, 'legacy skill name warning');
-    assert.equal(await js("document.querySelector('.skills-catalog button:has(h3[title=\"fixture-skill\"])').textContent.includes('Rename required')"), false);
+    assert.equal(await js("document.querySelector('.skills-catalog button:has(h3[title=\"imagegen\"])').textContent.includes('Rename required')"), false);
     await click(legacy);
     await waitFor("document.querySelector('.skill-detail-modal')?.textContent.includes('Original local instructions')", 'legacy skill remains readable');
     assert.match(await js("document.querySelector('.skill-detail-modal').textContent"), /set the SKILL.md name and folder/);
+    assert.equal(await js("document.querySelector('.skill-detail-modal .skill-use').disabled"), true);
     await key("Escape"); await settle();
     await textClick('Tools', '.workspace-view-header nav');
     await waitFor("document.querySelector('.workspace-view-content')?.textContent.includes('fixture_lookup')", 'MCP tool in Tools');
@@ -73,6 +74,40 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     await click('.tab-activity');
     await click('.tab-capabilities');
     assert.deepEqual(await catalogReads(), expected, 'the refreshed catalog is reused in both directions');
+  });
+  await step('skill details insert references for every source and require confirmation to delete a user skill', async () => {
+    await open('sessions', '&language=zh');
+    await click('.tab-capabilities');
+    await textClick('技能', '.workspace-view-header nav');
+    const showSkill = async (name, managed) => {
+      await click(`.skills-catalog button:has(h3[title="${name}"])`);
+      await waitFor("Boolean(document.querySelector('.skill-detail-modal .skill-detail-body'))", name + ' preview');
+      assert.equal(await js("Boolean(document.querySelector('.skill-detail-modal .skill-delete-button'))"), managed);
+    };
+    await showSkill('disabled-demo', true);
+    assert.equal(await js("document.querySelector('.skill-detail-modal .skill-use').disabled"), true);
+    await click('.skill-delete-button');
+    await waitFor("document.querySelector('.skill-delete-confirm')?.textContent.includes('无法撤销')", 'permanent deletion warning');
+    assert.equal(await js("document.activeElement.textContent"), '取消');
+    await key('Escape'); await settle();
+    assert.ok(!(await operations()).includes('skills.user.delete'));
+    await click('.skill-delete-button');
+    await textClick('永久删除', '.skill-delete-confirm');
+    await waitFor("!document.querySelector('.skill-detail-modal, h3[title=\"disabled-demo\"]')", 'deleted user skill removed');
+    assert.deepEqual((await state()).calls.filter(call => call.operation === 'skills.user.delete').map(call => call.input),
+      [{ id: 'disabled-demo', version: '1', permanent: true }]);
+    for (const name of ['imagegen', 'shared-demo', 'user-demo']) {
+      await showSkill(name, name === 'user-demo');
+      assert.equal(await js("document.querySelector('.skill-detail-modal .skill-use').disabled"), false);
+      await realClick('.skill-detail-modal .skill-use');
+      await waitFor(`document.activeElement.matches('.reference-editor') && Array.from(document.activeElement.querySelectorAll('[data-skill-reference]')).at(-1)?.textContent === '/${name}'`, name + ' reference focused');
+      assert.equal(await js("document.querySelector('.skill-detail-modal')"), null);
+      assert.ok(!(await operations()).includes('sessions.send'));
+      if (name !== 'user-demo') await click('.tab-capabilities');
+    }
+    assert.deepEqual(await js("Array.from(document.querySelectorAll('.reference-editor [data-skill-reference]'), el => el.textContent)"),
+      ['/imagegen', '/shared-demo', '/user-demo']);
+    await js("sessionStorage.removeItem('lxe.composer-draft.' + document.querySelector('.reference-editor').dataset.session)");
   });
   await step('the panel reports only the visible view’s refresh and refetch error', async () => {
     await open('capabilities', '&runtime=offline');

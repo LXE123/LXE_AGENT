@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SkillCatalog, parseSkillManifest } from "../../src/tooling/skills";
@@ -58,7 +58,7 @@ test("broken and duplicate external entries remain manageable without poisoning 
   expect(catalog.get("broken")).toBeDefined();
 });
 
-test("state survives restart and editing, stale versions cannot toggle or delete, deletion is recoverable", () => {
+test("state survives restart and editing, stale versions cannot toggle or delete, and deletion leaves no copy", () => {
   const { root, official, user, shared, catalog, statePath, files } = fixture();
   const path = write(user, "weekly");
   catalog.forceRefresh();
@@ -74,8 +74,10 @@ test("state survives restart and editing, stale versions cannot toggle or delete
   expect(() => files.setEnabled(first.id, first.version, true)).toThrow("Skill changed");
   const removed = files.delete(current.id, current.version);
   expect(files.list()).toEqual([]);
-  expect(readFileSync(join(removed.recycled_path, "SKILL.md"), "utf8")).toContain("new instructions");
-  renameSync(removed.recycled_path, dirname(path));
+  expect(removed).toEqual({ id: current.id, deleted: true });
+  expect(existsSync(dirname(path))).toBe(false);
+  expect(existsSync(join(root, "var", "trash"))).toBe(false);
+  write(user, "weekly");
   catalog.forceRefresh();
   expect(files.list()[0]?.id).toBe(first.id);
   expect(files.list()[0]?.enabled).toBe(false);
@@ -137,10 +139,11 @@ for (const fixtureCase of cases) test(`shared parser fixtures: ${fixtureCase.tit
 });
 
 
-test("an overridden discovery root cannot discover recycled entries", () => {
+test("deleting a skill keeps previously recycled files intact and outside discovery", () => {
   const { root, official } = fixture();
   const user = join(root, "var");
   const trash = join(user, "trash", "skills");
+  const legacy = write(trash, "previous-copy");
   const catalog = new SkillCatalog(root, user, { repositorySkillsRoot: official, sharedSkillsRoot: false,
     excludedRoots: [trash] });
   const files = new UserSkillFiles(catalog, user);
@@ -149,4 +152,41 @@ test("an overridden discovery root cannot discover recycled entries", () => {
   const skill = files.list()[0]!;
   files.delete(skill.id, skill.version);
   expect(files.list()).toEqual([]); expect(catalog.list()).toEqual([]);
+  expect(readFileSync(legacy, "utf8")).toContain("Workflow previous-copy");
+});
+
+test("an overlapping skill cannot delete old recovery files or another source root", () => {
+  const { root, user, official } = fixture();
+  const legacy = write(join(user, "trash", "skills"), "previous-copy");
+  const shared = join(user, "container", "shared");
+  const external = write(shared, "shared-demo");
+  write(user, "trash");
+  write(user, "container");
+  const catalog = new SkillCatalog(root, user, { repositorySkillsRoot: official, sharedSkillsRoot: shared });
+  const files = new UserSkillFiles(catalog, user);
+  catalog.forceRefresh();
+  expect(files.list()).toHaveLength(2);
+  for (const skill of files.list()) expect(() => files.delete(skill.id, skill.version)).toThrow("protected");
+  expect(existsSync(legacy)).toBe(true);
+  expect(existsSync(external)).toBe(true);
+});
+
+test("permanent deletion removes nested resources without following links or touching other skills", () => {
+  const { user, official, shared, catalog, files } = fixture();
+  const local = write(user, "weekly");
+  const sibling = write(user, "other");
+  const external = write(shared, "weekly");
+  const bundled = write(official, "bundled");
+  mkdirSync(join(dirname(local), "assets"));
+  writeFileSync(join(dirname(local), "assets", "notes.txt"), "local changes");
+  symlinkSync(dirname(external), join(dirname(local), "linked"), process.platform === "win32" ? "junction" : "dir");
+  catalog.forceRefresh();
+  const skill = files.list().find(item => item.name === "weekly")!;
+  for (const entry of catalog.entries().filter(item => item.source !== "user")) {
+    expect(() => files.delete(entry.id, entry.version)).toThrow("User skill not found");
+  }
+  files.delete(skill.id, skill.version);
+  expect(existsSync(dirname(local))).toBe(false);
+  for (const path of [sibling, external, bundled]) expect(existsSync(path)).toBe(true);
+  expect(catalog.get("weekly")?.source).toBe("shared");
 });

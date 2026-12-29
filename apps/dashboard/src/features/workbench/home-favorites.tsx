@@ -11,6 +11,7 @@ import { Card, CardLink } from "../../shared/ui/surface";
 import { Dialog } from "../../shared/ui/dialog";
 import { Field, Input, Textarea } from "../../shared/ui/field";
 import { EmptyState, InlineError, LoadingState } from "../../shared/ui/feedback";
+import type { DraftInsertion } from "../sessions/composer-draft";
 import { favoriteId, readFavorites, skillLabel, taskFavorite, type Favorite } from "./home-model";
 import { errorText } from "./skill-task-run";
 import { skillTaskIcon } from "./skill-task-icons";
@@ -22,7 +23,7 @@ interface Props {
   shortcuts: DirectoryTask[];
   skills: SkillPayload[];
   onOpen(view: WorkbenchView): void;
-  insert(text: string): void;
+  insert(draft: DraftInsertion): void;
   ready: boolean;
   error: unknown;
 }
@@ -60,7 +61,7 @@ export function HomeFavorites({ storageKey, groups, skills, shortcuts, ready, er
   const entries = pins.flatMap(f => resolve(f, catalog) ?? []);
   const launch = (f: Favorite) => {
     if (f.kind === "task") onOpen(workbenchTaskView(f.skill, f.task, "home"));
-    else insert(f.kind === "template" ? f.text : t.userSkills.usePrompt(f.skill));
+    else insert(f.kind === "template" ? { text: f.text } : { skill: f.skill });
   };
   return <section aria-labelledby="quick-tasks-title">
     <div className="home-section-header">

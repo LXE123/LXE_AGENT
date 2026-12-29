@@ -10,7 +10,7 @@ import type { SkillPayload } from "@lxe/desktop-protocol";
 import { DetailModal } from "../../../src/features/details/view";
 import type { DetailTarget } from "../../../src/shared/ui/detail-target";
 import { ConversationComposer } from "../../../src/features/sessions/view";
-import { appendComposerDraftPrompt } from "../../../src/features/sessions/composer-draft";
+import { appendComposerDraftPrompt, formatSkillInsertion } from "../../../src/features/sessions/composer-draft";
 import { I18nContext, UI_TEXT, useUiText, type Language } from "../../../src/shared/i18n";
 import { composerModel } from "../models/source-fixtures";
 import "../../../src/styles.css";
@@ -29,8 +29,9 @@ function Fixture() {
   const skills = useSkillsQuery(true);
   const [detail, setDetail] = useState<DetailTarget>(null);
   const onConversation = (action: SkillConversationAction, skill?: SkillPayload) => {
-    const prompt = action === "create" ? t.userSkills.createPrompt : t.userSkills.usePrompt(skill!.name);
-    appendComposerDraftPrompt(sessionStorage, "skill-acceptance-draft", prompt); showConversation(true);
+    const prompt = action === "create" ? t.userSkills.createPrompt : skill && formatSkillInsertion(skill.name);
+    if (!prompt) return;
+    appendComposerDraftPrompt(sessionStorage, "skill-acceptance-draft", prompt, action === "use"); showConversation(true);
   };
   return <main style={{ padding: 24, maxWidth: 1150, margin: "auto" }}>
     <nav><button onClick={() => showConversation(false)}>技能管理</button><button onClick={() => showConversation(true)}>新对话草稿</button>
@@ -44,7 +45,7 @@ function Fixture() {
           items={[t.nav.skills, t.nav.tools, t.nav.connections, t.nav.models].map(label => ({ id: label, label }))} />
           <AddSkillMenu onAdd={() => onConversation("create")} /></div></header>
         <SkillsCatalogView skills={skills.data?.items ?? []} commands={[]} onOpen={setDetail} onConversation={onConversation} /></section>}
-    <DetailModal enabled target={detail} onClose={() => setDetail(null)} />
+    <DetailModal enabled target={detail} onClose={() => setDetail(null)} onUseSkill={skill => onConversation("use", skill)} />
     <details><summary>调用记录</summary><pre>{calls.join("\n")}</pre></details>
   </main>;
 }

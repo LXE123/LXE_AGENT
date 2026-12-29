@@ -354,7 +354,7 @@ const dashboard = {
       const result = skillTaskFixture.rpc(call);
       if (result !== undefined) return result;
     }
-    if (call.operation === "automations.list" || call.operation === "skills.user.list") return { items: [], total: 0 };
+    if (call.operation === "automations.list") return { items: [], total: 0 };
     if (activityMode) {
       const result = activityFixture(call.operation, Number(call.input.days ?? 30), call.input.credential_source);
       if (result !== undefined) return result;
@@ -363,6 +363,7 @@ const dashboard = {
       const result = contractFixture.rpc(call);
       if (result !== undefined) return result;
     }
+    if (call.operation === "skills.user.list") return { items: [], total: 0 };
     if (call.operation === "skills.list") return { items: referenceMode ? referenceSkills : [], total: referenceMode ? referenceSkills.length : 0 };
     if (call.operation === "sessions.files.candidates" && referenceMode) {
       if (slowCandidates) await new Promise<void>(resolve => pendingCandidates.push(resolve));

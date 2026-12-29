@@ -123,7 +123,7 @@ test("download or metadata validation failure leaves the previously installed tr
   expect(existsSync(join(skills, ".lxe-team-install/next"))).toBe(false);
 });
 
-test("uninstall resolves only the displayed user release and recycles its local files", async () => {
+test("uninstall permanently deletes only the confirmed local release and its edits", async () => {
   const { root, skills, catalog, installer } = setup((_, version) => archive(version));
   const shared = join(root, "shared", "demo");
   mkdirSync(shared, { recursive: true });
@@ -137,8 +137,9 @@ test("uninstall resolves only the displayed user release and recycles its local 
   writeFileSync(join(skills, "demo", "local.txt"), "local edit");
   expect(() => files.delete(first.id, first.version)).toThrow("Skill changed");
   const target = installer.uninstallTarget(id, "1.0.1");
-  const { recycled_path } = files.delete(target.id, target.version);
-  expect(readFileSync(join(recycled_path, "local.txt"), "utf8")).toBe("local edit");
+  expect(files.delete(target.id, target.version)).toEqual({ id: target.id, deleted: true });
+  expect(existsSync(join(skills, "demo"))).toBe(false);
+  expect(existsSync(join(root, "trash"))).toBe(false);
   expect(await installer.versions([id])).toEqual({});
   expect(readFileSync(join(shared, "SKILL.md"), "utf8")).toBe(manifest("1.0.1"));
   expect(await installer.install(ticket("1.0.1"))).toBe("1.0.1");

@@ -108,7 +108,7 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
   return <div className="workbench-home">
     <div className="home-greeting"><BrandFamily title="LXE" /><h2>{copy.greeting}</h2></div>
     <HomeFavorites storageKey={"lxe.workbench.favorites.v1." + identity} skills={skills} groups={props.groups}
-      shortcuts={props.shortcuts} onOpen={props.onOpen} insert={workspace.actions.startPromptConversation} ready={props.ready} error={props.error} />
+      shortcuts={props.shortcuts} onOpen={props.onOpen} insert={workspace.actions.startDraftConversation} ready={props.ready} error={props.error} />
     <HomeRecent workspace={workspace} groups={props.groups} />
     {read && result?.status !== "unavailable" && <section aria-labelledby="home-picks-title" className="home-recommendations">
       <div className="home-section-header">

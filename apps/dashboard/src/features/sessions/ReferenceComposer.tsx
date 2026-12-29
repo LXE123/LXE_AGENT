@@ -12,6 +12,7 @@ import { useComposerDiscovery } from "../../api/queries";
 import { usePreviewSidebar } from "../file-preview/Sidebar";
 import { useUiText } from "../../shared/i18n";
 import { FileReferenceNode, SkillReferenceNode } from "./composer-reference-nodes";
+import { formatSkillInsertion, takeDraftFocus } from "./composer-draft";
 import { ComposerCandidateMenu, type ComposerCandidate } from "./ComposerCandidateMenu";
 import "./reference-composer.css";
 
@@ -89,8 +90,10 @@ export const ReferenceComposer = forwardRef<HTMLDivElement, {
       if (!$isTextNode(node) || node.getTextContent().slice(current.start, current.end) !== current.prefix) return;
       drilled.current = drill;
       const selection = node.select(current.start, current.end);
-      if (item.kind === "skill") selection.insertText("/" + item.name + " ");
-      else {
+      if (item.kind === "skill") {
+        const reference = formatSkillInsertion(item.name);
+        if (reference) selection.insertText(reference);
+      } else {
         let ref = formatFileMention({ path: item.path!, kind: item.kind }, current.quoted);
         if (!ref) return;
         if (item.kind === "directory" && drill) selection.insertText(item.path === "" ? (current.quoted ? '@"' : "@") : ref);
@@ -166,8 +169,14 @@ export const ReferenceComposer = forwardRef<HTMLDivElement, {
   useLayoutEffect(() => { editor.setEditable(!props.disabled); }, [editor, props.disabled]);
   useLayoutEffect(() => {
     let current = ""; editor.getEditorState().read(() => { current = $getRoot().getTextContent(); });
-    if (current !== props.value || editor.getEditorState().isEmpty()) editor.update(() => replaceText(props.value), { tag: "history-merge" });
-  }, [editor, props.value]);
+    const replace = current !== props.value || editor.getEditorState().isEmpty();
+    const focusEnd = !props.disabled && takeDraftFocus(props.session, props.value);
+    if (focusEnd) element.current?.focus({ preventScroll: true });
+    if (replace || focusEnd) editor.update(() => {
+      if (replace) replaceText(props.value);
+      if (focusEnd) $getRoot().selectEnd();
+    }, { tag: "history-merge" });
+  }, [editor, props.session, props.value, props.disabled]);
   useEffect(() => {
     if (props.disabled || !referenceSession) return;
     let active = true;

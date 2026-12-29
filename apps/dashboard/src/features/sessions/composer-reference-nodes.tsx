@@ -16,7 +16,12 @@ export class FileReferenceNode extends DecoratorNode<ReactNode> {
   getTextContent() { return this.__reference; }
   isInline() { return true; }
   isKeyboardSelectable() { return true; }
-  createDOM() { const el = document.createElement("span"); el.className = "composer-file-reference"; return el; }
+  createDOM() {
+    const el = document.createElement("span");
+    el.className = "composer-file-reference";
+    el.spellcheck = false;
+    return el;
+  }
   updateDOM() { return false; }
   decorate() {
     const path = this.__reference.slice(1).replace(/^"|"$/g, "");
@@ -32,7 +37,13 @@ export class SkillReferenceNode extends TextNode {
   static clone(node: SkillReferenceNode) { return new SkillReferenceNode(node.__text, node.__key); }
   static importJSON(value: SerializedTextNode) { return new SkillReferenceNode(value.text).updateFromJSON(value); }
   exportJSON(): SerializedTextNode { return { ...super.exportJSON(), type: SkillReferenceNode.getType() }; }
-  createDOM(config: EditorConfig) { const el = super.createDOM(config); el.classList.add("composer-skill-reference"); el.dataset.skillReference = "true"; return el; }
+  createDOM(config: EditorConfig) {
+    const el = super.createDOM(config);
+    el.classList.add("composer-skill-reference");
+    el.dataset.skillReference = "true";
+    el.spellcheck = false;
+    return el;
+  }
   isTextEntity() { return true; }
   canInsertTextBefore() { return true; }
 }

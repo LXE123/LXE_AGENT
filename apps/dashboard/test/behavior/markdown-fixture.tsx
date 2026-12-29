@@ -14,7 +14,7 @@ export function MarkdownFixture({ surface, content, status }: { surface: Markdow
   if (surface === "skill") return <SkillDetailDialog themeClassName="capabilities-theme"
     title="Markdown preview" skill={{ name: "markdown-fixture", type: "default", description: "Skill description for the file preview.",
       location: "/skills/markdown-fixture/SKILL.md", references: [] }}
-    close={noop} files={["SKILL.md", "reference.md"]} selectedFile="reference.md" onSelectFile={noop} content={content}
+    close={noop} onUse={noop} files={["SKILL.md", "reference.md"]} selectedFile="reference.md" onSelectFile={noop} content={content}
   />;
   return <main className="conversation-feed" aria-label="Conversation preview">
     <UnifiedConversationRow row={{ id: "markdown-message", groupId: "markdown-group", turnId: "markdown-turn",

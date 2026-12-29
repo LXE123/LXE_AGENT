@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { loadMcpConfig, McpManager, SessionTitleService, SkillCatalog, SqliteRuntimeStore, ToolRegistry, type RuntimeProviderManager } from "@lxe/runtime";
@@ -159,7 +159,7 @@ tasks:
       writeFileSync(path, "---\nname: demo\ndescription: Second\n---\n# Second", "utf8");
       const detail = await service.call({ operation: "skills.user.content", input: { id: original.id } });
       expect(detail.content).toContain("# Second"); expect(scan).toHaveBeenCalledTimes(2);
-      await expect(service.call({ operation: "skills.user.delete", input: { id: original.id, version: original.version } }))
+      await expect(service.call({ operation: "skills.user.delete", input: { id: original.id, version: original.version, permanent: true } }))
         .rejects.toThrow("Skill changed");
       writeFileSync(path, "---\nname: renamed\ndescription: Renamed\n---\n", "utf8");
       expect((await service.call({ operation: "skills.list", input: {} })).items.map(item => item.name)).toEqual(["renamed"]);
@@ -477,9 +477,10 @@ tasks:
       .toMatchObject({ content: expect.stringContaining("User shadow"), files: [{ path: "SKILL.md" }] });
     const disabled = await call({ operation: "skills.user.setEnabled", input: { id: personal.id, version: personal.version, enabled: false } }) as UserSkillPayload;
     expect(disabled.enabled).toBe(false);
-    await expect(call({ operation: "skills.user.delete", input: { id: personal.id, version: personal.version } })).rejects.toThrow("Skill changed");
-    const removed = await call({ operation: "skills.user.delete", input: { id: personal.id, version: disabled.version } }) as { recycled_path: string };
-    expect(readFileSync(join(removed.recycled_path, "SKILL.md"), "utf8")).toContain("User shadow");
+    await expect(call({ operation: "skills.user.delete", input: { id: personal.id, version: personal.version, permanent: true } })).rejects.toThrow("Skill changed");
+    expect(await call({ operation: "skills.user.delete", input: { id: personal.id, version: disabled.version, permanent: true } }))
+      .toEqual({ id: personal.id, deleted: true });
+    expect(existsSync(personal.location)).toBe(false);
     expect(await call({ operation: "skills.user.list", input: {} })).toMatchObject({ items: [], total: 0 });
     expect(await call({ operation: "skills.content", input: { name: "demo" } })).toMatchObject({ content: expect.stringContaining("# Demo") });
     const toolsets = await call({ operation: "toolsets.list", input: {} }) as { items: Array<Record<string, unknown>> };

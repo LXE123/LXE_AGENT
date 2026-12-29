@@ -15,7 +15,7 @@ import { useConversationEntry } from "./use-conversation-entry";
 import { UNGROUPED_WORKSPACE, recentWorkspace, useWorkspaceExpanded } from "./workspace-state";
 import { acknowledgeConversationSend } from "./presentation";
 import { writeQuotes } from "./composer-quotes";
-import { appendComposerDraftPrompt, prepareDraftMove } from "./composer-draft";
+import { appendComposerDraftPrompt, formatSkillInsertion, prepareDraftMove, type DraftInsertion } from "./composer-draft";
 import { moveConversationAttachments, forgetConversationAttachments } from "./attachment-draft";
 import { forgetComposerEditor } from "./ReferenceComposer";
 import { forgetPreviewSession } from "../file-preview/reading-state";
@@ -200,22 +200,25 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
   }
 
   /** Append to the workspace's blank draft without sending. Team installs need a result even if interrupted. */
-  async function writeDraft(prompt: string, required = false) {
+  async function writeDraft(draft: DraftInsertion, required = false) {
+    const prompt = "skill" in draft ? formatSkillInsertion(draft.skill) : draft.text;
+    if (prompt === undefined) throw new Error(t.userSkills.renameHint);
     if (!prompt) return;
     const session = await enterNewConversation();
-    if (session) appendComposerDraftPrompt(window.sessionStorage, session.session_id, prompt);
+    if (session) appendComposerDraftPrompt(window.sessionStorage, session.session_id, prompt, "skill" in draft);
     else if (required) throw new Error(t.userSkills.useInterrupted);
   }
 
-  async function startPromptConversation(prompt: string) {
-    try { await writeDraft(prompt); } catch (cause) { onError(queryError(cause)); }
+  async function startDraftConversation(draft: DraftInsertion) {
+    try { await writeDraft(draft); } catch (cause) { onError(queryError(cause)); }
   }
   async function startSkillConversation(action: SkillConversationAction, skill?: Pick<SkillPayload, "name">) {
-    return startPromptConversation(action === "create" ? t.userSkills.createPrompt : skill ? t.userSkills.usePrompt(skill.name) : "");
+    if (action === "create") return startDraftConversation({ text: t.userSkills.createPrompt });
+    if (skill) return startDraftConversation({ skill: skill.name });
   }
   const launchTeamSkill = useLatestCallback(async ({ name, taskId }: TeamUseRequest) => {
     if (taskId === undefined) {
-      await writeDraft(t.userSkills.usePrompt(name), true);
+      await writeDraft({ skill: name }, true);
       return;
     }
     // Don't initialize a form from a cached definition that predates the local install.
@@ -404,7 +407,7 @@ export function useSessionWorkspace({ activeSection, runtimeReady: dashboardRunt
       isRefetchError: current.isRefetchError, error: current.error,
     } as const)),
     actions: {
-      openSession, openSessionRun, startNewConversation, renameWorkspace, deleteWorkspace, startSkillConversation, startPromptConversation,
+      openSession, openSessionRun, startNewConversation, renameWorkspace, deleteWorkspace, startSkillConversation, startDraftConversation,
       sendConversation, stopConversation, forkConversation, setSessionPinned, deleteSession, renameSession,
       cancelSessionRename: () => setRenamingSession(null),
       openConversationFile, revealConversationFile, openConversationAttachment,

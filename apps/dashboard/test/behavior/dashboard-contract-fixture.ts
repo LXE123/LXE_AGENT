@@ -70,6 +70,17 @@ export function createDashboardContractFixture(calls: Call[]) {
     saveLocalModelCredential: async input => { await record("saveLocalModelCredential", input); setup = { ...setup,
       local_model_providers: setup.local_model_providers.map(row => row.provider === input.provider ? { ...row, configured: true } : row) }; return structuredClone(setup); },
   } satisfies Partial<LxeDesktopBridge["desktop"]>;
+  const skills = [
+    { name: "imagegen", name_zh: "图片生成与编辑", description: "Fixture skill", type: "default", source: "repository", references: [], location: "/skills/imagegen/SKILL.md" },
+    { name: "shared-demo", description: "Shared skill", type: "default", source: "shared", references: [], location: "/shared/shared-demo/SKILL.md" },
+    { name: "fixture-skill old", description: "Local skill", type: "default", source: "shared", references: [], location: "/shared/legacy/SKILL.md" },
+  ];
+  const userSkills = ["user-demo", "disabled-demo"].map(name => ({
+    id: name, name, version: "1", description: "User skill", type: "default", source: "user", references: [],
+    location: `/user/${name}/SKILL.md`, enabled: name === "user-demo", available: name === "user-demo",
+    unavailable_reason: name === "user-demo" ? "" : "disabled",
+  }));
+  const availableSkills = () => [...skills, ...userSkills.filter(skill => skill.available)];
   function rpc(call: { operation: string; input: Record<string, unknown> }): unknown {
     switch (call.operation) {
       case "models.current": return structuredClone(selectedModel(call.input.session_id));
@@ -94,11 +105,20 @@ export function createDashboardContractFixture(calls: Call[]) {
         server.enabled = Boolean(call.input.enabled);
         return structuredClone(server);
       })();
-      case "skills.list": return { items: [
-        { name: "fixture-skill", description: "Fixture skill", type: "default", source: "default", references: [], location: "/skills/fixture-skill/SKILL.md" },
-        { name: "fixture-skill old", description: "Local skill", type: "default", source: "shared", references: [], location: "/shared/legacy/SKILL.md" },
-      ], total: 2 };
-      case "skills.content": return { name: "fixture-skill old", description: "Local skill", type: "default", source: "shared", references: [], location: "/shared/legacy/SKILL.md", content: "Original local instructions" };
+      case "skills.list": {
+        const items = availableSkills();
+        return { items, total: items.length };
+      }
+      case "skills.content": return { ...availableSkills().find(skill => skill.name === call.input.name), content: "Original local instructions" };
+      case "skills.user.list": return { items: userSkills, total: userSkills.length };
+      case "skills.user.content": return { ...userSkills.find(skill => skill.id === call.input.id), content: "User instructions",
+        files: [{ path: "SKILL.md", size: 17 }], file: "SKILL.md", binary: false, truncated: false };
+      case "skills.user.delete": {
+        const index = userSkills.findIndex(skill => skill.id === call.input.id);
+        if (index < 0 || call.input.permanent !== true) throw new Error("Invalid deletion");
+        userSkills.splice(index, 1);
+        return { id: call.input.id, deleted: true };
+      }
       case "commands.list": return { items: [] };
       case "sessions.file.open": return (async () => { await gate(call.operation); return { opened: true }; })();
       case "sessions.file.reveal": return (async () => { await gate(call.operation); return { revealed: true }; })();
