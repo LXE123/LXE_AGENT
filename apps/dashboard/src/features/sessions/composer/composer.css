@@ -389,106 +389,131 @@
   stroke: var(--danger);
 }
 
-.ui-popover.conversation-context-panel { width: min(268px, calc(100vw - 52px)); }
+.ui-popover.conversation-context-panel { width: min(336px, calc(100vw - 52px)); }
 
 .conversation-context-content {
-  display: grid;
-  gap: var(--space-8);
-  font-size: var(--font-size-caption);
+  padding: var(--space-10) var(--space-12) var(--space-8);
+  font-size: var(--font-size-small);
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--text-soft);
+  line-height: var(--line-height-ui);
+  text-align: start;
+}
+
+.conversation-context-content h3 {
+  margin: 0 0 var(--space-12);
+  font-size: inherit;
+  font-weight: var(--font-weight-semibold);
+  color: var(--text);
 }
 
 .conversation-context-panel-head {
   display: flex;
   align-items: baseline;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-8);
-  color: var(--text-soft);
-  font-weight: var(--font-weight-semibold);
+  gap: var(--space-4);
 }
 
 .conversation-context-panel-head strong {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--space-4);
   color: var(--text);
-  font-variant-numeric: tabular-nums;
+  font-weight: var(--font-weight-medium);
 }
 
-.conversation-context-panel-head em {
-  color: var(--text-soft);
-  font-style: normal;
-  font-weight: var(--font-weight-semibold);
-}
+.conversation-context-content [data-part="used"],
+.conversation-context-content [data-part="builtin_tools"] { --part-color: var(--chart-blue); }
+.conversation-context-content [data-part="system_prompt"] { --part-color: var(--chart-orange); }
+.conversation-context-content [data-part="mcp_tools"] { --part-color: var(--chart-teal); }
+.conversation-context-content [data-part="workspace_instructions"] { --part-color: var(--chart-gold); }
+.conversation-context-content [data-part="skills"] { --part-color: var(--chart-violet); }
+.conversation-context-content [data-part="mcp_directory"] { --part-color: var(--chart-slate); }
+.conversation-context-content [data-part="messages"] { --part-color: var(--chart-pink); }
+.conversation-context-content [data-part="tool_results"] { --part-color: var(--chart-cyan); }
+.conversation-context-content [data-part="reserved"] { --part-color: var(--text-disabled); }
+.conversation-context-content [data-part="available"],
+.conversation-context-content [data-part="free"] { --part-color: var(--fill-strong); }
 
 .conversation-context-bar {
-  overflow: hidden;
-  height: 5px;
-  border-radius: var(--radius-xs);
-  background: var(--fill);
-}
-
-.conversation-context-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: var(--radius-xs);
-  background: var(--accent);
-}
-
-.conversation-context-rows {
-  display: grid;
-  margin: 0;
-  gap: var(--space-4);
-}
-
-.conversation-context-rows > div {
   display: flex;
+  overflow: hidden;
+  height: 7px;
+  margin: var(--space-8) 0 var(--space-10);
+  border-radius: var(--radius-xs);
+}
+
+.conversation-context-bar:empty { background: var(--fill-strong); }
+.conversation-context-bar > span { flex-basis: 0; background: var(--part-color); }
+.conversation-context-bar [data-dim] { opacity: .4; }
+
+.conversation-context-content :is(dl, dd) { margin: 0; }
+.conversation-context-content dd { text-align: end; }
+.conversation-context-rows > div {
+  display: grid;
+  grid-template-columns: 1fr auto 3.9em;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-12);
+  gap: var(--space-10);
+  min-height: 28px;
 }
 
 .conversation-context-rows dt {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: var(--space-6);
-  color: var(--text-soft);
+  gap: var(--space-10);
+  overflow-wrap: anywhere;
 }
 
-.conversation-context-rows dd {
-  margin: 0;
-  color: var(--text-soft);
-  font-variant-numeric: tabular-nums;
+.conversation-context-rows dt i {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: calc(var(--radius-xs) / 2);
+  background: var(--part-color);
 }
 
-.conversation-context-swatch {
-  width: 7px;
-  height: 7px;
-  flex: 0 0 auto;
-  border-radius: var(--radius-xs);
-}
-
-.conversation-context-swatch.used {
-  background: var(--accent);
-}
-
-.conversation-context-swatch.free {
-  background: var(--fill);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-
-.conversation-context-section {
-  margin-top: var(--space-2);
+.conversation-context-rows dd:last-child { color: var(--text); }
+.conversation-context-content .conversation-context-rows + .conversation-context-rows,
+.conversation-context-cache {
+  margin-top: var(--space-8);
   padding-top: var(--space-8);
   border-top: 1px solid var(--border);
-  color: var(--text-soft);
+}
+
+.conversation-context-cache summary,
+.conversation-context-rows > div {
+  margin-inline: calc(-1 * var(--space-6));
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-sm);
+}
+
+.conversation-context-cache summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--text);
+  min-height: 32px;
+  cursor: pointer;
+  font-weight: var(--font-weight-medium);
+}
+
+.conversation-context-cache summary:hover,
+.conversation-context-rows > div:is(:hover, :focus-within) { background: var(--fill); color: var(--text); }
+.conversation-context-cache summary svg { flex: none; color: var(--text-soft); }
+.conversation-context-cache[open] summary svg { transform: rotate(90deg); }
+.conversation-context-cache strong {
+  margin-inline-start: auto;
   font-weight: var(--font-weight-semibold);
 }
 
-.conversation-context-panel small {
-  color: var(--text-muted);
-  font-size: var(--font-size-caption);
-  line-height: var(--line-height-ui);
+.conversation-context-cache dl > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 24px;
 }
+
+.conversation-context-cache dl > div:is(:first-child, :last-child) { color: var(--text); }
+.conversation-context-cache dl > div:not(:first-child, :last-child) { padding-inline-start: var(--space-16); }
 
 /* Model and thinking controls */
 .ui-menu.conversation-model-menu { width: min(320px, calc(100vw - 52px)); }

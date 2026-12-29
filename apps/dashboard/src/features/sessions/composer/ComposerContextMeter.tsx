@@ -1,9 +1,14 @@
 import React, { useEffect, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { contextCategories, validContextBreakdown, type ContextDisplayUsage } from "@lxe/protocol/context-display";
 import type { DesktopConversationActivityPayload, ModelPayload, SessionDetailPayload } from "../../../api/payloads";
-import { formatCompactNumber, formatNumber } from "../../../shared/format";
 import { useUiText } from "../../../shared/i18n";
+import { ICON } from "../../../shared/icon-size";
+import { formatCacheHitRate, totalInputTokens } from "../../../shared/token-usage";
+import { useExitPresence } from "../../../shared/ui/use-exit-presence";
 import { Popover } from "../../../shared/ui/popover";
 import { Tooltip } from "../../../shared/ui/tooltip";
+import { UsageNumber } from "../../../shared/ui/usage-number";
 import { selectContextDisplay } from "../context-display";
 
 const CONTEXT_RING_RADIUS = 8;
@@ -21,8 +26,10 @@ export function ComposerContextMeter({
   const t = useUiText();
   const [open, setOpen] = useState(false);
   const panelId = React.useId();
+  const panel = useExitPresence<HTMLDivElement>(open);
   const [trigger, setTrigger] = useState<HTMLButtonElement | null>(null);
-  const { metrics, usage, restored } = selectContextDisplay(activity, detail);
+  const display = selectContextDisplay(activity, detail);
+  const { metrics } = display;
   const total = metrics?.context_window_tokens
     || Math.max(0, Math.trunc(currentModel?.capabilities?.context_window_tokens ?? 0));
 
@@ -31,20 +38,13 @@ export function ComposerContextMeter({
   }, [total]);
 
   const used = metrics ? Math.min(total, metrics.context_tokens) : 0;
-  const free = total - used;
   const ratio = total > 0 ? used / total : 0;
   const percent = metrics ? `${(ratio * 100).toFixed(ratio > 0 && ratio < 0.1 ? 1 : 0)}%` : t.conversation.contextMeter.noData;
   const label = t.conversation.contextMeter.trigger(percent);
-  const rows: { key: string; label: string; value: number | null }[] = [
-    { key: "fresh", label: t.conversation.contextMeter.freshInput, value: usage?.input_tokens ?? null },
-    { key: "cache-read", label: t.conversation.contextMeter.cacheRead, value: usage?.cache_read_input_tokens ?? null },
-    { key: "cache-write", label: t.conversation.contextMeter.cacheWrite, value: usage?.cache_creation_input_tokens ?? null },
-    { key: "output", label: t.conversation.contextMeter.output, value: usage?.output_tokens ?? null },
-  ];
 
   return (
     <div className="conversation-context-meter">
-      <Tooltip content={metrics?.context_source ? `${t.conversation.contextMeter[metrics.context_source]} · ${percent}` : label}>
+      <Tooltip content={open ? null : label}>
         <button
           aria-expanded={open}
           aria-haspopup="dialog"
@@ -70,44 +70,71 @@ export function ComposerContextMeter({
           </svg>
         </button>
       </Tooltip>
-      <Popover id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
+      <Popover ref={panel.ref} id={panelId} open={open} onOpenChange={setOpen} anchor={trigger} placement="top-end"
         aria-label={t.conversation.contextMeter.title} className="conversation-context-panel" role="dialog">
-        <div className="conversation-context-content">
-          <div className="conversation-context-panel-head">
-            <span>{t.conversation.contextMeter.title}</span>
-            <strong>
-              {t.conversation.contextMeter.ratio(metrics ? formatCompactNumber(used) : "—", total > 0 ? formatCompactNumber(total) : "—")}
-              <em>{percent}</em>
-            </strong>
-          </div>
-          <div aria-hidden className="conversation-context-bar">
-            <span style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-          </div>
-          <dl className="conversation-context-rows">
-            <div>
-              <dt><i aria-hidden className="conversation-context-swatch used" />{t.conversation.contextMeter.used}</dt>
-              <dd>{metrics ? formatNumber(used) : "—"}</dd>
-            </div>
-            <div>
-              <dt><i aria-hidden className="conversation-context-swatch free" />{t.conversation.contextMeter.free}</dt>
-              <dd>{metrics ? formatNumber(free) : "—"}</dd>
-            </div>
-          </dl>
-          <div className="conversation-context-section">{restored ? t.conversation.contextMeter.latestTurnUsage : t.conversation.contextMeter.turnUsage}</div>
-          <dl className="conversation-context-rows">
-            {rows.map((row) => (
-              <div key={row.key}>
-                <dt>{row.label}</dt>
-                <dd>{row.value === null ? "—" : formatNumber(row.value)}</dd>
-              </div>
-            ))}
-          </dl>
-          <small>{t.conversation.contextMeter.turnUsageHint}</small>
-          <small>
-            {metrics?.context_source ? t.conversation.contextMeter[metrics.context_source] : metrics ? t.conversation.contextMeter.snapshotHint : t.conversation.contextMeter.noData}
-          </small>
-        </div>
+        {panel.present && <ContextDetails {...display} total={total} used={used} percent={percent} />}
       </Popover>
     </div>
+  );
+}
+
+type Segment = typeof contextCategories[number] | "used" | "free" | "reserved" | "available";
+type Part = { key: Segment; value: number | null };
+
+function ContextDetails({ metrics, usage, restored, total, used, percent }: ReturnType<typeof selectContextDisplay> & {
+  total: number; used: number; percent: string;
+}) {
+  const t = useUiText().conversation.contextMeter;
+  const [highlight, setHighlight] = useState<Segment | null>(null);
+  const parts = metrics?.context_breakdown;
+  const groups: Part[][] = validContextBreakdown(parts, used, total)
+    ? [contextCategories.map(key => ({ key, value: parts[key] })),
+      [{ key: "reserved", value: parts.reserved }, { key: "available", value: total - used - parts.reserved }]]
+    : [[{ key: "used", value: metrics ? used : null }, { key: "free", value: metrics ? total - used : null }]];
+  return (
+    <div className="conversation-context-content">
+      <h3>{t.title}</h3>
+      <div className="conversation-context-panel-head">
+        <strong>{metrics ? t.usedPercent(percent) : t.noData}</strong>
+        <span><UsageNumber value={metrics ? used : null} /> / <UsageNumber value={total || null} /></span>
+      </div>
+      <div aria-hidden className="conversation-context-bar">
+        {groups.flat().map(({ key, value }) => value ? <span key={key} data-part={key}
+          data-dim={highlight !== null && highlight !== key || undefined} style={{ flexGrow: value }} /> : null)}
+      </div>
+      {groups.map((rows, index) => (
+        <dl className="conversation-context-rows" key={index} aria-label={index === 0 && parts ? t.breakdown : undefined}>
+          {rows.map(({ key, value }) => (
+            <div key={key} data-part={key} onPointerEnter={() => setHighlight(key)} onPointerLeave={() => setHighlight(null)}
+              onFocus={() => setHighlight(key)} onBlur={() => setHighlight(null)}>
+              <dt><i aria-hidden />{t[key]}</dt>
+              <dd><UsageNumber value={value} /></dd>
+              <dd>{value === null || !total ? "—" : `${(value / total * 100).toFixed(1)}%`}</dd>
+            </div>
+          ))}
+        </dl>
+      ))}
+      <TurnCache usage={usage} restored={restored} />
+    </div>
+  );
+}
+
+function TurnCache({ usage, restored }: { usage: ContextDisplayUsage | null; restored: boolean }) {
+  const t = useUiText().conversation.contextMeter;
+  return (
+    <details className="conversation-context-cache">
+      <summary>
+        {restored ? t.latestCache : t.turnCache}
+        <ChevronRight aria-hidden size={ICON.sm} />
+        <strong>{usage ? formatCacheHitRate(usage) : "—"}</strong>
+      </summary>
+      <dl>
+        <div><dt>{t.totalInput}</dt><dd><UsageNumber value={usage ? totalInputTokens(usage) : null} /></dd></div>
+        <div><dt>{t.cacheRead}</dt><dd><UsageNumber value={usage?.cache_read_input_tokens ?? null} /></dd></div>
+        <div><dt>{t.cacheWrite}</dt><dd><UsageNumber value={usage?.cache_creation_input_tokens ?? null} /></dd></div>
+        <div><dt>{t.freshInput}</dt><dd><UsageNumber value={usage?.input_tokens ?? null} /></dd></div>
+        <div><dt>{t.output}</dt><dd><UsageNumber value={usage?.output_tokens ?? null} /></dd></div>
+      </dl>
+    </details>
   );
 }

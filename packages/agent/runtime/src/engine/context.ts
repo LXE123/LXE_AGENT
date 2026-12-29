@@ -1,7 +1,7 @@
 import { directoryRevisions, directoryUpdateText, latestPromptState, toolDeclarationBatches } from "./prompt-state";
 import { omitImageData } from "../messages/image-content";
-import { latestContextAnchor, measureContext } from "./context-meter";
-import type { JsonObject, JsonValue } from "@lxe/protocol";
+import { fitContextBreakdown, latestContextAnchor, measureContext } from "./context-meter";
+import type { ContextBreakdown, JsonObject, JsonValue } from "@lxe/protocol";
 import { isAbsolute } from "node:path";
 import { createLogger } from "@lxe/core";
 import type {
@@ -201,20 +201,67 @@ export function requestContextTokenEstimate(
   toolSchemas: readonly ToolSchema[] = [],
   capabilities?: ContextPipelineOptions["promptCapabilities"],
 ): number {
+  return estimateRequest(systemPrompt, messages, toolSchemas, capabilities).tokens;
+}
+
+interface ContextSections {
+  skills: number;
+  workspaceInstructions: number;
+  directory: string | undefined;
+  isMcpTool(name: string): boolean;
+  additionalTokens: number;
+}
+
+function estimateRequest(
+  systemPrompt: string, messages: readonly RuntimeMessage[], toolSchemas: readonly ToolSchema[],
+  capabilities?: ContextPipelineOptions["promptCapabilities"], sections?: ContextSections,
+) {
   // systemPrompt already includes the latest directory; account for its earlier versions on the wire.
   const directories = capabilities?.midConvo ? directoryRevisions(messages, capabilities.currentMcpDirectory) : [];
   const directoryTokens = directories.length > 1
     ? estimateTokens(directories[0]!.directory) - estimateTokens(directories.at(-1)!.directory)
       + directories.slice(1).reduce((sum, revision) => sum + estimateTokens(directoryUpdateText(revision.directory)), 0) : 0;
   const batches = capabilities?.inlineTools ? toolDeclarationBatches(messages, [...toolSchemas]) : undefined;
-  const toolTokens = batches ? estimateTokens(batches.initial) +
-    Array.from(batches.updates.values()).reduce((sum, batch) => sum + estimateTokens(batch), 0) : estimateTokens(toolSchemas);
-  return estimateTokens(systemPrompt) + directoryTokens + toolTokens +
-    messages.reduce((total, message) => total + estimateTokens(
-      message.role === "compactionSummary"
-        ? { role: "user", content: compactionSummaryProviderText(message.summary) }
-        : { role: message.role, content: message.content },
-    ), 0);
+  const systemTokens = estimateTokens(systemPrompt) + directoryTokens;
+  const parts: ContextBreakdown | undefined = sections && {
+    system_prompt: 0, workspace_instructions: sections.workspaceInstructions, skills: sections.skills,
+    mcp_directory: Math.max(0, estimateTokens(sections.directory) + directoryTokens),
+    builtin_tools: 0, mcp_tools: 0, messages: 0, tool_results: 0, reserved: 0,
+  };
+  if (parts) parts.system_prompt = Math.max(0, systemTokens - parts.workspace_instructions - parts.skills - parts.mcp_directory);
+  let tokens = systemTokens;
+  for (const batch of batches ? [batches.initial, ...batches.updates.values()] : [toolSchemas]) {
+    const size = estimateTokens(batch);
+    tokens += size;
+    if (!parts || !sections) continue;
+    if (!batch.length) {
+      parts.system_prompt += size; // Empty array framing, no tool definitions.
+      continue;
+    }
+    const mcp = batch.filter(tool => sections.isMcpTool(tool.name));
+    const mcpTokens = mcp.length === batch.length ? size : mcp.length ? estimateTokens(mcp) : 0;
+    parts.mcp_tools += mcpTokens;
+    parts.builtin_tools += size - mcpTokens;
+  }
+  // Attribute each message while it is being measured, without a second pass over history or images.
+  for (const message of messages) {
+    const size = estimateTokens(message.role === "compactionSummary"
+      ? { role: "user", content: compactionSummaryProviderText(message.summary) }
+      : { role: message.role, content: message.content });
+    tokens += size;
+    if (!parts) continue;
+    if (message.role === "tool") parts.tool_results += size;
+    else if (message.role === "system" || (message.role === "user" && message.environmentContext)) parts.system_prompt += size;
+    else if (message.role === "user" && message.runtimeContextKind === "skill_invocation") parts.skills += size;
+    else if (message.role === "user" && message.skillPrefixLength) {
+      const first = typeof message.content === "string" ? message.content : message.content[0];
+      const prefix = typeof first === "string" ? first.slice(0, message.skillPrefixLength) : first;
+      const skillTokens = Math.min(size, estimateTokens(prefix));
+      parts.skills += skillTokens;
+      parts.messages += size - skillTokens;
+    } else parts.messages += size;
+  }
+  return { tokens, parts };
 }
 
 const cleanBlock = (raw: unknown, role: RuntimeMessage["role"]): JsonObject | undefined => {
@@ -831,8 +878,18 @@ export interface ContextPipelineOptions {
 }
 
 export class ContextPipeline {
-  measure(system: string, messages: RuntimeMessage[], tools: ToolSchema[], fingerprint?: string) {
-    return measureContext(messages, requestContextTokenEstimate(system, messages, tools, this.options.promptCapabilities), fingerprint, this.contextWindowTokens);
+  measure(system: string, messages: RuntimeMessage[], tools: ToolSchema[], fingerprint?: string, sections?: ContextSections) {
+    const { tokens, parts } = estimateRequest(system, messages, tools, this.options.promptCapabilities, sections);
+    const measurement = measureContext(messages, tokens, fingerprint, this.contextWindowTokens);
+    if (parts && sections) {
+      measurement.breakdown = fitContextBreakdown(parts, measurement, this.preCallLimit(sections.additionalTokens));
+    }
+    return measurement;
+  }
+
+  private preCallLimit(additionalTokens: number) {
+    return Math.min(this.hardLimitTokens - additionalTokens,
+      Math.max(1, Math.trunc(this.contextWindowTokens * this.preCallThreshold) - additionalTokens));
   }
   private readonly logger = createLogger("runtime.context");
   private readonly contextWindowTokens: number;
@@ -878,9 +935,7 @@ export class ContextPipeline {
     const beforeTokens = this.measure(params.systemPrompt, messages, params.toolSchemas, params.contextFingerprint).tokens;
     const additionalTokens = Math.max(0, params.additionalContextTokens ?? 0);
     const hardLimit = this.hardLimitTokens - additionalTokens;
-    const triggerLimit = trigger === "pre_call"
-      ? Math.min(hardLimit, Math.max(1, Math.trunc(this.contextWindowTokens * this.preCallThreshold) - additionalTokens))
-      : hardLimit;
+    const triggerLimit = trigger === "pre_call" ? this.preCallLimit(additionalTokens) : hardLimit;
     if (trigger !== "overflow" && beforeTokens <= triggerLimit) {
       return {
         messages,

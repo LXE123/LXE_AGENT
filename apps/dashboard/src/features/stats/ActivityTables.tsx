@@ -5,8 +5,8 @@ import { ICON } from "../../shared/icon-size";
 import { ProviderBrandMark } from "../../shared/ui/provider-brand-mark";
 import { Table } from "../../shared/ui/table";
 import { Tooltip } from "../../shared/ui/tooltip";
-import { formatCacheHitRate, sumTokenCounts, tokenFields, type TokenCounts } from "./token-usage";
-import { UsageNumber } from "./UsageNumber";
+import { UsageNumber } from "../../shared/ui/usage-number";
+import { formatCacheHitRate, sumTokenCounts, tokenFields, type TokenCounts } from "../../shared/token-usage";
 
 function TokenCells({ counts }: { counts: TokenCounts }) {
   return <>

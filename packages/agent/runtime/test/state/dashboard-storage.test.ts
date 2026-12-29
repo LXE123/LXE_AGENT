@@ -616,6 +616,10 @@ test("context display survives store restart, preserves capacity and never chang
   const snapshot = {
     version:1 as const,turn_id:"t",updated_at:Date.now(),model:"old-model",context_window_tokens:1000000,
     context_tokens:12345,context_source:"usage_calibrated" as const,
+    context_breakdown: {
+      builtin_tools: 100, system_prompt: 200, mcp_tools: 0, workspace_instructions: 0,
+      skills: 0, mcp_directory: 0, messages: 12045, tool_results: 0, reserved: 100000,
+    },
     input_tokens:500,output_tokens:50,cache_read_input_tokens:10000,cache_creation_input_tokens:0,
   };
   await store.saveContextDisplay("s",epoch!,snapshot);
@@ -634,7 +638,8 @@ test("context display survives store restart, preserves capacity and never chang
   expect(await store.beginContextDisplay("s",snapshot.updated_at-1)).toBeUndefined();
   const newEpoch=await store.beginContextDisplay("s",snapshot.updated_at+1);
   expect(newEpoch).not.toBe(epoch);
-  await store.saveContextDisplay("s",newEpoch!,{...snapshot,context_tokens:0});
+  const { context_breakdown: _parts, ...legacy } = snapshot;
+  await store.saveContextDisplay("s",newEpoch!,{...legacy,context_tokens:0});
   expect((await store.sessionDetail("s",{limit:10}))?.context_display).toMatchObject({context_tokens:0});
   await store.deleteSession("s");
   await store.saveContextDisplay("s",newEpoch!,snapshot);

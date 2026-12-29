@@ -34,7 +34,7 @@ import {
 import { assertWorkspaceAvailable, createLogger, type Logger } from "@lxe/core";
 import {
   AtomicRuntimeProviderManager,
-  buildSystemPrompt,
+  buildSystemPromptParts,
   configureRuntimeWireTracing,
   createRuntimeProvider,
   DeepSeekFilesService,
@@ -344,7 +344,7 @@ export function createAgentRuntimeHost(
       ? { onManagedLlmAuthenticationFailure: options.onManagedLlmAuthenticationFailure }
       : {}),
     userSkillsRoot: options.userSkillsRoot,
-    systemPrompt: (context) => buildSystemPrompt({
+    systemPrompt: (context) => buildSystemPromptParts({
       workspace: context.workspace,
       platform: context.platform,
       provider: context.provider,

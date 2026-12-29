@@ -97,9 +97,12 @@ function promptStateMetadata(value: unknown): Pick<RuntimeConversationMessage, "
   return Object.keys(result).length ? { promptState: result } : {};
 }
 
-const runtimeContextMetadata = (value: unknown): Pick<RuntimeConversationMessage, "runtimeContextKind"> => {
-  const source = value as { role?: unknown; runtimeContextKind?: unknown; message_id?: unknown; client_message_id?: unknown };
-  return source.role === "user" && (source.runtimeContextKind === "turn_aborted" || source.runtimeContextKind === "skill_invocation")
+const runtimeContextMetadata = (value: unknown): Pick<RuntimeConversationMessage, "runtimeContextKind" | "skillPrefixLength"> => {
+  const source = object(value);
+  if (source.role !== "user") return {};
+  const length = source.skillPrefixLength;
+  if (typeof length === "number" && Number.isSafeInteger(length) && length > 0) return { skillPrefixLength: length };
+  return (source.runtimeContextKind === "turn_aborted" || source.runtimeContextKind === "skill_invocation")
     && !text(source.message_id) && !text(source.client_message_id)
     ? { runtimeContextKind: source.runtimeContextKind } : {};
 };

@@ -800,6 +800,51 @@ async function runSuite({ suite, profile, url, partition, nativeFocus = false, c
         await js("behavior.drop()"); await settle();
         assert.deepEqual((await state()).calls.filter(call => !call.operation.includes(".")), [{ operation: "dropFiles", input: ["fixture.txt"] }], "drop listener is exercised after recovery");
       });
+      await step("context breakdown reconciles with capacity, localizes counts and separates turn cache", async () => {
+        const snapshot = {
+          version: 1, turn_id: "turn", updated_at: 1, model: "fixture", context_source: "usage_calibrated",
+          context_tokens: 99559, context_window_tokens: 272000, input_tokens: 9, output_tokens: 4184,
+          cache_read_input_tokens: 236548, cache_creation_input_tokens: 7434,
+        };
+        const breakdown = { builtin_tools:11900, system_prompt:3270, mcp_tools:6100, workspace_instructions:3700,
+            skills:5320, mcp_directory:780, messages:22600, tool_results:45889, reserved:27200 };
+        await js(`behavior.mountComposer({contextDisplay:${JSON.stringify({...snapshot, context_breakdown:breakdown})}})`);
+        await click(".conversation-context-trigger");
+        assert.equal(await js(`[...document.querySelectorAll('.ui-tooltip')].some(el =>
+          el.textContent === document.querySelector('.conversation-context-trigger').getAttribute('aria-label'))`), false,
+          "the trigger hint must not cover the open cache row");
+        const text = selector => js(`[...document.querySelectorAll('.conversation-context-panel:popover-open ${selector}')].map(el => el.textContent)`);
+        assert.deepEqual(await text(".conversation-context-panel-head > *"), ["37% used", "99.56K / 272K"]);
+        assert.deepEqual(await text(".conversation-context-rows dd:first-of-type"),
+          ["11.9K", "3.27K", "6.1K", "3.7K", "5.32K", "780", "22.6K", "45.89K", "27.2K", "145.24K"]);
+        assert.equal(await js("document.querySelector('.conversation-context-cache').open"), false);
+        assert.deepEqual(await text("summary strong"), ["96.95%"]);
+        await js("behavior.composerLanguage('zh')");
+        assert.deepEqual(await text(".conversation-context-panel-head > *"), ["已用 37%", "9.96万 / 27.2万"]);
+        assert.deepEqual(await text(".conversation-context-rows dd:first-of-type"),
+          ["1.19万", "3,270", "6,100", "3,700", "5,320", "780", "2.26万", "4.59万", "2.72万", "14.52万"]);
+        assert.deepEqual(await text(".conversation-context-rows dd:last-child"),
+          ["4.4%", "1.2%", "2.2%", "1.4%", "2.0%", "0.3%", "8.3%", "16.9%", "10.0%", "53.4%"]);
+        assert.equal(await js(`[...document.querySelectorAll('.conversation-context-bar span')]
+          .reduce((sum, el) => sum + Number(el.style.flexGrow), 0)`), 272000);
+        await click(".conversation-context-cache summary");
+        assert.equal(await js("document.querySelector('.conversation-context-cache').open"), true);
+        assert.deepEqual(await js(`[...new Set([...document.querySelectorAll(
+          '.conversation-context-content :is(h3, strong, dt, dd, summary, .usage-count)'
+        )].map(el => getComputedStyle(el).fontSize))]`), ["12px"]);
+        assert.deepEqual(await text(".conversation-context-cache dd"), ["24.4万", "23.65万", "7,434", "9", "4,184"]);
+        assert.deepEqual(await js(`[...document.querySelectorAll('.conversation-context-content [aria-describedby]')]
+          .map(el => document.getElementById(el.getAttribute('aria-describedby')).textContent)`),
+          ["99,559", "272,000", "11,900", "22,600", "45,889", "27,200", "145,241", "243,991", "236,548"]);
+        await js(`behavior.updateComposer({contextDisplay:${JSON.stringify({...snapshot,cache_read_input_tokens:0})}})`);
+        assert.deepEqual(await text(".conversation-context-rows dd:first-of-type"), ["9.96万", "17.24万"]);
+        assert.deepEqual(await text("summary strong"), ["0%"]);
+        await js("behavior.updateComposer({contextDisplay:null})");
+        assert.deepEqual(await text(".conversation-context-panel-head > *"), ["暂无数据", "— / 100万"]);
+        assert.deepEqual(await text("summary strong"), ["—"]);
+        await click(".conversation-context-trigger");
+        await waitFor("!document.querySelector('.conversation-context-content')", "release context rows and tooltips after fade");
+      });
     } else if (suite === "references") {
       await load();
       const mod = process.platform === "darwin" ? "meta" : "control";

@@ -206,6 +206,26 @@
       },
       "title": "ToolDisplayBlock"
     },
+    "ContextBreakdown": {
+      "title": "ContextBreakdown",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "builtin_tools", "system_prompt", "mcp_tools", "workspace_instructions", "skills",
+        "mcp_directory", "messages", "tool_results", "reserved"
+      ],
+      "properties": {
+        "builtin_tools": { "type": "integer", "minimum": 0 },
+        "system_prompt": { "type": "integer", "minimum": 0 },
+        "mcp_tools": { "type": "integer", "minimum": 0 },
+        "workspace_instructions": { "type": "integer", "minimum": 0 },
+        "skills": { "type": "integer", "minimum": 0 },
+        "mcp_directory": { "type": "integer", "minimum": 0 },
+        "messages": { "type": "integer", "minimum": 0 },
+        "tool_results": { "type": "integer", "minimum": 0 },
+        "reserved": { "type": "integer", "minimum": 0 }
+      }
+    },
     "DisplayMetrics": {
       "type": "object",
       "additionalProperties": false,
@@ -254,6 +274,9 @@
         "context_tokens": {
           "type": "integer",
           "minimum": 0
+        },
+        "context_breakdown": {
+          "$ref": "common.schema.json#/$defs/ContextBreakdown"
         },
         "context_source": {
           "enum": [

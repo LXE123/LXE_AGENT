@@ -32,7 +32,7 @@ export function groupInvokedSkillMessages(messages: readonly RuntimeMessage[]): 
       continue;
     }
     const prefix = skills.join("\n\n");
-    grouped.push({ ...request, content: typeof request.content === "string"
+    grouped.push({ ...request, skillPrefixLength: prefix.length, content: typeof request.content === "string"
       ? `${prefix}\n\n${request.content}`
       : [{ type: "text", text: prefix }, ...request.content] });
   }

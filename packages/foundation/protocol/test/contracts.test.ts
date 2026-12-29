@@ -131,6 +131,13 @@ describe("protocol contracts", () => {
       ],
     };
     expect(validateDesktopStreamBatchRequest(batch)).toBe(true);
+    const parts = { builtin_tools: 1, system_prompt: 2, mcp_tools: 0, workspace_instructions: 3, skills: 0,
+      mcp_directory: 0, messages: 10, tool_results: 1, reserved: 20 };
+    const withParts = (context_breakdown: unknown) => ({ ...batch, mutations: [{ ...batch.mutations[2],
+      display_metrics: { ...validEmitRequest.display_metrics, context_breakdown } }] });
+    expect(validateDesktopStreamBatchRequest(withParts(parts))).toBe(true);
+    expect(validateDesktopStreamBatchRequest(withParts({ ...parts, skills: -1 }))).toBe(false);
+    expect(validateDesktopStreamBatchRequest(withParts({ ...parts, prompt: "private" }))).toBe(false);
     expect(validateDesktopStreamBatchRequest({ ...batch, response_route_id: "" })).toBe(false);
     expect(validateDesktopStreamBatchRequest({ ...batch, seq: 0 })).toBe(false);
     expect(validateDesktopStreamBatchRequest({ ...batch, mutations: [] })).toBe(false);

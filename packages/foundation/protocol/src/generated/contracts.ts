@@ -1,5 +1,5 @@
 /** Generated from protocol/schemas. DO NOT EDIT. Run bun run protocol:generate.
- * Schema SHA-256: d6fd1645a36e686134f0b3019ba6e134ce1153a965faab5161fe6867656eae1a
+ * Schema SHA-256: ffb00755738a522bbb1969bf8f5175af5db6ce33f6c50b7a1e55448573465faa
  */
 
 export type ProtocolContracts =
@@ -260,8 +260,20 @@ export type DisplayMetrics = {
   cache_read_input_tokens: number;
   cache_creation_input_tokens: number;
   context_tokens: number;
+  context_breakdown?: ContextBreakdown;
   context_source?: "estimated" | "usage_calibrated";
   context_window_tokens: number;
+};
+export type ContextBreakdown = {
+  builtin_tools: number;
+  system_prompt: number;
+  mcp_tools: number;
+  workspace_instructions: number;
+  skills: number;
+  mcp_directory: number;
+  messages: number;
+  tool_results: number;
+  reserved: number;
 };
 export type DesktopStreamBatchRequest = {
   session_id: string;

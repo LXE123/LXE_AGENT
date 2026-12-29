@@ -67,6 +67,8 @@ export interface PromptState {
 export interface RuntimeConversationMessage {
   promptState?: PromptState;
   invoked_skills?: string[];
+  /** Length of the injected Skill prefix in a grouped user message, for display accounting only. */
+  skillPrefixLength?: number;
   runtimeContextKind?: "turn_aborted" | "skill_invocation";
   contextTokenAnchor?: import("./context-meter").ContextTokenAnchor;
   message_id?: string;

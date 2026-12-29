@@ -113,7 +113,7 @@ export interface TypeScriptAgentRuntimeOptions {
   approvalAvailable?: boolean;
   userSkillsRoot?: string;
   mcpServerDirectory?: (context: SystemPromptContext) => string;
-  systemPrompt: string | ((context: SystemPromptContext) => string);
+  systemPrompt: string | ((context: SystemPromptContext) => string | ReturnType<typeof import("./system-prompt").buildSystemPromptParts>);
   /** Defaults to unlimited steps; a finite limit reserves the last step for a tool-free reply. */
   maxSteps?: number;
   contextWindowTokens?: number;
@@ -379,6 +379,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           model: descriptor?.model ?? this.options.display?.model ?? "",
           context_tokens: measurement.tokens, context_window_tokens: measurement.contextWindowTokens,
           context_source: measurement.source,
+          ...(measurement.breakdown && { context_breakdown: measurement.breakdown }),
           input_tokens: inputTokens, output_tokens: outputTokens,
           cache_read_input_tokens: cacheReadTokens, cache_creation_input_tokens: cacheCreationTokens,
         });
@@ -507,11 +508,19 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         workspace,
         ...(workspaceLease ? { workspaceSnapshot: workspaceLease.snapshot } : {}),
       };
-      const baseSystem = typeof this.options.systemPrompt === "function"
+      const prompt = typeof this.options.systemPrompt === "function"
         ? this.options.systemPrompt(systemPromptContext)
         : this.options.systemPrompt;
+      const baseSystem = typeof prompt === "string" ? prompt : prompt.text;
       const readMcpDirectory = () => sessionTools?.mcpServerDirectory() ?? this.options.mcpServerDirectory?.(systemPromptContext);
       let directory = readMcpDirectory();
+      const sections = {
+        skills: typeof prompt === "string" ? 0 : estimateTokens(prompt.skills),
+        workspaceInstructions: typeof prompt === "string" ? 0 : estimateTokens(prompt.workspaceInstructions),
+        isMcpTool: (name: string) => tools.definition(name)?.source === "mcp",
+        get directory() { return directory; },
+        additionalTokens: 0,
+      };
       let systemPrompt = withMcpDirectory(baseSystem, directory);
       const fingerprintFor = (toolSchemas: ReturnType<typeof toolExposure.schemas>, isLastStep: boolean) => contextFingerprint({
           provider: systemPromptContext.provider, model: systemPromptContext.model,
@@ -568,7 +577,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
       messages = groupInvokedSkillMessages([...messages, userMessage, ...instructions]);
       const firstTools = !inlineTools && (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1 ? [] : toolExposure.schemas();
       const initialMeasurement = contextPipeline.measure(systemPrompt, cleanCanonicalMessages(messages), firstTools,
-        fingerprintFor(firstTools, (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1));
+        fingerprintFor(firstTools, (this.options.maxSteps ?? DEFAULT_MAX_STEPS) <= 1), sections);
       observer.start({
         measurement: initialMeasurement,
         jobKind: job.job_kind,
@@ -631,7 +640,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
           fingerprint = fingerprintFor(toolSchemas, isLastStep);
         };
         const updateContext = async () => {
-          const measurement = contextPipeline.measure(systemPrompt, messages, toolSchemas, fingerprint);
+          const measurement = contextPipeline.measure(systemPrompt, messages, toolSchemas, fingerprint, sections);
           observer.measurement(measurement);
           await saveDisplay(measurement);
           await finalAnswerStreamer?.updateContext(measurement);
@@ -648,6 +657,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
         const prepareRequestContext = async () => {
           let snapshot = await captureCurrentEnvironment();
           let environment = environmentMessage(snapshot);
+          sections.additionalTokens = estimateTokens({ role: environment.role, content: environment.content });
           const prepared = await contextPipeline.prepare({
             sessionId: job.session_id,
             messages,
@@ -658,7 +668,7 @@ export class TypeScriptAgentRuntime implements AgentRuntime {
             trigger: "pre_call",
             onCompactionStart: () => finalAnswerStreamer?.startCompactingContext(),
             contextFingerprint: fingerprint,
-            additionalContextTokens: estimateTokens({ role: environment.role, content: environment.content }),
+            additionalContextTokens: sections.additionalTokens,
           });
           accountContext(prepared);
           observer.context(prepared);

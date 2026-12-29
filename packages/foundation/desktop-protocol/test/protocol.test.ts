@@ -162,8 +162,12 @@ describe("desktop agent protocol", () => {
           output_tokens: 0,
           cache_read_input_tokens: 0,
           cache_creation_input_tokens: 0,
-          context_tokens: 0,
+          context_tokens: context_source === "usage_calibrated" ? 25 : 0,
           context_window_tokens: 100,
+          ...(context_source === "usage_calibrated" ? { context_breakdown: {
+            builtin_tools: 0, system_prompt: 5, mcp_tools: 0, workspace_instructions: 0,
+            skills: 0, mcp_directory: 0, messages: 20, tool_results: 0, reserved: 10,
+          } } : {}),
           ...(context_source === undefined ? {} : { context_source }),
         },
       }],
