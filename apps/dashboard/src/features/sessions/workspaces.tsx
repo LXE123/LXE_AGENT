@@ -11,7 +11,6 @@ import { useUiText } from "../../shared/i18n";
 import { SessionsIndex } from "./view";
 import type { ConversationDisplaySnapshot } from "./display-controller";
 import "./workspaces.css";
-import { WorkspaceOpenButton } from "../workspace-apps/WorkspaceOpenButton";
 import { directoryName, UNGROUPED_WORKSPACE, workspaceGroups, workspaceLabel, type SessionWorkspace } from "./workspace-state";
 import { WorkspaceActionsMenu, WorkspaceDeleteDialog, WorkspaceRenameDialog } from "./workspace-actions";
 import { isContextMenuKey, useRowMenuPointer, type RowMenuTarget } from "./row-menu";
@@ -155,8 +154,8 @@ export function WorkspacesIndex(props: WorkspaceIndexProps) {
   </div>;
 }
 
-export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDirectory, editable, disabled, onChange, onChoose }: {
-  directory: string; workspaceId: string | null; workspaces: SessionWorkspace[]; defaultDirectory: string; editable: boolean; disabled: boolean;
+export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDirectory, disabled, onChange, onChoose }: {
+  directory: string; workspaceId: string | null; workspaces: SessionWorkspace[]; defaultDirectory: string; disabled: boolean;
   onChange: (id: string) => void; onChoose: () => Promise<void>;
 }) {
   const t = useUiText();
@@ -169,11 +168,6 @@ export function WorkspaceControl({ directory, workspaceId, workspaces, defaultDi
     setError("");
     try { await action(); } catch (cause) { setError(queryError(cause)); }
   };
-  if (!editable) {
-    return <div className="conversation-workspace is-readonly">
-      <WorkspaceOpenButton directory={directory} />
-    </div>;
-  }
   const label = current ? workspaceLabel(current.directory, groups, defaultDirectory, t.workspaces.defaultName)
     : directory ? `${directoryName(directory)} · ${t.workspaces.ungrouped}` : t.workspaces.choose;
   return <div className="conversation-workspace">

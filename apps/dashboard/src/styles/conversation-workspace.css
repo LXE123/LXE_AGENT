@@ -47,6 +47,12 @@
   display: flex;
   min-width: 0;
   align-items: center;
+  gap: var(--space-4);
+}
+
+.conversation-title-menu {
+  min-width: min(196px, calc(100vw - var(--space-16)));
+  max-width: min(320px, calc(100vw - var(--space-16)));
 }
 
 .conversation-header-actions {
@@ -58,6 +64,7 @@
 
 /* Match the regular weight of titles in the session list. */
 .conversation-header-copy h2 {
+  min-width: 0;
   overflow: hidden;
   color: var(--text);
   font-size: var(--font-size-ui);

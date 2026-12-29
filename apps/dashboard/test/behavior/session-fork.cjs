@@ -5,8 +5,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
   await load("?app=1&workspaces=1&section=sessions&forkFixture=1");
   const parent = '.workspace-group[data-workspace-directory="/fixture/default"] .session-index-open';
   const footer = '.answer-footer button[aria-haspopup="menu"]';
-  const header = '.conversation-header-actions .message-meta-action[aria-haspopup="menu"]';
-  const action = '.conversation-fork-menu:popover-open [role="menuitem"]';
+  const header = '.conversation-header-copy .conversation-title-trigger';
+  const action = '.conversation-title-menu:popover-open > [role="menuitem"]';
   const title = name => waitFor("document.querySelector('.conversation-header h2')?.textContent === " + JSON.stringify(name), name);
   const forkCalls = async () => (await state()).calls.filter(call => call.operation === "sessions.fork");
   await waitFor("Boolean(document.querySelector(" + JSON.stringify(parent) + "))", "parent session");
@@ -26,7 +26,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     assert.ok(bounds.time.left >= bounds.more.right && bounds.time.left - bounds.more.right <= 10, "time follows both actions");
     assert.ok(Math.abs(bounds.more.left - bounds.menu.left) <= 1 && bounds.more.top - bounds.menu.bottom >= 0
       && bounds.more.top - bounds.menu.bottom <= 8, "reply menu opens just above its trigger");
-    await click(action);
+    await click('.conversation-fork-menu:popover-open [role="menuitem"]');
     await title("Default chat(1)");
     assert.deepEqual((await forkCalls()).at(-1).input, { session_id: "Default chat", turn_id: "one" });
     assert.equal(await js("document.querySelector('.reference-editor').textContent"), "");
@@ -38,16 +38,29 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     await click('[data-session-id="Default chat"] .session-index-open');
     await title("Default chat");
     assert.equal((await state()).calls.some(call => call.operation === "sessions.detail" && call.input.message_turn_id), false);
-    await waitFor("document.querySelector(" + JSON.stringify(header) + ")?.disabled === false", "available header branch");
+    await waitFor("document.querySelector(" + JSON.stringify(header) + ")?.disabled === false", "available header menu");
+    assert.ok(await js(`(() => {
+      const title = document.querySelector('.conversation-header h2').getBoundingClientRect();
+      const trigger = document.querySelector('${header}').getBoundingClientRect();
+      return trigger.left >= title.right && trigger.left - title.right <= 6 &&
+        !document.querySelector('.conversation-header .workspace-open-split, .conversation-header-actions [aria-haspopup=menu]');
+    })()`), "one menu next to the title replaces both right-hand controls");
     assert.equal(await js(`(() => { const style = getComputedStyle(document.querySelector('${header}'));
       return style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.borderTopColor === 'rgba(0, 0, 0, 0)'; })()`), true,
       "the idle titlebar action has no surrounding box");
     await click(header);
     await waitFor("Boolean(document.querySelector(" + JSON.stringify(action) + "))", "header menu open");
     assert.ok(await js(`(() => { const b = document.querySelector('${header}').getBoundingClientRect();
-      const m = document.querySelector('.conversation-fork-menu:popover-open').getBoundingClientRect();
-      return m.top >= b.bottom && m.top - b.bottom <= 8 && Math.abs(b.right - m.right) <= 1; })()`),
+      const m = document.querySelector('.conversation-title-menu:popover-open').getBoundingClientRect();
+      return m.top >= b.bottom && m.top - b.bottom <= 8 && Math.abs(b.left - m.left) <= 1; })()`),
       "titlebar menu opens below and stays aligned to the trigger");
+    if (process.env.LXE_FORK_SCREENSHOTS) {
+      const fs = require('node:fs'), path = require('node:path');
+      await js("Promise.all(document.querySelector('.conversation-title-menu').getAnimations().map(a => a.finished))");
+      await settle();
+      fs.mkdirSync(process.env.LXE_FORK_SCREENSHOTS, { recursive: true });
+      fs.writeFileSync(path.join(process.env.LXE_FORK_SCREENSHOTS, 'title-menu.png'), (await win.webContents.capturePage()).toPNG());
+    }
     await click(action);
     await title("Default chat(2)");
     assert.deepEqual((await forkCalls()).at(-1).input, { session_id: "Default chat" });
@@ -162,7 +175,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
   });
   await step("running work disables the header and sidebar fork while completed history remains available", async () => {
     await js("behavior.busySession('Branch 5')");
-    await waitFor("document.querySelector(" + JSON.stringify(header) + ")?.disabled", "busy header");
+    await click(header);
+    await waitFor("document.querySelector(" + JSON.stringify(action) + ")?.disabled", "busy header fork");
+    assert.equal(await js("document.querySelector('.conversation-title-menu [aria-haspopup=menu]').disabled"), false);
+    await key("Escape");
     assert.equal(await js("document.querySelector(" + JSON.stringify(footer) + ")?.disabled"), false);
     await click('[data-session-id="Branch 5"] .session-index-actions');
     assert.equal(await js("Array.from(document.querySelectorAll('.session-actions-menu [role=menuitem]')).find(b=>/Create branch|创建分支/.test(b.textContent))?.disabled"), true);

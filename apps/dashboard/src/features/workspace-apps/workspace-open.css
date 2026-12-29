@@ -11,5 +11,4 @@
 .workspace-open-split .workspace-open-part:disabled { opacity:.5; cursor:default }
 .workspace-open-split img { width:16px; height:16px; object-fit:contain; flex-shrink:0 }
 .workspace-open-menu { min-width:min(180px,calc(100vw - var(--space-16))); max-width:min(320px,calc(100vw - var(--space-16))) }
-.conversation-workspace.is-readonly { display:flex; align-items:center }
 .workspace-open-failure { margin:var(--space-6) }

@@ -4,11 +4,11 @@ import { useUiText } from "../../shared/i18n";
 import { IconButton } from "../../shared/ui/button";
 import { Menu, MenuItem, useMenu } from "../../shared/ui/menu";
 
-export function ForkMenu({ disabled, onFork, placement = "header" }: {
-  disabled: boolean; onFork: () => void; placement?: "header" | "reply";
+export function ForkMenu({ disabled, onFork }: {
+  disabled: boolean; onFork: () => void;
 }) {
   const t = useUiText();
-  const { triggerProps, menuProps } = useMenu({ placement: placement === "header" ? "bottom-end" : "top-start" });
+  const { triggerProps, menuProps } = useMenu({ placement: "top-start" });
   return <>
     <IconButton {...triggerProps} size="sm" icon={MoreHorizontal} className="message-meta-action"
       disabled={disabled} label={t.sessions.forkMenu} />

@@ -1,6 +1,6 @@
 import { createContext, isValidElement, useCallback, useContext, useId, useImperativeHandle, useLayoutEffect, useRef, useState,
   type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from "react";
-import { Check, type LucideIcon } from "lucide-react";
+import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import { ICON } from "../icon-size";
 import { Popover, type Placement, type PopoverProps } from "./popover";
 import "./menu.css";
@@ -44,12 +44,14 @@ const SelectContext = createContext<(action: () => void) => void>(action => acti
 
 function enabledItems(menu: HTMLElement) {
   return [...menu.querySelectorAll<HTMLElement>('[role^="menuitem"], button, summary')].filter(item =>
-    !item.matches(':disabled, [aria-disabled="true"]') && !item.closest("[inert]") && item.checkVisibility({ visibilityProperty: true }));
+    item.closest('[role="menu"]') === menu && !item.matches(':disabled, [aria-disabled="true"]')
+    && !item.closest("[inert]") && item.checkVisibility({ visibilityProperty: true }));
 }
 
 export function Menu({ label, className, children, open, onOpenChange, anchor, focusTarget = anchor,
   focusLast = false, wrapLabels = false, ref, ...props }: MenuProps) {
   const menu = useRef<HTMLDivElement>(null);
+  const selectParent = useContext(SelectContext);
   useImperativeHandle(ref, () => menu.current!, []);
   useLayoutEffect(() => {
     if (open && anchor) enabledItems(menu.current!).at(focusLast ? -1 : 0)?.focus();
@@ -57,7 +59,7 @@ export function Menu({ label, className, children, open, onOpenChange, anchor, f
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Tab") { onOpenChange(false); return; }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    if (event.defaultPrevented || !["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const items = enabledItems(event.currentTarget);
     const current = items.indexOf(document.activeElement as HTMLElement);
@@ -72,7 +74,7 @@ export function Menu({ label, className, children, open, onOpenChange, anchor, f
     if (menu.current?.matches(":popover-open")) menu.current.hidePopover();
     focusTarget?.focus({ preventScroll: true });
     onOpenChange(false);
-    action();
+    selectParent(action);
   }
 
   return <Popover {...props} anchor={anchor} focusTarget={focusTarget} open={open} onOpenChange={onOpenChange}
@@ -80,6 +82,33 @@ export function Menu({ label, className, children, open, onOpenChange, anchor, f
     className={["ui-menu", className].filter(Boolean).join(" ")} onKeyDown={navigate}>
     <SelectContext.Provider value={select}>{children}</SelectContext.Provider>
   </Popover>;
+}
+
+export function MenuSubmenu({ label, title, className, disabled, children }: {
+  label: string; title?: string; className?: string; disabled?: boolean; children: ReactNode;
+}) {
+  const { triggerProps, menuProps, open, setOpen } = useMenu({ placement: "right-start" });
+  const closeTimer = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => () => window.clearTimeout(closeTimer.current), []);
+
+  return <div role="none"
+    onPointerEnter={event => {
+      window.clearTimeout(closeTimer.current);
+      if (!disabled && event.pointerType === "mouse") setOpen(true);
+    }}
+    onPointerLeave={event => {
+      if (event.pointerType === "mouse") closeTimer.current = window.setTimeout(() => setOpen(false), 180);
+    }}
+    onKeyDown={event => {
+      window.clearTimeout(closeTimer.current);
+      if (event.key === "ArrowLeft" && open) {
+        event.preventDefault();
+        setOpen(false);
+      }
+    }}>
+    <Item submenu={triggerProps} disabled={disabled} title={title} onSelect={() => setOpen(true)}>{label}</Item>
+    {open && <Menu {...menuProps} className={className} label={label}>{children}</Menu>}
+  </div>;
 }
 
 interface MenuItemProps {
@@ -94,12 +123,19 @@ interface MenuItemProps {
   className?: string;
 }
 
-function Item({ icon: Icon, tone = "default", disabled, onSelect, children, title, className, checked, detail, description }:
-  MenuItemProps & { checked?: boolean }) {
+function Item({ icon: Icon, tone = "default", disabled, onSelect, children, title, className, checked, detail, description, submenu }:
+  MenuItemProps & { checked?: boolean; submenu?: ReturnType<typeof useMenu>["triggerProps"] }) {
   const select = useContext(SelectContext);
-  return <button type="button" role={checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={checked}
+  return <button {...submenu} type="button" role={checked === undefined ? "menuitem" : "menuitemradio"} aria-checked={checked}
     className={["ui-menu-item", className].filter(Boolean).join(" ")} data-tone={tone} title={title}
-    tabIndex={-1} disabled={disabled} onClick={() => select(onSelect)}>
+    tabIndex={-1} disabled={disabled}
+    onKeyDown={submenu ? event => {
+      if (event.key === "ArrowRight") { event.preventDefault(); onSelect(); }
+    } : undefined}
+    onClick={event => {
+      if (submenu) { event.preventDefault(); onSelect(); }
+      else select(onSelect);
+    }}>
     {Icon && (isValidElement(Icon) ? Icon : <Icon aria-hidden="true" size={ICON.sm} />)}
     <span className="ui-menu-item-copy">
       <span className="ui-menu-item-text">{children}</span>
@@ -107,6 +143,7 @@ function Item({ icon: Icon, tone = "default", disabled, onSelect, children, titl
     </span>
     {detail != null && <span className="ui-menu-item-detail">{detail}</span>}
     {checked && <Check aria-hidden="true" size={ICON.sm} />}
+    {submenu && <ChevronRight aria-hidden="true" size={ICON.sm} />}
   </button>;
 }
 

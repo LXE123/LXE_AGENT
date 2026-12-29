@@ -21,7 +21,7 @@ import { SessionsIndex } from "./SessionsIndex";
 import { ConversationComposer } from "./composer/ConversationComposer";
 import { composerMode } from "./composer/composer-state";
 import { UnifiedConversationRow } from "./ConversationRows";
-import { ForkMenu } from "./ForkMenu";
+import { ConversationTitleMenu } from "./ConversationTitleMenu";
 import { SelectionQuote } from "./SelectionQuote";
 import type { ComposerQuoteAction } from "./composer-quotes";
 import type { ConversationDisplaySnapshot } from "./display-controller";
@@ -152,12 +152,14 @@ export function SessionDetailView({
             would create another row in the native title bar. */}
         <div className="conversation-header-copy">
           <h2 title={title}>{title}</h2>
+          {!newConversation && session && <ConversationTitleMenu key={session.session_id}
+            title={title} directory={session.workspace.directory}
+            forkDisabled={!runtimeReady || !!forking || !detail?.has_forkable_turn
+              || !!activity?.active || !!activity?.queued.length || pendingMessages.some(item => !item.error)}
+            onFork={onFork} />}
         </div>
         <div className="conversation-header-actions">
-          {showStart ? null : workspaceControl}
-          {!newConversation && onFork && <ForkMenu disabled={!runtimeReady || !!forking || !detail?.has_forkable_turn
-            || !!activity?.active || !!activity?.queued.length || pendingMessages.some(item => !item.error)}
-            onFork={() => onFork()} />}
+          {newConversation && !showStart && workspaceControl}
           <PreviewHeaderActions />
         </div>
       </header></AppCaption>
