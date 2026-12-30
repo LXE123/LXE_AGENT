@@ -55,6 +55,7 @@
     "office:prepare": "bun scripts/prepare-office-runtime.ts"
   },
   "devDependencies": {
+    "@napi-rs/canvas": "1.0.9",
     "typescript": "7.0.2",
     "cos-nodejs-sdk-v5": "3.0.0"
   },

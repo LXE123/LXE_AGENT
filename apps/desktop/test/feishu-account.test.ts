@@ -91,8 +91,12 @@ test("avatars are optional, loaded separately without credentials, and scoped to
     downloads.push([url, options]);
     return avatarResponse();
   });
+  const changes: Array<string | undefined> = [];
+  account.onProfileDidChange(() => changes.push(account.cloudProfile().avatar_id));
   const first = await account.current();
   expect(first?.avatar_id).toBeString();
+  await account.refreshProfile();
+  expect(changes).toEqual([first?.avatar_id]);
   expect(first).not.toHaveProperty("avatar_url");
   expect(readFileSync(file).includes(avatarUrl)).toBe(false);
   expect(await account.avatar(avatarUrl)).toBeNull();
@@ -111,6 +115,7 @@ test("avatars are optional, loaded separately without credentials, and scoped to
   avatar_url = undefined;
   expect(await account.current()).toEqual({ ...profile, offline: false });
   expect(await account.avatar(updated!.avatar_id)).toBeNull();
+  expect(changes).toEqual([first?.avatar_id, updated?.avatar_id, undefined]);
   expect(downloads).toHaveLength(1);
 });
 
@@ -169,8 +174,8 @@ test("role refreshes update the encrypted profile and notify only profile listen
   const roles: string[] = [];
   let sessionChanges = 0;
   account.onDidChange(() => { sessionChanges++; });
-  const unsubscribe = account.onProfileDidChange(() => roles.push(account.webRole()));
-  expect(account.webRole()).toBe("member");
+  const unsubscribe = account.onProfileDidChange(() => roles.push(account.cloudProfile().role));
+  expect(account.cloudProfile().role).toBe("member");
   expect(await account.current()).not.toHaveProperty("role");
   role = "admin";
   const [updated] = await Promise.all([account.current(), account.refreshProfile()]);
@@ -188,7 +193,7 @@ test("role refreshes update the encrypted profile and notify only profile listen
   await account.refreshProfile();
   role = "unknown";
   expect(await account.current()).not.toHaveProperty("role");
-  expect(account.webRole()).toBe("member");
+  expect(account.cloudProfile().role).toBe("member");
   expect(roles).toEqual(["admin", "member"]);
   expect(sessionChanges).toBe(0);
 });
@@ -200,17 +205,17 @@ test("destination refreshes persist canonical lists and notify only on changed p
     Response.json({ ...profile, web_destinations: destinations }));
   const changes: (string[] | undefined)[] = [];
   let sessionChanges = 0;
-  account.onProfileDidChange(() => changes.push(account.webDestinations()));
+  account.onProfileDidChange(() => changes.push(account.cloudProfile().web_destinations));
   account.onDidChange(() => { sessionChanges++; });
-  expect(account.webDestinations()).toBeUndefined();
+  expect(account.cloudProfile().web_destinations).toBeUndefined();
   expect(await account.current()).not.toHaveProperty("web_destinations");
 
   const canonical = ["agent_dashboard", "erp_dashboard", "admin_dashboard"];
   destinations = ["admin_dashboard", "erp_dashboard", "unknown", 1, "agent_dashboard", "erp_dashboard"];
   expect((await account.current())?.web_destinations).toEqual(canonical);
   expect(JSON.parse(storage.decryptString(readFileSync(file))).profile.web_destinations).toEqual(canonical);
-  account.webDestinations()!.pop();
-  expect(account.webDestinations()).toEqual(canonical);
+  account.cloudProfile().web_destinations!.pop();
+  expect(account.cloudProfile().web_destinations).toEqual(canonical);
   destinations = canonical;
   await account.refreshProfile();
 
@@ -232,16 +237,16 @@ test("background refresh preserves an offline admin and drops web access on expi
   const account = new FeishuAccount(credential, async () => {}, async () => new Response(null, { status }));
   credential.save(token);
   await account.refreshProfile();
-  expect(account.webRole()).toBe("member");
+  expect(account.cloudProfile().role).toBe("member");
   credential.save(token, admin);
   await account.refreshProfile();
-  expect(account.webRole()).toBe("admin");
-  expect(account.webDestinations()).toEqual(["admin_dashboard"]);
+  expect(account.cloudProfile().role).toBe("admin");
+  expect(account.cloudProfile().web_destinations).toEqual(["admin_dashboard"]);
   status = 401;
   await account.refreshProfile();
   expect(account.isExpired()).toBe(true);
-  expect(account.webRole()).toBe("member");
-  expect(account.webDestinations()).toEqual([]);
+  expect(account.cloudProfile().role).toBe("member");
+  expect(account.cloudProfile().web_destinations).toEqual([]);
   expect(await account.current()).toMatchObject({ role: "member", expired: true, web_destinations: [] });
 });
 

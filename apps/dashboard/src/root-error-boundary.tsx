@@ -2,7 +2,7 @@ import { Button } from "./shared/ui/button";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 
 import { UI_TEXT, initialLanguage } from "./shared/i18n";
-import { BrandMark } from "./shared/ui/brand-mark";
+import logo from "./assets/brand/lr.svg";
 
 interface DashboardRootErrorBoundaryProps {
   children: ReactNode;
@@ -22,7 +22,7 @@ export function RendererFailureView(): ReactNode {
     <main className="desktop-fatal desktop-window-frame" data-lxe-root-state="fatal" role="alert">
       <div aria-hidden className="desktop-window-drag-region" />
       <section className="desktop-fatal-card">
-        <div className="desktop-fatal-mark"><BrandMark title="LXE Agent" /></div>
+        <img className="desktop-fatal-mark" src={logo} alt="LXE Agent" />
         <h1>{t.title}</h1>
         <p>{t.description}</p>
         <Button variant="primary" className="desktop-fatal-reload" onClick={() => reloadDesktopRenderer()}>{t.reload}</Button>

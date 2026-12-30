@@ -1,4 +1,4 @@
-import type { DesktopCloudDestination } from "@lxe/desktop-protocol";
+import type { DesktopAccountProfile } from "@lxe/desktop-protocol";
 import { CloudContextError, type CloudContextQuery } from "./cloud-context";
 import { CloudHttpError, parseCloudError } from "./cloud-errors";
 import type { NativeCloudClient } from "./native-cloud-client";
@@ -13,8 +13,7 @@ export interface CloudAccount {
   sessionMode(): "account" | "device";
   activeToken(): string | null;
   isExpired(): boolean;
-  webRole?(): "member" | "admin";
-  webDestinations?(): DesktopCloudDestination[] | undefined;
+  cloudProfile?(): Pick<DesktopAccountProfile, "role" | "web_destinations" | "avatar_id">;
   refreshProfile?(): Promise<void>;
   markSessionExpired(expectedToken: string): void;
 }
