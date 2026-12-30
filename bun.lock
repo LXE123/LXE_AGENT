@@ -5,6 +5,7 @@
     "": {
       "name": "lxe-agent-workspace",
       "devDependencies": {
+        "@napi-rs/canvas": "1.0.9",
         "cos-nodejs-sdk-v5": "3.0.0",
         "typescript": "7.0.2",
       },

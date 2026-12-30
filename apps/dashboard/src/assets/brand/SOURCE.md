@@ -1,21 +1,21 @@
 # LXE Agent brand assets
 
-The application mark is a vermilion X (`#FF511C`) with a cream chevron and a four-point spark
-(`#FFFEF9`). The application icon has a transparent canvas. The sidebar, recovery page, installer
-and tray keep this identity when a user customizes the chat companion.
+The LR company logo in `lr.svg` is the editable source for the application icon, favicon and
+recovery screen. Its orange tile (#FD5D01), white monogram and wave were redrawn from the
+company PNG. Only the area outside the tile is transparent.
 
-After editing the geometry in `scripts/generate-brand-assets.py`, run
-`uv run --frozen python scripts/generate-brand-assets.py` at the repository root. It generates
+Run `bun scripts/generate-brand-assets.ts` from the repository root after editing the SVG.
+The script renders each size from the vector paths and writes
 
-- `apps/dashboard/src/shared/ui/brand-mark-geometry.ts` for the inline X, including the LXE wordmark
-- `lxe-agent-favicon.svg` for browser tabs
-- `apps/desktop/build/icon-mac.png` and `icon-win.png` at 1024 px
-- `apps/desktop/build/tray-win.ico` with a separate frame for each size
-- `apps/desktop/build/tray-macTemplate.png` and `@2x` with transparent eyes
-- `apps/agent-cli/src/assets/lxe-agent-logo.data-url.txt` for the OAuth callback page
+- `apps/desktop/build/icon-mac.png` and `icon-win.png` at 1024 px with platform-specific padding
+- `apps/desktop/build/tray-win.ico` with six full-color frames from 16 to 48 px
+- `apps/desktop/build/tray-macTemplate.png` and `@2x` with the letters and wave cut out
+- `apps/agent-cli/src/assets/lxe-agent-logo.data-url.txt` for the MCP OAuth callback page
 
-The small assets enlarge and separate the eyes to keep both legible.
-`shared/ui/brand-mark.tsx` holds the other five silhouettes and the interchangeable expressions.
+The LXE wordmark in onboarding and About uses the in-app companions. The X geometry lives in
+`shared/ui/brand-mark-geometry.ts`. The other five silhouettes and interchangeable expressions
+live in `shared/ui/brand-mark.tsx`. The sidebar shows the signed-in Feishu avatar when available
+and falls back to the animated X.
 Only the active companion and sidebar have idle gestures. They pause offscreen or while the
 document is hidden. The Animations setting in Appearance defaults to On. System follows the OS reduced motion preference. On and Off override it.
 

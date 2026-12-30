@@ -1,25 +1,14 @@
-import type { DesktopAccountProfile, DesktopCloudPermissionStatus, DesktopCloudState } from "@lxe/desktop-protocol";
+import type { DesktopCloudPermissionStatus, DesktopCloudState } from "@lxe/desktop-protocol";
 import { CloudOff, Monitor, RotateCcw, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
 import { useUiText } from "../shared/i18n";
 import { ICON } from "../shared/icon-size";
 import { Badge, type BadgeTone } from "../shared/ui/badge";
 import { Button } from "../shared/ui/button";
 import { Notice } from "../shared/ui/notice";
 import { Panel } from "../shared/ui/surface";
+import { AccountAvatar } from "./account-avatar";
 import type { CloudIdentity } from "./cloud-identity";
-import type { AccountBridge, useCloudAccount } from "./use-cloud-account";
-
-function AccountAvatar({ profile, load }: { profile: DesktopAccountProfile; load: AccountBridge["getAccountAvatar"] }) {
-  const [src, setSrc] = useState<string | null>(null);
-  useEffect(() => {
-    if (!profile.avatar_id) return;
-    let active = true;
-    void load(profile.avatar_id).catch(() => null).then(image => { if (active) setSrc(image); });
-    return () => { active = false; };
-  }, [profile, load]);
-  return src ? <img src={src} alt="" onError={() => setSrc(null)} /> : <UserRound size={ICON.lg} aria-hidden />;
-}
+import type { useCloudAccount } from "./use-cloud-account";
 
 const permissionTone: Record<DesktopCloudPermissionStatus, BadgeTone> = {
   pending_verification: "neutral", verified: "success", cached: "warning", unassigned: "neutral", denied: "danger", error: "danger",
@@ -71,8 +60,9 @@ export function CloudIdentityCard({ cloud, identity, account, busy, onRefresh, o
   return <Panel><div className="desktop-cloud-identity">
     <header className="device-permission-header">
       <span className="device-permission-icon">
-        {kind === "account" && !expired && profile
-          ? <AccountAvatar key={profile.avatar_id} profile={profile} load={account.getAccountAvatar} />
+        {kind === "account" && !expired && profile?.avatar_id
+          ? <AccountAvatar key={profile.avatar_id} id={profile.avatar_id} load={account.getAccountAvatar}
+              retryKey={profile} fallback={<Icon size={ICON.lg} aria-hidden />} />
           : <Icon size={ICON.lg} aria-hidden />}
       </span>
       <div className="desktop-account-identity">
