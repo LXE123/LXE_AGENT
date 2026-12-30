@@ -1,19 +1,21 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import {
-  BookOpen, BookOpenCheck, Boxes, Calculator, ChartColumn, Check, ChevronDown, ClipboardList, ExternalLink, FileSpreadsheet, FolderHeart, Handshake,
+  BookOpen, BookOpenCheck, Boxes, Calculator, ChartColumn, Check, ChevronDown, ClipboardList, ExternalLink, FolderHeart, Handshake,
   Layers, LayoutGrid, LibraryBig, List, ListChecks, Package, Palette, Ship, ShoppingCart, Store, Table, Truck, Upload, Warehouse, X,
   type LucideIcon,
 } from "lucide-react";
-import { TEAM_SKILLS_URL, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
+import { TEAM_SKILLS_URL, teamTagKey as tagKey, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
 import { navigationIcons } from "../../shared/navigation-icons";
 import { ICON } from "../../shared/icon-size";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Input, SearchInput, Select } from "../../shared/ui/field";
+import { Spreadsheet } from "../../shared/ui/file-type-icon";
 import { Popover } from "../../shared/ui/popover";
+import { Tooltip } from "../../shared/ui/tooltip";
 
 const icons = new Map<string, LucideIcon>(Object.entries({
-  spreadsheet: FileSpreadsheet, chart: ChartColumn, calculator: Calculator, table: Table, "list-checks": ListChecks,
+  spreadsheet: Spreadsheet, chart: ChartColumn, calculator: Calculator, table: Table, "list-checks": ListChecks,
   clipboard: ClipboardList, store: Store, "shopping-cart": ShoppingCart, warehouse: Warehouse, truck: Truck, ship: Ship,
   package: Package, boxes: Boxes, handshake: Handshake, palette: Palette, layers: Layers,
 }));
@@ -22,11 +24,18 @@ export function SkillMark({ item }: { item: TeamCatalogItem }) {
   return <span className="team-mark" data-color={item.iconColor}><Icon size={ICON.xl} strokeWidth={1.75} aria-hidden /></span>;
 }
 
+export function InputFormIcon() {
+  const label = useUiText().teamSkills.catalog.inputForm;
+  return <Tooltip content={label} placement="bottom">
+    <span className="team-input-form" role="img" aria-label={label}><ClipboardList size={ICON.sm} aria-hidden /></span>
+  </Tooltip>;
+}
+
 type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
 type Navigation = {
   query: TeamCatalogQuery;
   departments: TeamCatalogPage["departments"];
-  total?: number;
+  counts?: Partial<Record<TeamCatalogQuery["section"], number>>;
   onSelect(section: TeamCatalogQuery["section"], department: string | null): void;
 };
 
@@ -42,14 +51,40 @@ export function sectionName(query: TeamCatalogQuery, departments: Navigation["de
   return query.section === "all" ? copy.allSkills : copy[query.section];
 }
 
-function Destinations({ query, departments, total, onSelect }: Navigation) {
+export function CardDepartment({ departments, selected, onChange }: {
+  departments: TeamCatalogItem["departments"]; selected: string | null; onChange(id: string | null): void;
+}) {
+  const copy = useUiText().teamSkills.catalog;
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  if (departments.length <= 2) return <>{departments.filter(d => d.openId !== selected).map(d =>
+    <Button key={d.openId} size="sm" className="team-dept-badge" variant="tag" title={d.name} onClick={() => onChange(d.openId)}>
+      <span>{departmentName(d.name)}</span>
+    </Button>)}</>;
+  return <>
+    <Button ref={anchor} size="sm" className="team-dept-badge" variant="tag" aria-expanded={open}
+      aria-haspopup="dialog" title={departments.map(d => d.name).join(" · ")} onClick={() => setOpen(!open)}>
+      <span>{copy.multiDepartment}</span>
+    </Button>
+    {open && <Popover open anchor={anchor.current} onOpenChange={setOpen} className="team-department-menu" role="dialog" aria-label={copy.applicable}>
+      <div className="team-destinations">
+        {departments.map(d => <Button key={d.openId} className="team-destination" variant="ghost" title={d.name}
+          aria-pressed={d.openId === selected} trailingIcon={d.openId === selected ? Check : undefined} onClick={() => { setOpen(false); onChange(d.openId); }}>
+          <span>{departmentName(d.name)}</span>
+        </Button>)}
+      </div>
+    </Popover>}
+  </>;
+}
+
+function Destinations({ query, departments, counts, onSelect }: Navigation) {
   const copy = useUiText().teamSkills.catalog;
   return <nav className="team-destinations" aria-label={copy.title}>
     <div>
       {(["all", "installed", "updates"] as const).map(section =>
         <Button key={section} className="team-destination" size="lg" variant="ghost" aria-pressed={!query.department && query.section === section}
           onClick={() => onSelect(section, null)}><span>{section === "all" ? copy.allSkills : copy[section]}</span>
-          {section === "all" && total !== undefined && <small>{total}</small>}
+          {counts?.[section] !== undefined && <small className={section === "updates" && counts.updates ? "team-updates-count" : undefined}>{counts[section]}</small>}
         </Button>)}
     </div>
     {!!departments.length && <div>
@@ -100,7 +135,7 @@ export function CatalogSidebar({ partner, detail, onHome, ...navigation }: Shell
       {detail ? <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} onClick={onHome}>
         <strong>{copy.library}</strong>
       </Button> : <>
-        <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-expanded={expanded}
+        <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-current="page" aria-expanded={expanded}
           aria-controls={id} onClick={() => setExpanded(!expanded)}>
           <strong>{copy.library}</strong>
           {!expanded && (navigation.query.department || navigation.query.section !== "all") &&
@@ -142,7 +177,7 @@ function CompactNavigation(props: Navigation) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return <div className="team-compact">
-    <Button className="team-compact-trigger" ref={anchor} variant="ghost" aria-expanded={open} aria-haspopup="dialog" icon={BookOpen}
+    <Button className="team-compact-trigger" ref={anchor} variant="ghost" aria-current="page" aria-expanded={open} aria-haspopup="dialog" icon={BookOpen}
       trailingIcon={ChevronDown} onClick={() => setOpen(!open)}>
       <span>{copy.library}</span>
       {(props.query.department || props.query.section !== "all") && <small>{sectionName(props.query, props.departments, copy)}</small>}
@@ -153,6 +188,24 @@ function CompactNavigation(props: Navigation) {
   </div>;
 }
 
+function hasTag(value: string[], tag: string) {
+  const key = tagKey(tag);
+  return value.some(t => tagKey(t) === key);
+}
+const maxTags = 5;
+
+export function TagButton({ tag, value, onChange, location }: {
+  tag: string; value: string[]; onChange(tags: string[]): void; location: "card" | "toolbar" | "menu";
+}) {
+  const key = tagKey(tag);
+  const selected = hasTag(value, tag);
+  return <Button className="team-tag" variant={location === "card" ? "tag" : "ghost"} size="sm" aria-pressed={selected} title={tag}
+    trailingIcon={selected ? (location === "menu" ? Check : X) : undefined} disabled={value.length >= maxTags && !selected}
+    onClick={() => onChange(selected ? value.filter(t => tagKey(t) !== key) : [...value, tag])}>
+    <span>{tag}</span>
+  </Button>;
+}
+
 function TagFilter({ options, value, onChange }: {
   options: string[]; value: string[]; onChange(tags: string[]): void;
 }) {
@@ -161,20 +214,20 @@ function TagFilter({ options, value, onChange }: {
   const [search, setSearch] = useState("");
   const anchor = useRef<HTMLButtonElement>(null);
   if (!options.length && !value.length && !open) return null;
-  const full = value.length >= 5;
-  const matches = options.filter(tag => tag.toLowerCase().includes(search.trim().toLowerCase()));
-  function option(tag: string, menu: boolean) {
-    const selected = value.includes(tag);
-    return <Button key={tag} className="team-tag" variant="ghost" size="sm" aria-pressed={selected} title={tag}
-      trailingIcon={selected ? (menu ? Check : X) : undefined} disabled={full && !selected}
-      onClick={() => onChange(selected ? value.filter(t => t !== tag) : [...value, tag])}>
-      <span>{tag}</span>
-    </Button>;
+  const full = value.length >= maxTags;
+  const term = tagKey(search);
+  const matches = options.filter(tag => tagKey(tag).includes(term));
+  const suggestions = new Map(options.slice(0, 6).map(tag => [tagKey(tag), tag]));
+  for (const tag of value) {
+    const key = tagKey(tag);
+    if (!suggestions.has(key)) suggestions.set(key, tag);
   }
   return <div className="team-tag-filter" role="group" aria-label={copy.tag}>
     <Button variant="ghost" size="sm" aria-pressed={!value.length} onClick={() => onChange([])}>{copy.all}</Button>
-    {[...new Set([...options.slice(0, 6), ...value])].map(tag =>
-      <span className="team-suggestion" key={tag} data-selected={value.includes(tag)}>{option(tag, false)}</span>)}
+    {[...suggestions.values()].map(tag =>
+      <span className="team-suggestion" key={tag} data-selected={hasTag(value, tag)}>
+        <TagButton tag={tag} value={value} onChange={onChange} location="toolbar" />
+      </span>)}
     {(options.length > 2 || open) && <span className="team-more" data-extra={options.length > 6 || open}><Button ref={anchor} variant="ghost" size="sm" trailingIcon={ChevronDown}
       aria-haspopup="dialog" aria-expanded={open}
       onClick={() => { setSearch(""); setOpen(!open); }}>{copy.more}</Button></span>}
@@ -185,7 +238,8 @@ function TagFilter({ options, value, onChange }: {
         <Input type="search" placeholder={copy.findTag} aria-label={copy.findTag}
           value={search} onChange={event => setSearch(event.currentTarget.value)} />
         <small>{copy.tagSelection(value.length)}</small>
-        <div>{matches.map(tag => option(tag, true))}{!matches.length && <p>{copy.noTags}</p>}</div>
+        <div>{matches.map(tag => <TagButton key={tag} tag={tag} value={value} onChange={onChange} location="menu" />)}
+          {!matches.length && <p>{copy.noTags}</p>}</div>
       </div>
     </Popover>}
   </div>;

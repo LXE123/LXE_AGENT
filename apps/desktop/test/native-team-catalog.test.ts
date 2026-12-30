@@ -94,6 +94,45 @@ test("desktop queries only the account endpoint, returns a bounded projection pl
   } })).toEqual({ ...page, installed: { [id]: version } });
 });
 
+test("partner sidebar counts the full release index locally without fetching more cards or exposing off-page installations", async () => {
+  const releaseIndex = Array.from({ length: 125 }, (_, i) => ({
+    id: id.slice(0, -3) + String(i).padStart(3, "0"), version: "1.0.2",
+  }));
+  const rows = releaseIndex.slice(0, 24).map(release => ({ ...item, ...release }));
+  const calls: unknown[] = [];
+  const { catalog, changeRoute } = fixture(async (_, init) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return Response.json({ ...page, items: rows, total: releaseIndex.length, releaseIndex });
+  });
+  changeRoute("native");
+  const batches: number[] = [];
+  const host = { versions: async (ids: string[]) => {
+    batches.push(ids.length);
+    return Object.fromEntries(ids.map(key => [key, key === releaseIndex.at(-1)!.id ? "1.0.1" : "1.0.2"]));
+  } };
+  const result = await catalog.list(1, query, host);
+  expect(result.navigation?.counts).toEqual({ all: 125, installed: 125, updates: 1 });
+  expect(Object.keys(result.installed)).toHaveLength(24);
+  expect(result).not.toHaveProperty("releaseIndex");
+  expect(batches).toEqual([100, 25]);
+  expect(calls).toEqual([{ action: "list", q: "", department: null, page: 1, tags: [], sort: "smart" }]);
+  releaseIndex[124] = releaseIndex[0]!;
+  await expect(catalog.list(1, query, host)).rejects.toThrow("Invalid team catalog data");
+});
+
+test("catalog projects only a boolean input form indicator for the current release", async () => {
+  let flag: unknown = true;
+  const { catalog } = fixture(async () => Response.json({ ...page,
+    items: [{ ...item, hasInputForm: flag, files: ["SKILL.md"], ownerId: "other" }],
+  }));
+  for (flag of [true, false]) {
+    const result = await catalog.list(0, query, { versions: noLocal });
+    expect(result.items).toEqual([{ ...item, hasInputForm: flag }]);
+  }
+  flag = "false";
+  await expect(catalog.list(0, query, { versions: noLocal })).rejects.toThrow("Invalid team catalog data");
+});
+
 test("device-only and expired identities cannot use native distribution", async () => {
   let calls = 0;
   const { catalog, switchTo } = fixture(async () => { calls++; return new Response("private", { status: 401 }); });
@@ -163,9 +202,99 @@ test("local sections filter before slicing and never forward device inventory or
   const updates = await catalog.list(0, { ...input, section: "updates" }, host);
   expect(updates.items).toEqual([rows[25]!]);
   expect([updates.total, updates.page]).toEqual([1, 1]);
+  expect(updates.installed).toEqual({ [rows[25]!.id]: "1.0.1" });
   const installed = await catalog.list(0, { ...input, section: "installed" }, host);
   expect([installed.total, installed.page]).toEqual([25, 2]);
   expect(installed.items).toEqual([rows[25]!]);
+  expect(installed.installed).toEqual({ [rows[25]!.id]: "1.0.1" });
+});
+
+test("cached partner scans recount local versions and return only the displayed installations", async () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ ...item, version: "1.0.2",
+    id: id.slice(0, -2) + String(i).padStart(2, "0") }));
+  const requests: number[] = [];
+  const { catalog, changeRoute } = fixture(async (_, init) => {
+    const { page: n } = JSON.parse(String(init?.body));
+    requests.push(n);
+    return Response.json({ ...page, page: n, total: rows.length, items: rows.slice((n - 1) * 24, n * 24),
+      releaseIndex: n === 1 ? rows.map(({ id, version }) => ({ id, version })) : null });
+  });
+  changeRoute("native");
+  const local = new Map(rows.map(row => [row.id, row.version]));
+  local.set(rows[0]!.id, "1.0.1");
+  const host = { versions: async () => Object.fromEntries(local) };
+  const second = await catalog.list(1, { ...query, section: "installed", page: 2 }, host);
+  expect(second.navigation?.counts).toEqual({ all: 25, installed: 25, updates: 1 });
+  expect(second.installed).toEqual({ [rows[24]!.id]: "1.0.2" });
+  local.set(rows[0]!.id, "1.0.2");
+  local.delete(rows[24]!.id);
+  const updates = await catalog.list(1, { ...query, section: "updates" }, host);
+  expect(updates.navigation?.counts).toEqual({ all: 25, installed: 24, updates: 0 });
+  expect(updates.items).toEqual([]);
+  expect(updates.installed).toEqual({});
+  expect(requests).toEqual([1, 2]);
+});
+
+test("filtered partner refresh keeps the full navigation separate from matching installations", async () => {
+  const other = { ...item, id: id.slice(0, -1) + "2", name: "other" };
+  const requests: string[] = [];
+  const { catalog, changeRoute } = fixture(async (_, init) => {
+    const { q } = JSON.parse(String(init?.body));
+    requests.push(q);
+    return Response.json(q ? page : { ...page, items: [item, other], total: 2 });
+  });
+  changeRoute("native");
+  const host = { versions: async () => ({ [id]: version, [other.id]: version }) };
+  const input = { ...query, q: "test", section: "installed" as const };
+  const filtered = await catalog.list(1, input, host);
+  expect(filtered.navigation).toBeUndefined();
+  const refreshed = await catalog.list(1, { ...input, refresh: true }, host);
+  expect(refreshed.navigation?.counts).toEqual({ all: 2, installed: 2, updates: 0 });
+  expect(refreshed.installed).toEqual({ [id]: version });
+  const cached = await catalog.list(1, input, { versions: async () => ({ [other.id]: version }) });
+  expect(cached.navigation?.counts).toEqual({ all: 2, installed: 1, updates: 0 });
+  expect(cached.installed).toEqual({});
+  expect(requests).toEqual(["test", "test", ""]);
+});
+
+test("partner department counts and pages follow local installations and updates without reloading", async () => {
+  const sales = { openId: "od-catalog-sales", name: "Sales" };
+  const design = { openId: "od-catalog-design", name: "Design" };
+  const rows = Array.from({ length: 27 }, (_, i) => ({ ...item, id: id.slice(0, -2) + String(i).padStart(2, "0"),
+    version: "1.0.2", departments: i < 24 ? [sales] : i === 24 ? [sales, design] : [design], tags: [i < 24 ? "Data" : "Photo"] }));
+  const requests: unknown[] = [];
+  const { catalog, changeRoute } = fixture(async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    requests.push(body.department);
+    const results = body.department ? rows.filter(card => card.departments.some(d => d.openId === body.department)) : rows;
+    return Response.json({ ...page, page: body.page, total: results.length, tags: ["Data", "Photo"],
+      departments: [{ ...sales, count: 25 }, { ...design, count: 3 }], items: results.slice((body.page - 1) * 24, body.page * 24) });
+  });
+  changeRoute("native");
+  const host = { versions: async () => Object.fromEntries(rows.slice(0, 26).map((row, i) => [row.id, i === 24 ? "1.0.1" : "1.0.2"])) };
+  const input = { ...query, department: sales.openId, section: "installed" as const };
+  const second = await catalog.list(1, { ...input, page: 2 }, host);
+  expect(second.items).toEqual([rows[24]!]);
+  expect(second.departments.map(d => d.count)).toEqual([25, 2]);
+  const updates = await catalog.list(1, { ...input, department: design.openId, section: "updates" }, host);
+  expect(updates.items).toEqual([rows[24]!]);
+  expect(updates.departments.map(d => d.count)).toEqual([1, 1]);
+  expect(updates.tags).toEqual(["Photo"]);
+  const other = await catalog.list(1, { ...input, department: design.openId }, host);
+  expect(other.total).toBe(2);
+  expect(other.departments.map(d => d.count)).toEqual([25, 2]);
+  expect(other.navigation?.counts).toEqual({ all: 27, installed: 26, updates: 1 });
+  const tagged = await catalog.list(1, { ...input, tags: [" pHoTo "] }, host);
+  expect(tagged.tags).toEqual(["Data", "Photo"]);
+  expect(tagged.items).toEqual([rows[24]!]);
+  expect(tagged.installed).toEqual({ [rows[24]!.id]: "1.0.1" });
+  const combined = await catalog.list(1, { ...input, tags: ["Photo", "Data"] }, host);
+  expect(combined.items).toEqual([]);
+  expect(combined.tags).toEqual(["Data", "Photo"]);
+  expect(combined.installed).toEqual({});
+  expect(requests).toEqual([null, null]);
+  expect((await catalog.list(1, { ...query, department: design.openId }, host)).total).toBe(3);
+  expect(requests).toEqual([null, null, design.openId]);
 });
 
 test("a new search stops obsolete local scans before they read the next page", async () => {

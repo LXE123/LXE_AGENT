@@ -128,6 +128,18 @@
   font-family: var(--font-mono);
 }
 
+.numbered-code .code-line { display: block; position: relative; padding-left: 4.5em; min-height: 1.6em; }
+.numbered-code .code-line::before {
+  content: attr(data-line);
+  position: absolute;
+  left: 0;
+  width: 3.3em;
+  text-align: right;
+  color: var(--text-muted);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 /* highlight.js emits class names rather than inline colours, so the palette
    below is the app's own — it follows the theme instead of fighting it. */
 .hljs-comment,

@@ -9,7 +9,7 @@ type ButtonVariant = "primary" | "secondary" | "contrast" | "danger-soft" | "dan
 type ButtonSize = "sm" | "md" | "lg";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: ButtonVariant | "plain";
+  variant?: ButtonVariant | "plain" | "tag";
   size?: ButtonSize;
   icon?: LucideIcon;
   trailingIcon?: LucideIcon;

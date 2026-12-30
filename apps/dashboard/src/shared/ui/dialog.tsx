@@ -5,7 +5,7 @@ import { useUiText } from "../i18n";
 import { Button, IconButton } from "./button";
 import "./dialog.css";
 
-export type DialogSize = "sm" | "md" | "lg";
+export type DialogSize = "sm" | "md" | "lg" | "xl";
 
 type DialogProps = {
   open?: boolean;

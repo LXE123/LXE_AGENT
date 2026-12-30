@@ -10,7 +10,7 @@ import "./file-type-icon.css";
 
 // Leave the left edge open for the Office letter, even at the 14px tree size.
 const officePage = "M6 6v-.5A2.5 2.5 0 0 1 8.5 3H18a2.5 2.5 0 0 1 2.5 2.5v13A2.5 2.5 0 0 1 18 21H8.5A2.5 2.5 0 0 1 6 18.5V18";
-const Spreadsheet = createLucideIcon("spreadsheet", [
+export const Spreadsheet = createLucideIcon("spreadsheet", [
   ["path", { d: officePage, key: "page" }],
   ["path", { d: "M13 3v18M10.5 12h10M3 9.5l4.5 5m0-5-4.5 5", key: "grid" }],
 ]);

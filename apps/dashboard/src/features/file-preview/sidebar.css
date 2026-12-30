@@ -359,10 +359,7 @@
 .file-text-scroll { overflow:auto; flex:1; min-height:0; overflow-anchor:none }
 .file-markdown,.file-text { min-height:0 }
 .file-text pre { margin:0; font-size:var(--font-size-small); line-height:var(--line-height-read); overflow:visible; tab-size:4 }
-.file-text .numbered-code { display:block; counter-reset:line }
-.file-text .code-line { display:block; position:relative; padding-left:4.5em; min-height:1.6em }
 .file-text .file-target-line { background:var(--fill-selected); box-shadow:inset 2px 0 var(--accent) }
-.file-text .code-line::before { content:attr(data-line); position:absolute; left:0; width:3.3em; text-align:right; color:var(--text-muted); user-select:none; -webkit-user-select:none }
 .file-load-more { margin:var(--space-16) auto }
 .file-visual { flex:1; min-height:0; position:relative; display:flex; flex-direction:column }
 .file-image,.file-pdf { flex:1; min-height:0; height:100%; overflow:auto; padding:var(--space-16) var(--space-16) 64px; position:relative; overflow-anchor:none }

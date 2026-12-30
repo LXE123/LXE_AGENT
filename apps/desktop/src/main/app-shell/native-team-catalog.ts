@@ -2,13 +2,38 @@ import { randomUUID } from "node:crypto";
 import { writeFile, rename, unlink } from "node:fs/promises";
 import { readTeamZip } from "@lxe/desktop-protocol/team-zip";
 import {
-  parseTeamInstallTicket, validTeamSkillId, validTeamVersion, TEAM_CATALOG_REUSE_MS,
+  parseTeamInstallTicket, teamTagKey, validTeamSkillId, validTeamVersion, TEAM_CATALOG_REUSE_MS,
   type TeamSkillFile, type TeamSkillDetail, type TeamCatalogPage, type TeamCatalogQuery, type TeamCatalogSession, type TeamCatalogItem,
   type TeamDepartment, type TeamInstallResult, type TeamInstallTicket,
 } from "@lxe/desktop-protocol/team-skills";
 import { AccountCloudClient, type CloudAccount, type CloudFetch } from "../cloud/account-cloud-client";
 import type { FeishuAccount } from "../feishu-account";
 import { CloudHttpError } from "../cloud/cloud-errors";
+
+type Release = Pick<TeamCatalogItem, "id" | "version">;
+type CatalogResponse = Omit<TeamCatalogPage, "installed" | "navigation"> & { releaseIndex?: Release[] | null };
+
+function catalogIndex(data: CatalogResponse) {
+  const releases = data.releaseIndex ?? (data.items.length === data.total ? data.items : undefined);
+  if (!releases) return;
+  check(Array.isArray(releases) && releases.length === data.total);
+  const versions = new Map<string, string>();
+  for (const entry of releases) {
+    check(validTeamSkillId(entry?.id) && validTeamVersion(entry.version) && !versions.has(entry.id));
+    versions.set(entry.id, entry.version);
+  }
+  check(data.items.every(row => versions.get(row.id) === row.version));
+  const departments = data.departments.map(row => {
+    check(count(row.count));
+    return { ...department(row), count: row.count };
+  });
+  return { versions, departments };
+}
+
+function projectPage(directory: Omit<TeamCatalogPage, "installed">, installed: Record<string, string>): TeamCatalogPage {
+  const visible = directory.items.flatMap(({ id }) => installed[id] ? [[id, installed[id]]] : []);
+  return { ...directory, installed: Object.fromEntries(visible) };
+}
 
 type Host = {
   versions(ids: string[]): Promise<Record<string, string>>;
@@ -27,13 +52,18 @@ function department({ openId, name }: TeamDepartment) {
   return { openId, name };
 }
 function card(item: TeamCatalogItem): TeamCatalogItem {
-  const { id, name, displayName, description, version, tags, departments, icon, iconColor, downloadUsers, size, updatedAt } = item;
+  const { id, name, displayName, description, version, tags, departments, icon, iconColor, downloadUsers, size, updatedAt, hasInputForm } = item;
   check(validTeamSkillId(id) && validTeamVersion(version) && (displayName === null || typeof displayName === "string")
     && strings([name, description, icon, iconColor, updatedAt]) && strings(tags) && Array.isArray(departments)
+    && (hasInputForm === undefined || typeof hasInputForm === "boolean")
     && count(downloadUsers) && count(size) && Number.isFinite(Date.parse(updatedAt)));
   const group = item.departmentGroup;
   if (group) check(count(group.count) && (group.openId === null || typeof group.openId === "string"));
-  return { ...(group && { departmentGroup: { openId: group.openId, count: group.count } }), id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt };
+  return {
+    ...(group && { departmentGroup: { openId: group.openId, count: group.count } }),
+    ...(hasInputForm !== undefined && { hasInputForm }),
+    id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt,
+  };
 }
 
 /** No credentials, signed URLs or arbitrary upstream properties cross into the dashboard. */
@@ -44,6 +74,7 @@ export class NativeTeamCatalog {
   // Keep only the most recent complete scan. Never cache local versions, files or grants.
   private scan: undefined | {
     key: string; expires: number; directory: Omit<TeamCatalogPage, "installed">;
+    index: ReturnType<typeof catalogIndex>;
   };
   private controller = new AbortController();
 
@@ -118,18 +149,31 @@ export class NativeTeamCatalog {
     this.latestList?.abort();
     this.latestList = new AbortController();
     const signal = AbortSignal.any([this.controller.signal, this.latestList.signal]);
-    const load = async (page: number) => {
-      const data = await this.request(epoch, { action: "list", q, tags, department: filter, sort, page }, signal) as TeamCatalogPage;
+    const localSection = section !== "all";
+    const partner = this.session().partner;
+    // Keep the full set of tags for each local destination, even if the previous
+    // selection does not match. Tag and department changes can reuse one scan.
+    const localFilters = localSection && partner;
+    const departmentFilter = localFilters ? null : filter;
+    const remoteTags = localFilters ? [] : tags;
+    let index: ReturnType<typeof catalogIndex>;
+    const load = async (page: number, navigationOnly = false) => {
+      const selection = navigationOnly ? { q: "", tags: [], department: null } : { q, tags: remoteTags, department: departmentFilter };
+      const data = await this.request(epoch, { action: "list", ...selection, sort, page }, signal) as CatalogResponse;
       check(data && Array.isArray(data.items) && data.items.length <= 24 && strings(data.tags)
         && count(data.total) && count(data.page) && data.page > 0 && Array.isArray(data.departments));
+      if (partner && page === 1 && !selection.q && !selection.tags.length && !selection.department) {
+        index = catalogIndex(data);
+      }
       return { ...data, items: data.items.map(card) };
     };
-    const key = JSON.stringify([epoch, q, sort, filter, [...tags].sort()]);
+    const key = JSON.stringify([epoch, q, sort, departmentFilter, [...remoteTags].sort()]);
     const cached = this.scan;
-    const localSection = section !== "all";
     let directory: Omit<TeamCatalogPage, "installed">;
-    if (localSection && !query.refresh && cached?.key === key && cached.expires > Date.now()) {
+    const reuse = localSection && !query.refresh && cached?.key === key && cached.expires > Date.now();
+    if (reuse) {
       directory = cached.directory;
+      index = cached.index;
     } else {
       this.scan = undefined;
       const data = await load(localSection ? 1 : page);
@@ -147,12 +191,17 @@ export class NativeTeamCatalog {
           for (const item of next.items) visible.set(item.id, item);
         }
         directory.items = [...visible.values()];
-        signal.throwIfAborted();
-        this.check(epoch);
-        this.scan = { key, directory, expires: Date.now() + TEAM_CATALOG_REUSE_MS };
+        if (partner && !q && !index) index = catalogIndex(directory);
       }
     }
-    const ids = directory.items.map(item => item.id);
+    // A filtered refresh also refreshes the independent, catalog-wide navigation.
+    if (partner && query.refresh && (q || remoteTags.length || departmentFilter || (!localSection && page !== 1))) await load(1, true);
+    if (localSection && !reuse) {
+      signal.throwIfAborted();
+      this.check(epoch);
+      this.scan = { key, directory, index, expires: Date.now() + TEAM_CATALOG_REUSE_MS };
+    }
+    const ids = [...new Set([...directory.items.map(item => item.id), ...index?.versions.keys() ?? []])];
     const installed: Record<string, string> = {};
     for (let offset = 0; offset < ids.length; offset += 100) {
       const batch = ids.slice(offset, offset + 100);
@@ -163,13 +212,41 @@ export class NativeTeamCatalog {
       for (const id of batch) if (validTeamVersion(local[id])) installed[id] = local[id]!;
     }
     this.check(epoch);
-    if (!localSection) return { ...directory, installed };
-    const items = directory.items.filter(item => {
+    if (index) {
+      const counts = { all: index.versions.size, installed: 0, updates: 0 };
+      for (const [id, version] of index.versions) {
+        const local = installed[id];
+        if (!local) continue;
+        counts.installed++;
+        if (local.localeCompare(version, "en", { numeric: true }) < 0) counts.updates++;
+      }
+      directory = { ...directory, navigation: { counts, departments: index.departments } };
+    }
+    if (!localSection) return projectPage(directory, installed);
+    let items = directory.items.filter(item => {
       const local = installed[item.id];
       return local && (section === "installed" || local.localeCompare(item.version, "en", { numeric: true }) < 0);
     });
+    if (localFilters) {
+      const inDepartment = (item: TeamCatalogItem) => !filter || item.departments.some(d => d.openId === filter);
+      const available = new Set(items.filter(inDepartment).flatMap(item => item.tags.map(teamTagKey)));
+      const selected = tags.map(teamTagKey);
+      if (selected.length) items = items.filter(item => {
+        const keys = item.tags.map(teamTagKey);
+        return selected.every(key => keys.includes(key));
+      });
+      const counts = new Map<string, number>();
+      for (const item of items) {
+        for (const { openId } of item.departments) counts.set(openId, (counts.get(openId) ?? 0) + 1);
+      }
+      const departments = directory.departments.map(d => ({ ...d, count: counts.get(d.openId) ?? 0 }))
+        .filter(d => d.count || d.openId === filter);
+      if (filter) items = items.filter(inDepartment);
+      directory = { ...directory, departments, tags: directory.tags.filter(tag => available.has(teamTagKey(tag))) };
+    }
     const current = Math.min(page, Math.max(1, Math.ceil(items.length / 24)));
-    return { ...directory, items: items.slice((current - 1) * 24, current * 24), installed, total: items.length, page: current };
+    const slice = items.slice((current - 1) * 24, current * 24);
+    return projectPage({ ...directory, items: slice, total: items.length, page: current }, installed);
   }
 
   async detail(epoch: number, id: string, version: string): Promise<TeamSkillDetail> {
