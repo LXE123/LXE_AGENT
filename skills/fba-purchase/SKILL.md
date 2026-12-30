@@ -20,7 +20,7 @@ metadata:
 | 明确仅用 ERP 留存库存为已有 SP 独立创建发货单 | 本地发货单 CSV → ERP 按有效采购记录匹配并扣减留存库存生成批次（不生成本地 Excel） | `lxeskill fba stock-shipment create` | [仅用留存库存发货](references/stock-shipment.md) |
 | 按 ERP 采购批次号 `PB...` 重出整批采购文件 | `batch_no` + 可选毛利率/新版合同模板 → 只读 ERP 冻结快照覆盖生成三类文件 | `lxeskill fba purchase files-regenerate` | [按批次重出文件](references/files-regenerate.md) |
 | 上传真实发货量到 ERP、申报待装箱 SP 整单不发并做库存 SKU 对账与留存预览/确认 | 发货单 CSV（通过 `--delivery-csv` 指定）`MSKU发货量`，或 `--all-unshipped` 零实发声明 → 预览确认后写入装箱快照 | `lxeskill fba erp packing-upload` | [实发上传与对账](references/packing-upload.md) |
-| 明确只需单个 SP 独立出备货单且不走整批正飞均价（兼容入口） | 单个本地发货单 CSV + 出口退税总表 + 毛利率 → 单 SP 备货单 xlsx（不出合同、不写 ERP） | `lxeskill fba restock workbook-create` | [单 SP 兼容入口](references/restock-legacy.md) |
+| 明确只需单个 SP 独立出备货单，无需 ERP 或正式合同（兼容入口） | 单个本地发货单 CSV + 出口退税总表 + 毛利率 → 单 SP 备货单 xlsx（不出合同、不写 ERP） | `lxeskill fba restock workbook-create` | [单 SP 兼容入口](references/restock-legacy.md) |
 
 ## 发货单 CSV 路径获取规则
 

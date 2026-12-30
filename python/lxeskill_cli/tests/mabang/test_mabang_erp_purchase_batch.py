@@ -1146,6 +1146,42 @@ def test_formal_no_deduction_stops_before_import_on_legacy_server(monkeypatch, t
     }
 
 
+@pytest.mark.parametrize("mode", ["weighted_average", "per_model"])
+def test_zhengfei_erp_price_mode_even_when_average_equals_original(tmp_path: Path, mode: str):
+    csv_dir, master = _fixture_inputs(tmp_path)
+    generated = cli.generate_purchase_batch_workbooks(
+        ["SP260710001"],
+        master_xlsx=master,
+        gross_margin="0.3",
+        csv_dir=csv_dir,
+        purchase_output_dir=tmp_path / "purchase",
+        restock_output_dir=tmp_path / "restock",
+        erp_priced=True,
+    )
+    payload, _ = erp.build_purchase_intent(["SP260710001"], master_xlsx=master, csv_dir=csv_dir)
+    response = _erp_result()
+    response["purchase_lines"][0]["contract_price_mode"] = mode
+    result = erp.apply_formal_erp_result(generated, response, request_payload=payload)
+    for path, name in (
+        (result["purchase_summary_xlsx"], "采购汇总"),
+        (result["restock_xlsx_paths"][0], "备货单"),
+    ):
+        workbook = load_workbook(path, data_only=True)
+        try:
+            headers, current, historic, total = list(workbook[name].values)
+            assert (current[headers.index("原价")], historic[headers.index("原价")]) == (3.5, 3)
+            assert total[0] == "合计"
+            for index, column in enumerate(headers):
+                if "均价" in column:
+                    assert historic[index] is None
+                    if mode == "per_model":
+                        assert current[index] is None and total[index] is None
+                    else:
+                        assert current[index] is not None
+        finally:
+            workbook.close()
+
+
 def test_formal_workbooks_split_and_move_yellow_inventory_rows_to_end(tmp_path: Path) -> None:
     csv_dir, master = _fixture_inputs(tmp_path)
     generated = cli.generate_purchase_batch_workbooks(

@@ -184,14 +184,15 @@ def load_purchase_summary_lines(
             tax_amount = _decimal_from_value(values["总价"], field_name="总价", row_number=row_number)
             if purchase_summary._is_zhengfei_manufacturer(manufacturer):
                 average_price_value = _row_value_by_header(row, indexes, "均价")
-                if not _clean_cell(average_price_value):
-                    raise RuntimeError(f"采购汇总表 第{row_number}行 正飞均价不能为空")
-                tax_unit_price = _decimal_from_value(
-                    average_price_value,
-                    field_name="正飞均价",
-                    row_number=row_number,
-                )
-                tax_amount = tax_unit_price * quantity
+                # Historical summaries can still contain a weighted price.
+                # Formal and preview contracts use the ERP line price below.
+                if _clean_cell(average_price_value):
+                    tax_unit_price = _decimal_from_value(
+                        average_price_value,
+                        field_name="正飞均价",
+                        row_number=row_number,
+                    )
+                    tax_amount = tax_unit_price * quantity
             line = PurchaseContractLine(
                 manufacturer=manufacturer,
                 product_name=_clean_cell(values["合同产品名称"]),

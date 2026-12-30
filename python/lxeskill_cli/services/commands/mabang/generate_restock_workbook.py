@@ -4,6 +4,7 @@ import os
 import re
 from collections import OrderedDict
 from copy import copy
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Mapping
@@ -571,6 +572,23 @@ def _safe_sheet_title(raw_title: str, used_titles: set[str]) -> str:
     return title
 
 
+def beijing_today() -> date:
+    # The offline commands also run on Windows installations without tzdata.
+    return datetime.now(timezone(timedelta(hours=8))).date()
+
+
+def local_zhengfei_average(day: date) -> bool:
+    """For local-only workbooks. ERP-backed files use the frozen line mode."""
+    return day < date(2027, 1, 1)
+
+
+def uses_contract_average(line: Mapping[str, Any]) -> bool:
+    # Older ERP responses and saved snapshots predate contract_price_mode.
+    if "contract_price_mode" not in line:
+        return _is_zhengfei_manufacturer(line.get("supplier_name"))
+    return line["contract_price_mode"] == "weighted_average"
+
+
 def _is_zhengfei_manufacturer(manufacturer: Any) -> bool:
     return ZHENGFEI_MANUFACTURER_MARKER in _clean_cell(manufacturer)
 
@@ -1048,6 +1066,7 @@ def generate_restock_workbook(
         summary,
         sku_sources,
         products,
+        zhengfei_average_prices=None if local_zhengfei_average(beijing_today()) else {},
         sku_product_names=summarize_delivery_product_names(csv_paths),
     )
     output_xlsx = write_restock_workbook(

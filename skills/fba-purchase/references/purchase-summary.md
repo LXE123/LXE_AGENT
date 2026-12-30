@@ -53,7 +53,8 @@ lxeskill fba purchase summary-create --delivery-csv "<SP1>=<绝对路径1>" --de
 3. 末尾说明：“以上为待确认方案，当前库存尚未发生变化。”
 4. 用户明确确认后，重跑原命令并追加 `--confirm-inventory-quote-id <data.erp.confirmation.quote_id>`。
 
-- `purchase_inventory_quote_stale`：库存已变化，按同样规则展示最新 `affected_lines` 并重新确认，使用新 `quote_id`。
+- `purchase_inventory_quote_stale`：库存或计价规则已变化，按同样规则展示最新 `affected_lines` 并重新确认，使用新 `quote_id`。
+- 正飞采购跨过北京时间 2027-01-01 零点时，旧预览或未确认的旧报价需要重新预览并请用户确认新单价。已成功提交的请求仍按原参数重试。
 
 ### 3. 批次替换与其他阻断
 
@@ -68,5 +69,6 @@ lxeskill fba purchase summary-create --delivery-csv "<SP1>=<绝对路径1>" --de
   - 含 `unmatched_summary` 时报告未匹配 SKU、MSKU 组件数和排除计划量，完整清单在采购汇总“未匹配”页。
   - `artifact_summary.contract_count < manufacturer_count` 属正常情况（供应商全由历史库存满足时不生成新合同）。
   - `purchase_line_count` 仅表示已处理型号行数，逐型号明细以采购汇总附件为准，不要因不含 `purchase_lines` 重跑。
-  - 表格口径说明：正式文件将数量拆为 `计划发货量`、`本次采购量`、`留存库存抵扣量`；采购汇总与备货单把新采购行放前/上、历史库存按“旧合同号＋原合同型号＋历史单价”拆黄行。库存行优先显示补录的原合同型号，留空时沿用扣库存的型号；正飞正式 `均价` 只按 `本次采购量` 加权。
+  - 表格口径说明：正式文件将数量拆为 `计划发货量`、`本次采购量`、`留存库存抵扣量`；采购汇总与备货单把新采购行放前/上、历史库存按“旧合同号＋原合同型号＋历史单价”拆黄行。库存行优先显示补录的原合同型号，留空时沿用扣库存的型号。
+  - 正飞按 ERP 业务日期计价。2027-01-01 起新建和替换批次按各型号的含税原价采购，均价相关列保留并留空。此前按各型号的 `本次采购量` 加权。库存行始终沿用历史合同单价，按 PB 重出沿用该版本的原计价规则。
 - **`status=batch_committed_artifact_generation_failed`**：ERP 已提交但本地生成不完整。报告批次/合同 ID 和真实 `artifact_error`，先发送 `terminal.files` 中已生成的附件并标明缺失文件；恢复时用**完全相同**的正式命令重试（依赖确定性请求 ID 只补齐缺失附件，不得改参数另建批次）。

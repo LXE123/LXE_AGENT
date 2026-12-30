@@ -1656,9 +1656,9 @@ def _purchase_source_rows(
             original_price * current_quantity
         )
         tax_unit_price = line.get("tax_unit_price")
-        if tax_unit_price is not None and purchase_summary._is_zhengfei_manufacturer(
-            values.get("厂家")
-        ):
+        values["均价"] = ""
+        values["总价（均价）"] = ""
+        if tax_unit_price is not None and purchase_summary.uses_contract_average(line):
             average = _decimal(tax_unit_price)
             values["均价"] = purchase_summary._decimal_to_cell_value(average)
             values["总价（均价）"] = purchase_summary._decimal_to_cell_value(
@@ -1895,9 +1895,7 @@ def _restock_source_rows(
         )
         original_price = _decimal(values.get("原价"))
         average_price: Decimal | None = None
-        if line.get("tax_unit_price") is not None and purchase_summary._is_zhengfei_manufacturer(
-            values.get("厂家")
-        ):
+        if line.get("tax_unit_price") is not None and purchase_summary.uses_contract_average(line):
             average_price = _decimal(line["tax_unit_price"])
         apply_price_totals(
             values,

@@ -3,6 +3,7 @@ from __future__ import annotations
 from copy import deepcopy
 from pathlib import Path
 
+import pytest
 from openpyxl import Workbook, load_workbook
 
 from services.commands.mabang import fill_purchase_contracts as contract_workbook
@@ -275,6 +276,38 @@ def test_regenerates_summary_restock_and_contract_from_frozen_snapshot(
     )
     assert _cell(contract_path, "厂家A", "E5") == 6
     assert _cell(contract_path, "厂家A", "F5") == 4.25
+
+
+@pytest.mark.parametrize(
+    ("price_mode", "expected_average"),
+    [(None, 4.25), ("weighted_average", 4.25), ("per_model", None)],
+)
+def test_reprint_uses_frozen_zhengfei_pricing(monkeypatch, tmp_path, price_mode, expected_average):
+    supplier = "深圳正飞科技"
+    template = tmp_path / "template.xlsx"
+    _write_template(template, [supplier])
+    _output_dirs(monkeypatch, tmp_path)
+    snapshot = _snapshot()
+    line = snapshot["purchase_lines"][0]
+    contract = snapshot["contracts"][0]
+    for item in (line, contract, snapshot["sps"][0]["planned_lines"][0]):
+        item["supplier_name"] = supplier
+    if price_mode is not None:
+        line["contract_price_mode"] = price_mode
+    if price_mode == "per_model":
+        line["tax_unit_price"] = contract["lines"][0]["tax_unit_price"] = "4.00"
+        contract["purchase_amount"] = "24.00"
+    _fake_snapshot(monkeypatch, snapshot)
+
+    result = cli.run({"batch_no": BATCH_NO, "contract_template_xlsx": str(template)})
+    assert result["success"] is True
+    summary = _rows(Path(result["purchase_summary_xlsx"]), purchase_summary.SUMMARY_SHEET_NAME)
+    restock = _rows(Path(result["restock_xlsx_paths"][0]), restock_workbook.RESTOCK_SHEET_NAME)
+    for rows in (summary, restock):
+        assert [row["原价"] for row in rows] == [4, 3.75]
+        assert [row["均价"] for row in rows] == [expected_average, None]
+    assert restock[1]["采购订单号"] == "OLD20260101001"
+    assert _cell(Path(result["contract_xlsx_paths"][0]), supplier, "F5") == (expected_average or 4)
 
 
 def test_original_models_split_one_contract_in_summary_and_restock(monkeypatch, tmp_path):

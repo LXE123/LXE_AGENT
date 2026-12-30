@@ -118,7 +118,7 @@ tasks:
 
   - id: create-restock-workbook
     title: 按 SP 出备货单
-    summary: 用本地发货单为单个 SP 生成备货单，按这张单计算均价。
+    summary: 用本地发货单为单个 SP 生成备货单，不写入 ERP。
     icon: table
     fields:
       - id: delivery_no

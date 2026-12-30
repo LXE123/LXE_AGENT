@@ -801,7 +801,8 @@ def test_generate_restock_workbook_rejects_same_model_with_different_price(tmp_p
         )
 
 
-def test_generate_restock_workbook_writes_zhengfei_average_price(tmp_path):
+def test_generate_restock_workbook_writes_zhengfei_average_price(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "beijing_today", lambda: date(2026, 12, 31))
     csv_dir = tmp_path / "csv"
     csv_dir.mkdir()
     _write_delivery_csv(csv_dir / "SP260508022_1.csv", ["SKU-A × 1，SKU-B × 2，SKU-C × 4"])
@@ -1691,6 +1692,40 @@ def test_generate_fba_restock_workbook_writes_zhengfei_average_sale_price(tmp_pa
     assert _cell_number_format(output_path, "备货单", "T2") == "0.00"
 
 
+def test_zhengfei_local_files_keep_empty_average_columns_from_january(tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "beijing_today", lambda: date(2027, 1, 1))
+    csv_path = tmp_path / "SP260508022_1.csv"
+    _write_delivery_csv(csv_path, ["SKU-A × 1，SKU-B × 2"])
+    master = tmp_path / "export_tax.xlsx"
+    _write_master_xlsx(
+        master,
+        [
+            {"库存sku": "SKU-A", "产品名称": "产品A", "型号": "JZ-19", "原价": 2, "厂家": "深圳正飞科技"},
+            {"库存sku": "SKU-B", "产品名称": "产品B", "型号": "JZ-20", "原价": 3, "厂家": "深圳正飞科技"},
+        ],
+        contract_rows=[{"供货方": "深圳正飞科技", "单位": "个", "合同产品名称": "合同产品A", "税率": "13%"}],
+    )
+    summary = cli.generate_restock_workbook(
+        ["SP260508022"], master_xlsx=master, csv_dir=tmp_path, output_dir=tmp_path
+    )
+    restock = restock_cli.generate_fba_restock_workbook(
+        "SP260508022", csv_path, master_xlsx=master, gross_margin="0.3", output_dir=tmp_path
+    )
+    for payload, name, columns in (
+        (summary, "采购汇总", PURCHASE_COLUMNS),
+        (restock, "备货单", RESTOCK_COLUMNS),
+    ):
+        headers, *rows = _sheet_values(Path(payload["output_xlsx"]), name)
+        assert headers == columns
+        assert [row[headers.index("原价")] for row in rows[:2]] == [2, 3]
+        assert rows[-1][0] == "合计"
+        for index, column in enumerate(headers):
+            if "均价" in column:
+                assert all(row[index] is None for row in rows)
+        if name == "备货单":
+            assert all(row[headers.index("售价")] for row in rows[:2])
+
+
 def test_snapshot_seed_can_opt_in_to_missing_zhengfei_average() -> None:
     row = list(
         _purchase_row(
@@ -2202,7 +2237,7 @@ def test_fba_restock_main_outputs_success_json(monkeypatch, tmp_path, capsys):
     assert payload["csv_paths"] == [payload["csv_path"]] == [str(csv_dir / "SP260508022_1.csv")]
     assert payload["delivery_csvs"] == [{"delivery_no": "SP260508022", "csv_path": payload["csv_path"]}]
     assert payload["gross_margin"] == "0.3"
-    today = date.today()
+    today = cli.beijing_today()
     assert Path(payload["output_xlsx"]).name == f"{today.month}.{today.day}-SP260508022-新棱镜备货-德国.xlsx"
     assert Path(payload["output_xlsx"]).is_file()
 

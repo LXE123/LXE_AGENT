@@ -550,30 +550,37 @@ def test_fill_formal_contracts_uses_zhengfei_average_price(tmp_path):
     ]
 
 
-def test_fill_formal_contracts_rejects_zhengfei_missing_average_price(tmp_path):
+def test_zhengfei_model_prices_on_standard_contract_and_addendum(tmp_path):
     purchase_path = tmp_path / "purchase_summary.xlsx"
+    supplier = "深圳正飞科技"
     _write_purchase_summary(
         purchase_path,
         [
-            _purchase_row(
-                manufacturer="深圳正飞科技",
-                model="JZ-19",
-                quantity=2,
-                unit_price=2,
-                total_price=4,
-            ),
+            _purchase_row(manufacturer=supplier, model="JZ-19", quantity=2, unit_price=2, total_price=4),
+            _purchase_row(manufacturer=supplier, model="JZ-20", quantity=3, unit_price=4, total_price=12),
+            _purchase_summary_total_row(quantity=5, total_price=16),
         ],
     )
     template_path = tmp_path / "contract_template.xlsx"
-    _write_contract_template(template_path, ["深圳正飞科技"])
+    _write_contract_template_without_model(template_path, supplier)
+    payload = _fill_formal_contracts(
+        purchase_summary_xlsx=purchase_path,
+        contract_template_xlsx=template_path,
+        output_dir=tmp_path / "out",
+        today=date(2027, 1, 1),
+    )
 
-    with pytest.raises(RuntimeError, match="正飞均价不能为空"):
-        _fill_formal_contracts(
-            purchase_summary_xlsx=purchase_path,
-            contract_template_xlsx=template_path,
-            output_dir=tmp_path / "out",
-            today=date(2026, 7, 1),
-        )
+    output_path = Path(payload["output_files"][0]["output_xlsx"])
+    assert _sheet_values(output_path, supplier, "A5:F7") == [
+        (1, "合同产品A", "条", 2, 2, 4),
+        (2, "合同产品A", "条", 3, 4, 12),
+        ("合计", None, None, 5, None, 16),
+    ]
+    assert _sheet_values(output_path, cli.ADDENDUM_OUTPUT_SHEET, "A5:G7") == [
+        (1, "合同产品A", "JZ-19", "条", 2, 2, 4),
+        (2, "合同产品A", "JZ-20", "条", 3, 4, 12),
+        ("合计", None, None, None, 5, None, 16),
+    ]
 
 
 def test_load_purchase_summary_lines_rejects_middle_total_row(tmp_path):

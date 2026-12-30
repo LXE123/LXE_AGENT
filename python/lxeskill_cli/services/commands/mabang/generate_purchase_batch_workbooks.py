@@ -383,7 +383,7 @@ def _snapshot_row(
     average_price: Decimal | str = ""
     average_total: Decimal | str = ""
     tax_unit_price = line.get("tax_unit_price")
-    if purchase_summary._is_zhengfei_manufacturer(manufacturer):
+    if purchase_summary.uses_contract_average(line):
         purchase_quantity = _snapshot_decimal(
             line.get("purchase_quantity"),
             field=f"{field}.purchase_quantity",
@@ -822,6 +822,7 @@ def generate_purchase_batch_workbooks(
     purchase_output_dir: str | Path | None = None,
     restock_output_dir: str | Path | None = None,
     today: date | None = None,
+    erp_priced: bool = False,
 ) -> dict[str, Any]:
     parsed_gross_margin = restock_workbook._parse_gross_margin(gross_margin)
     batch_summary, batch_sources, normalized_delivery_nos, csv_paths = (
@@ -830,10 +831,12 @@ def generate_purchase_batch_workbooks(
         else purchase_summary.summarize_delivery_quantities(delivery_nos, csv_dir=csv_dir)
     )
     products = purchase_summary.load_master_products(master_xlsx)
-    zhengfei_average_prices = purchase_summary.zhengfei_average_prices_for_summary(
-        batch_summary,
-        batch_sources,
-        products,
+    output_date = today or purchase_summary.beijing_today()
+    # ERP prices are applied after splitting new purchases and historic stock.
+    use_local_average = not erp_priced and purchase_summary.local_zhengfei_average(output_date)
+    zhengfei_average_prices = (
+        purchase_summary.zhengfei_average_prices_for_summary(batch_summary, batch_sources, products)
+        if use_local_average else {}
     )
     summary_rows, manufacturer_rows, unmatched_rows, matched_sku_count, unmatched_sku_count = (
         purchase_summary.build_restock_rows(
@@ -859,7 +862,6 @@ def generate_purchase_batch_workbooks(
         warnings,
         summary_rows,
     )
-    output_date = today or date.today()
     restock_xlsx_paths: list[str] = []
     restock_outputs: list[dict[str, str]] = []
     restock_matched_sku_count = 0
@@ -887,6 +889,7 @@ def generate_purchase_batch_workbooks(
             country=country,
             gross_margin=parsed_gross_margin,
             today=output_date,
+            allow_missing_zhengfei_average=not use_local_average,
             output_dir=restock_output_dir,
         )
         restock_xlsx_paths.append(str(restock_xlsx))
@@ -1074,12 +1077,6 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                 response=erp_result,
                 request_payload=request_payload,
             )
-            generated = generate_purchase_batch_workbooks(
-                delivery_nos,
-                delivery_entries=entries,
-                master_xlsx=master_xlsx,
-                gross_margin=gross_margin,
-            )
             try:
                 business_date = date.fromisoformat(str(erp_result["business_date"]))
             except (KeyError, TypeError, ValueError) as exc:
@@ -1088,6 +1085,14 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                     "ERP 采购预览 business_date 不是有效日期",
                     detail={"field": "business_date"},
                 ) from exc
+            generated = generate_purchase_batch_workbooks(
+                delivery_nos,
+                delivery_entries=entries,
+                master_xlsx=master_xlsx,
+                gross_margin=gross_margin,
+                today=business_date,
+                erp_priced=True,
+            )
             preview_files, contract_result = render_preview_purchase_artifacts(
                 generated,
                 erp_result,
@@ -1108,18 +1113,24 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                 response=erp_result,
                 request_payload=request_payload,
             )
+            business_date = (
+                date.fromisoformat(erp_result["business_date"])
+                if erp_result.get("business_date") else purchase_summary.beijing_today()
+            )
             generated = generate_purchase_batch_workbooks(
                 delivery_nos,
                 delivery_entries=entries,
                 master_xlsx=master_xlsx,
                 gross_margin=gross_margin,
+                today=business_date,
+                erp_priced=True,
             )
             formal, contract_result = render_formal_purchase_artifacts(
                 generated,
                 erp_result,
                 request_payload=request_payload,
                 contract_template_xlsx=contract_template_xlsx,
-                business_date=date.today(),
+                business_date=business_date,
             )
             return _formal_success_result(
                 formal,
