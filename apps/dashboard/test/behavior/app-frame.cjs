@@ -25,6 +25,44 @@ module.exports = async ({ win, js, step, load, waitFor, click, settle, resizeCon
     mkdirSync(process.env.LXE_FRAME_SCREENSHOTS, { recursive: true });
     writeFileSync(join(process.env.LXE_FRAME_SCREENSHOTS, name + ".png"), (await win.webContents.capturePage()).toPNG());
   };
+  await step("sidebar follows Feishu avatars without a profile request or a stale image after sign-out", async () => {
+    await load("?app=1&workspaces=1&contracts=1&language=en");
+    const icon = ".sidebar-status-icon";
+    const mark = `Boolean(document.querySelector('${icon} svg'))`;
+    const avatar = `document.querySelector('${icon} img')?.naturalWidth === 1`;
+    await waitFor(mark, "default companion");
+    await js(`window.avatarLoads = [];
+      window.profileReads = 0;
+      window.lxe.desktop.getAccount = async () => { profileReads++; return null; };
+      window.lxe.desktop.getAccountAvatar = async id => {
+        avatarLoads.push(id);
+        if (id === 'pending') return new Promise(resolve => { window.finishAvatar = resolve; });
+        if (id === 'failed') throw new Error("avatar unavailable");
+        return "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+      };
+      behavior.ui.cloud({auth_mode:'account', account_avatar_id:'first'})`);
+    await waitFor(avatar, "signed-in avatar");
+    assert.equal((await rect(icon + " img")).width, 30);
+    await js("behavior.ui.cloud({account_role:'admin'})"); await settle();
+    assert.deepEqual(await js("avatarLoads"), ["first"]);
+    await js("behavior.ui.cloud({account_expired:true})");
+    await waitFor(mark, "expired account");
+    await js("behavior.ui.cloud({account_expired:false, account_avatar_id:'failed'})");
+    await waitFor("avatarLoads.includes('failed')", "avatar unavailable"); await settle();
+    assert.ok(await js(mark));
+    await js("behavior.ui.cloud({account_avatar_id:'second'})");
+    await waitFor(avatar, "updated avatar");
+    await js("behavior.ui.cloud({account_avatar_id:undefined})");
+    await waitFor(mark, "profile without avatar");
+    await js("behavior.ui.cloud({account_avatar_id:'pending'})");
+    await waitFor("!!window.finishAvatar", "new avatar in flight");
+    await js("behavior.ui.cloud({auth_mode:'device'})"); await settle();
+    await js("window.lxe.desktop.getAccountAvatar('late').then(finishAvatar)"); await settle();
+    assert.ok(await js(mark), "late response never replaces the companion");
+    assert.equal(await js("profileReads"), 0);
+    await click(".sidebar-settings-button");
+    await waitFor("!!document.querySelector('.desktop-settings-modal')", "settings still accessible");
+  });
   await step("account settings retry an offline profile and support sign-in and logout", async () => {
     await load("?app=1&workspaces=1&contracts=1&language=en");
     await js(`let reads = 0;

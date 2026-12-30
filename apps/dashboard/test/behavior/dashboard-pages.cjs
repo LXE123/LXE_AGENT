@@ -347,7 +347,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
       win.webContents.debugger.detach();
     }
   });
-  await step('sidebar, onboarding and fatal recovery draw the same application mark', async () => {
+  await step('sidebar and onboarding keep the X companion while recovery shows the application logo', async () => {
     const drawn = selector => js(`(()=>{const mark=document.querySelector(${JSON.stringify(selector)});const box=mark.getBoundingClientRect();return {width:box.width,height:box.height,paths:[...mark.querySelectorAll('path')].map(path=>path.getAttribute('d')+'|'+(path.parentElement.getAttribute('transform')||''))};})()`);
     await open();
     const sidebar = await drawn('.sidebar-status-icon svg');
@@ -358,7 +358,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, realClick, key, f
     assert.equal(await js("document.querySelectorAll('.desktop-onboarding-mark .brand-pose').length"), 3);
     assert.deepEqual((await drawn('.desktop-onboarding-mark svg > g:nth-child(2)')).paths, sidebar.paths);
     await load('?contracts=1&language=zh'); await js('behavior.mountFailure()'); await settle();
-    assert.deepEqual((await drawn('.desktop-fatal-mark svg')).paths, sidebar.paths);
+    await waitFor("document.querySelector('img.desktop-fatal-mark')?.naturalWidth > 0", 'recovery logo decoded');
+    assert.equal((await drawn('.desktop-fatal-mark')).width, 32);
     for (const theme of ["light", "dark"]) {
       await js(`document.documentElement.dataset.theme = '${theme}'`); await settle();
       // Buttons fade between theme colors; read them once the fade is over.

@@ -295,6 +295,7 @@ async function bootstrap(): Promise<void> {
     resourcesPath: process.resourcesPath,
     sourceRoot: paths.sourceRoot,
   });
+  if (desktopPlatform === "darwin" && !app.isPackaged) app.dock?.setIcon(brandAssets.appIconPath);
   await migrateLegacyArtifacts(paths.dataRoot);
   const recovery = await ensureStartupSecretsReady({
     dataRoot: paths.dataRoot, safeStorage, platform: desktopPlatform, packaged: app.isPackaged,

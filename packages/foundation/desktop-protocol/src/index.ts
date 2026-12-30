@@ -492,6 +492,8 @@ export interface DesktopAccountProfile {
 export interface DesktopCloudState {
   auth_mode?: "account" | "device";
   account_role?: "member" | "admin";
+  /** Opaque getAccountAvatar reference for the active Feishu session. */
+  account_avatar_id?: string;
   account_web_destinations?: DesktopCloudDestination[];
   account_expired?: boolean;
   native_access?: DesktopNativeCloudAccess;

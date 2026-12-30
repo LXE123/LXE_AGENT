@@ -1648,7 +1648,8 @@ describe("independent CLI skill permissions", () => {
     const credential = new AccountCredential(join(f.root, "account-session.bin"), safeStorage);
     let role: "admin" | "member" = "admin";
     let web_destinations: string[] | undefined;
-    const account = new FeishuAccount(credential, async () => {}, async () => Response.json({ ...accountProfile, role, web_destinations }));
+    const avatar_url = "https://s3-imfile.feishucdn.com/fixture/avatar.png?signature=private";
+    const account = new FeishuAccount(credential, async () => {}, async () => Response.json({ ...accountProfile, role, web_destinations, avatar_url }));
     const expected = "a".repeat(43);
     const device = {kind:"account_user", id:"account-id", display_name:"Account", wireguard_ip:""};
     const revision = "1".repeat(64), target = {provider:"deepseek",model:"deepseek-v4-flash"};
@@ -1688,6 +1689,8 @@ describe("independent CLI skill permissions", () => {
         configured:enrolled, is_admin:false, native_access:{status:"connected",model_status:"ready",is_admin:false},
         device_context:{server_url:account.serverOrigin,device,pending_device:null,skill_types:["account_only"]}});
       expect(models.at(-1)).toBe("fixture-model-key"); expect(f.config.cloudPermissionSnapshot()).toBeNull();
+      expect(service.state().account_avatar_id).toBeString();
+      expect(JSON.stringify(service.state())).not.toContain(avatar_url);
       expect(f.config.cloudPermissionSnapshot(account.serverOrigin)?.device_id).toBe(device.id);
       await expect(service.adminDashboardUrl()).rejects.toThrow("WireGuard");
       await expect(service.erpDashboardUrl()).rejects.toThrow("WireGuard");
@@ -1716,6 +1719,7 @@ describe("independent CLI skill permissions", () => {
       await service.retry(); await changed;
       expect(account.isExpired()).toBe(true);
       expect(service.state().account_web_destinations).toEqual([]);
+      expect(service.state()).not.toHaveProperty("account_avatar_id");
       await expect(service.destinationUrl("erp_dashboard")).rejects.toThrow("飞书账号会话已失效");
       expect(service.state()).toMatchObject({auth_mode:"account", account_expired:true, account_role:"member", permission_status:"denied",
         native_access:{status:"denied"},device_context:{device:null,pending_device:null,skill_types:[]}});
@@ -1727,6 +1731,7 @@ describe("independent CLI skill permissions", () => {
       const signout = account.signOut();
       expect(service.state().auth_mode).toBe("device");
       expect(service.state()).not.toHaveProperty("account_role");
+      expect(service.state()).not.toHaveProperty("account_avatar_id");
       expect(service.state()).not.toHaveProperty("account_web_destinations");
       await signout; await changed;
       expect(refreshes).toEqual(["account:account-id", "unattributed", "device"]);

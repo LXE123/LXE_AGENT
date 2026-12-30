@@ -5,7 +5,7 @@ import { DEFAULT_LOOKS, SHAPES } from "../../src/shared/companions";
 import { BrandMark, BrandFamily } from "../../src/shared/ui/brand-mark";
 
 describe("BrandMark", () => {
-  test("draws the application mark inline with an accessible name when titled", () => {
+  test("draws the X companion inline with an accessible name when titled", () => {
     const labelled = renderToStaticMarkup(<BrandMark title="LXE Agent" />);
     const decorative = renderToStaticMarkup(<BrandMark className="extra" />);
 

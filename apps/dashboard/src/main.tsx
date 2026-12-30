@@ -108,6 +108,7 @@ function App({
   const showRefreshIndicator = dashboardRuntimeReady && activePage.showRefreshIndicator !== false && report?.refreshing;
   const visibleError = dashboardRuntimeReady ? error || report?.refetchError : "";
 
+  const signedIn = desktopCloud.auth_mode === "account" && !desktopCloud.account_expired;
   const pageContext: PageContext = {
     route, navigate, reportPageQueryStatus, runtimeReady: dashboardRuntimeReady,
     desktopCloud,
@@ -119,7 +120,7 @@ function App({
       const models = modelsQuery.data?.items;
       const modelSetup = dashboardRuntimeReady && onOpenDesktopSettings && models
         && !models.some(row => row.selectable && row.model_options.length)
-        ? { openSettings: onOpenDesktopSettings, mediaKeysOnly, signedIn: desktopCloud.auth_mode === "account" && !desktopCloud.account_expired }
+        ? { openSettings: onOpenDesktopSettings, mediaKeysOnly, signedIn }
         : undefined;
       return {
         currentModel: dashboardRuntimeReady && selectedSessionId ? sessionModelQuery.data ?? null : null,
@@ -158,7 +159,7 @@ function App({
           activeSection={primarySectionFor(activeSection)}
           label={t.nav.aria}
           onNavigate={navigate}
-          footer={<SidebarStatus onOpen={() => onOpenDesktopSettings?.()} />}
+          footer={<SidebarStatus avatarId={signedIn ? desktopCloud.account_avatar_id : undefined} onOpen={() => onOpenDesktopSettings?.()} />}
         />}
       >
         <HomeLayout layout={home} context={pageContext} status={status} />

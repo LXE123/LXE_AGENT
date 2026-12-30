@@ -147,13 +147,14 @@ export class FeishuAccount {
     return () => this.listeners.delete(listener);
   }
 
-  webRole(): "member" | "admin" {
-    return !this.isExpired() && this.credential.readState()?.profile?.role === "admin" ? "admin" : "member";
-  }
-
-  webDestinations(): DesktopCloudDestination[] | undefined {
-    if (this.isExpired()) return [];
-    return this.credential.readState()?.profile?.web_destinations?.slice();
+  cloudProfile(): { role: "member" | "admin"; web_destinations?: DesktopCloudDestination[]; avatar_id?: string } {
+    if (this.isExpired()) return { role: "member", web_destinations: [] };
+    const profile = this.credential.readState()?.profile;
+    return {
+      role: profile?.role ?? "member",
+      ...(profile?.web_destinations && { web_destinations: profile.web_destinations }),
+      ...(profile?.avatar_url && { avatar_id: avatarId(profile.avatar_url) }),
+    };
   }
 
   onProfileDidChange(listener: () => void): () => void {
@@ -263,6 +264,7 @@ export class FeishuAccount {
     if (profile.offline) return displayProfile(profile);
     this.credential.save(state.token, profile);
     if (latest.profile?.role !== profile.role
+      || latest.profile?.avatar_url !== profile.avatar_url
       || latest.profile?.web_destinations?.join() !== profile.web_destinations?.join()) {
       for (const listener of this.profileListeners) listener();
     }
