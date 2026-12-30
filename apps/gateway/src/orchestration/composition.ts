@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
+import { createLogger } from "@lxe/core";
 import type {
   AgentJob,
   JsonObject,
@@ -112,7 +113,10 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
       else delete routedJob.response_stream;
       const dispatch = async () => {
         if (feishu && job.source.platform === "feishu" && !feishu.canDispatch(job)) {
-          throw new Error("Feishu authorization revoked before dispatch");
+          createLogger("gateway.feishu").info("feishu_dispatch_cancelled", {
+            reason: "authorization_revoked", session_id: handle.sessionId, turn_id: handle.jobId,
+          });
+          return { status: "cancelled" as const, remaining_steering: [] };
         }
         return options.runtime.runTurn(routedJob, handle);
       };

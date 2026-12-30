@@ -36,7 +36,7 @@
 }
 
 .desktop-feishu-bot-name strong { font-weight: var(--font-weight-medium); }
-.desktop-feishu-bot-name strong + span { font-size: var(--font-size-small); color: var(--text-soft); }
+.desktop-feishu-bot-name > span { font-size: var(--font-size-small); color: var(--text-soft); }
 
 .desktop-feishu-owner {
   display: grid;

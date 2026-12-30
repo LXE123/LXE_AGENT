@@ -93,6 +93,7 @@ export interface FeishuOwnerAccessOptions {
   code?: () => string;
   ttlMs?: number;
   groups?: FeishuGroups;
+  onPaired?: (ownerId: string) => void;
 }
 
 export class FeishuOwnerAccess {
@@ -128,6 +129,10 @@ export class FeishuOwnerAccess {
     return Boolean(sender && this.owner()?.open_id === sender);
   }
 
+  allows(sender: string, chatId: string, group: boolean): boolean {
+    return this.options.groups && group ? this.options.groups.allows(chatId) : this.isOwner(sender);
+  }
+
   decide(snapshot: FeishuMessageSnapshot): FeishuAccessDecision {
     const sender = text(snapshot.sender_open_id);
     const team = this.options.groups;
@@ -146,6 +151,7 @@ export class FeishuOwnerAccess {
     if (sender && pairing && snapshot.chat_type === "p2p" && messageText(snapshot) === pairing.code) {
       this.options.file.write({ app_id: text(this.options.appId), open_id: sender, paired_at: new Date(this.now()).toISOString() });
       this.pending = undefined;
+      this.options.onPaired?.(sender);
       return { allowed: false, reason: "pairing_completed", reply: team ? "已绑定为团队助手管理员。你的私聊与各群会话相互独立。" : FEISHU_OWNER_REPLIES.paired };
     }
     const owner = this.owner();

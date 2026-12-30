@@ -46,7 +46,11 @@ export async function joinedGroups(api: FeishuMediaApi): Promise<Map<string, Gro
 
 /** Only explicit grants persist. A directory failure must never prevent revocation. */
 export class FeishuGroups {
-  constructor(private readonly path: string, private readonly discover: () => Promise<Map<string, Group>>) {}
+  constructor(
+    private readonly path: string,
+    private readonly discover: () => Promise<Map<string, Group>>,
+    private readonly onRevoked?: (chatId: string) => void,
+  ) {}
 
   private grants(): Map<string, Group> {
     let raw: string;
@@ -108,6 +112,7 @@ export class FeishuGroups {
     if (item) saved.set(chatId, item);
     else saved.delete(chatId);
     this.save(saved);
+    if (!enabled) this.onRevoked?.(chatId);
   }
 
   private save(saved: Map<string, Group>): void {

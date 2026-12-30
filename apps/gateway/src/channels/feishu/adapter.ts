@@ -126,6 +126,7 @@ export class FeishuAdapter implements ChannelAdapter {
   stop(): Promise<void> {
     this.desiredStarted = false;
     this.ready = false;
+    this.cardkit?.discardStreams(() => true, "Feishu adapter stopped");
     if (this.stopTask) return this.stopTask;
     const task = this.stopInternal().finally(() => {
       if (this.stopTask === task) this.stopTask = undefined;
@@ -134,10 +135,19 @@ export class FeishuAdapter implements ChannelAdapter {
     return task;
   }
 
+  discardStreams(matches: (route: FeishuRouteContext) => boolean): void {
+    this.cardkit?.discardStreams(matches);
+  }
+
   async handleOutbound(request: OutboundRequest, savedRoute?: ResponseRouteRecord): Promise<void> {
     if (request.platform !== this.platform) throw new Error(`Feishu outbound platform mismatch: ${request.platform}`);
     if (!this.ready || !this.cardkit || !this.typing || !this.media) throw new Error("Feishu adapter is not ready");
-    const route = await this.loadRoute(request.response_route_id, savedRoute);
+    const id = String(request.response_route_id ?? "").trim();
+    if (!id) throw new Error("missing Feishu response route id");
+    // A channel-provided route has just passed authorization. Register its stream in the same tick.
+    const record = savedRoute ?? await this.options.store.getResponseRoute(id);
+    if (!record) throw new Error(`missing response route: ${id}`);
+    const route = this.routeContext(record);
     if (request.action === "stream_message") return this.cardkit.handle(request, route);
     if (request.action === "typing_indicator") {
       const operation = text(request.payload.operation);
@@ -153,7 +163,13 @@ export class FeishuAdapter implements ChannelAdapter {
     if (request.action === "send_file") {
       const path = text(request.payload.path);
       if (!path) throw new Error("missing Feishu file path");
-      return this.media.sendFile(route, path);
+      const media = this.media;
+      return media.sendFile(route, path, () => {
+        if (!this.ready || this.media !== media) throw new Error("Feishu connection changed");
+        if (this.options.owner && !this.options.owner.allows(route.owner_user_id, route.conversation_id, route.conversation_type === "2")) {
+          throw new Error("Feishu authorization revoked");
+        }
+      });
     }
     throw new Error(`unsupported Feishu outbound action: ${request.action}`);
   }
@@ -631,11 +647,7 @@ export class FeishuAdapter implements ChannelAdapter {
     }
   }
 
-  private async loadRoute(responseRouteId: string, savedRoute?: ResponseRouteRecord): Promise<FeishuRouteContext> {
-    const safeId = String(responseRouteId ?? "").trim();
-    if (!safeId) throw new Error("missing Feishu response route id");
-    const route = savedRoute ?? await this.options.store.getResponseRoute(safeId);
-    if (!route) throw new Error(`missing response route: ${safeId}`);
+  private routeContext(route: ResponseRouteRecord): FeishuRouteContext {
     return {
       response_route_id: route.response_route_id,
       platform_message_id: route.platform_message_id ?? "",

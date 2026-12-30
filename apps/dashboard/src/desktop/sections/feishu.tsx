@@ -23,7 +23,7 @@ function BotRow({ role, settings }: { role: "personal" | "team"; settings: Deskt
   const status = useFeishuOwnerQuery(appId, enabled);
   const owner = enabled ? status.data : undefined;
   const selected = settings.form.feishuRole === role;
-  const failed = owner?.connection_state === "failed" || status.isError;
+  const failed = enabled && (owner?.connection_state === "failed" || status.isError);
   return (
     <Button className="desktop-feishu-bot" variant="ghost" size="lg" icon={role === "team" ? Users : User} aria-pressed={selected}
       disabled={settings.saving || settings.feishu.dirty}
@@ -33,7 +33,7 @@ function BotRow({ role, settings }: { role: "personal" | "team"; settings: Deskt
         {appId && <span>{owner?.bot_name || appId}</span>}
       </span>
       <Badge tone={failed ? "danger" : owner?.available ? "success" : "neutral"}>
-        {!configured ? t.sectionStatus.incomplete : failed ? t.feishu.owner.failed : owner?.available
+        {!bot ? t.sectionStatus.unconfigured : !configured ? t.sectionStatus.incomplete : failed ? t.feishu.owner.failed : owner?.available
           ? t.feishu.connected : enabled ? t.feishu.connecting : t.feishu.disconnected}
       </Badge>
       {selected && <Check size={ICON.sm} aria-hidden="true" />}

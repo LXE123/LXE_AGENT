@@ -367,6 +367,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
   await step("pair a team admin and toggle group access without disturbing the personal bot", async () => {
     await click(".sidebar-settings-button");
     await selectSection("Feishu integration");
+    assert.ok(await js("document.querySelector('.desktop-feishu-bot:last-child').textContent.includes('Not configured')"));
     await click(".desktop-feishu-bot:last-child");
     assert.equal(await js("document.querySelector('[data-setting=app-id]').value"), "");
     assert.equal(await js("Boolean(document.querySelector('.desktop-feishu-owner, .desktop-settings-danger'))"), false);
@@ -380,6 +381,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     await waitFor("window.savedSettings.feishu.role === 'team' && document.querySelector('#feishu-owner')?.textContent === 'Admin pairing'", "team saved");
     const toggle = ".desktop-feishu-groups input[role=switch]";
     await waitFor(`document.querySelector('${toggle}')?.checked === false && !document.querySelector('${toggle}').disabled`, "group starts disabled");
+    const notes = await js(`Array.from(document.querySelectorAll(".desktop-feishu-group:last-child .desktop-feishu-bot-name > span"),
+      el => [el.textContent, getComputedStyle(el).fontSize, getComputedStyle(el).color])`);
+    assert.deepEqual(notes.map(note => note[0]), ["oc_left", "Bot no longer in group. Access can be revoked."]);
+    assert.deepEqual(notes[1].slice(1), notes[0].slice(1));
     await click(toggle);
     await waitFor(`document.querySelector('${toggle}').checked && !document.querySelector('${toggle}').disabled`, "group allowed");
     await click(toggle);
@@ -398,6 +403,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent.includes('cli_123456789abcdef0')", "specific bot confirmation");
     await click(".desktop-confirm-dialog button[data-variant=danger]");
     await waitFor("window.savedSettings.feishu.action === 'clear' && !document.querySelector('.desktop-feishu-owner')", "team cleared");
+    assert.ok(await js("document.querySelector('.desktop-feishu-bot:last-child').textContent.includes('Not configured')"));
     assert.equal(await js("window.savedSettings.feishu.role"), "team");
     await click(".desktop-feishu-bot:first-child");
     await waitFor("document.querySelector('.desktop-feishu-bound-account strong')", "personal still paired");

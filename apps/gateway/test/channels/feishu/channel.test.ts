@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -54,7 +54,10 @@ function bot(appId: string, secret = "s", messageGet?: FeishuMediaApi["request"]
           streamCardContent: async () => ({ code: 0 }),
           updateCard: async () => ({ code: 0 }),
           setStreamingMode: async () => ({ code: 0 }),
-          sendCardByReference: async () => ({ code: 0, data: { message_id: "sent" } }),
+          sendCardByReference: async ({ sourceMessageId }) => {
+            calls.push("card:" + sourceMessageId);
+            return { code: 0, data: { message_id: "sent" } };
+          },
         },
       };
     },
@@ -109,7 +112,12 @@ function fixture(...bots: ReturnType<typeof bot>[]) {
     payload: { markdown: "reply", operation: "start", path: join(root, "sessions.json") },
     event_id: "ev", turn_id: job.job_id, session_id: job.session_id,
   });
-  return { root, composition, channel, jobs, routes, deliver, failures };
+  const frame = (job: AgentJob, state: "delta" | "final", seq: number) => channel.handleOutbound({
+    platform: "feishu", response_route_id: job.response_route_id, action: "stream_message",
+    payload: { stream_type: "final_answer", state, seq, content: "reply" },
+    event_id: "ev-" + job.job_id, turn_id: job.job_id, session_id: job.session_id,
+  });
+  return { root, composition, channel, jobs, routes, deliver, failures, frame };
 }
 
 test("personal history stays separate from admin DMs and group turns, deliveries and controls", async () => {
@@ -308,11 +316,105 @@ test("group messages queue per chat and revocation blocks queued dispatch withou
   expect(pending[0]!.session_id).toBe(pending[1]!.session_id);
   expect(pending[2]!.session_id).not.toBe(pending[0]!.session_id);
   await groups.update("oc_group", false);
+  const events = spyOn(scheduler, "handleRuntimeEvent");
   scheduler.setRuntimeReady(true);
   await new Promise(resolve => setTimeout(resolve, 0));
   expect(jobs.map(job => job.message_id)).toEqual(["three"]);
-  expect(failures).toEqual(Array(2).fill("Feishu authorization revoked before dispatch"));
+  expect(failures).toEqual([]);
+  expect(events.mock.calls.map(([event]) => event.payload.status).sort()).toEqual(["cancelled", "cancelled", "completed"]);
   expect(scheduler.runStatuses()).toEqual([]);
+});
+
+test("revoking a group releases its stream even without a final frame and leaves other groups alone", async () => {
+  const team = bot("cli_b");
+  const { composition, channel, jobs, frame } = fixture(team);
+  await composition.start();
+  const groups = channel.get()!.groups!;
+  await groups.update("oc_group", true);
+  await groups.update("oc_two", true);
+  await team.send("first", "hello", "alice", true);
+  await team.send("other", "hello", "bob", "oc_two");
+  await frame(jobs[0]!, "delta", 1);
+  await frame(jobs[1]!, "delta", 1);
+  await groups.update("oc_group", false);
+  await frame(jobs[1]!, "final", 2);
+  await groups.update("oc_group", true);
+  await team.send("again", "hello", "bob", true);
+  expect(jobs[2]!.session_id).toBe(jobs[0]!.session_id);
+  await frame(jobs[2]!, "final", 1);
+  await frame(jobs[0]!, "final", 2); // A late frame cannot reopen the discarded stream.
+  expect(team.calls.filter(call => call.startsWith("card:"))).toEqual(["card:first", "card:other", "card:again"]);
+});
+
+test("re-pairing a personal bot blocks old messages and files but preserves the session for its new owner", async () => {
+  const personal = bot("cli_a");
+  const { composition, channel, jobs, frame, deliver } = fixture(personal);
+  await composition.start();
+  const owner = channel.get()!.owner;
+  await personal.send("pair", owner.startPairing().code, "old");
+  await personal.send("old-dm", "test", "old");
+  await personal.send("old-group", "test", "old", true);
+  await frame(jobs[0]!, "delta", 1);
+  await personal.send("pair-again", owner.startPairing().code, "new");
+  personal.calls.length = 0;
+  expect(channel.canDispatch(jobs[0]!)).toBeFalse();
+  await expect(frame(jobs[0]!, "final", 2)).rejects.toThrow("revoked");
+  await expect(deliver(jobs[0]!)).rejects.toThrow("revoked");
+  await expect(deliver(jobs[1]!, "send_file")).rejects.toThrow("revoked");
+  expect(personal.calls).toEqual([]);
+  await personal.send("next", "test", "new");
+  expect(jobs[2]!.session_id).toBe(jobs[0]!.session_id);
+  await frame(jobs[2]!, "final", 1);
+  expect(personal.calls).toContain("card:next");
+});
+
+test("a file uploaded during a personal re-pair is not sent to the former owner", async () => {
+  const personal = bot("cli_a");
+  const started = Promise.withResolvers<void>(), upload = Promise.withResolvers<string>();
+  const createSdk = personal.settings.sdkFactory!;
+  personal.settings.sdkFactory = callbacks => {
+    const sdk = createSdk(callbacks);
+    sdk.api.upload = async () => { started.resolve(); return upload.promise; };
+    return sdk;
+  };
+  const { composition, channel, jobs, deliver } = fixture(personal);
+  await composition.start();
+  const owner = channel.get()!.owner;
+  await personal.send("pair", owner.startPairing().code, "old");
+  await personal.send("file-request", "report", "old");
+  const delivery = deliver(jobs[0]!, "send_file");
+  await started.promise;
+  await personal.send("rebind", owner.startPairing().code, "new");
+  upload.resolve("file_key");
+  await expect(delivery).rejects.toThrow("revoked");
+  expect(personal.calls).not.toContain("/im/v1/messages/file-request/reply");
+});
+
+test("shutdown waits for a bot already being removed and never starts its replacement", async () => {
+  const old = bot("cli_a"), replacement = bot("cli_c");
+  const started = Promise.withResolvers<void>(), release = Promise.withResolvers<void>();
+  const createSdk = old.settings.sdkFactory!;
+  old.settings.stopTimeoutMs = 1_000;
+  old.settings.sdkFactory = callbacks => {
+    const sdk = createSdk(callbacks);
+    sdk.connection.stop = async () => { started.resolve(); await release.promise; };
+    return sdk;
+  };
+  const { composition, channel } = fixture(old);
+  await composition.start();
+  const configuring = channel.configure([replacement.settings]);
+  await started.promise;
+  let stopped = false;
+  const shutdown = channel.stop().then(() => { stopped = true; });
+  try {
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(stopped).toBeFalse();
+  } finally {
+    release.resolve();
+    await Promise.all([configuring, shutdown]);
+  }
+  expect(stopped).toBeTrue();
+  expect(replacement.calls).toEqual([]);
 });
 
 test("a replacement team app cannot inherit group, admin or personal access", async () => {

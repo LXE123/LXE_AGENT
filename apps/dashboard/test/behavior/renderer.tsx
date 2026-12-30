@@ -425,7 +425,10 @@ const dashboard = {
         alternativeAvailable ? modelRow("kimi_coding", "local", "Kimi", [modelOption("k3")]) : disabledCloudModel] };
       case "channels.feishu.groups":
         if (call.input.app_id !== "cli_123456789abcdef0") throw new Error("Only team bots have groups");
-        return { groups: [{ chat_id: "oc_fixture", name: "Operations", joined: true, enabled: feishuGroupEnabled }], error: "" };
+        return { groups: [
+          { chat_id: "oc_fixture", name: "Operations", joined: true, enabled: feishuGroupEnabled },
+          { chat_id: "oc_left", name: "Archive", joined: false, enabled: true },
+        ], error: "" };
       case "channels.feishu.groups.update":
         if (call.input.app_id !== "cli_123456789abcdef0" || call.input.chat_id !== "oc_fixture") throw new Error("Wrong group");
         feishuGroupEnabled = Boolean(call.input.enabled);

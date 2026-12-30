@@ -57,6 +57,21 @@ export interface FeishuRouteContext {
 const delayMilliseconds = (milliseconds: number): Promise<void> =>
   new Promise((resolveDelay) => setTimeout(resolveDelay, milliseconds));
 
+/** SDK requests already sent cannot be recalled. Don't hold the session queue open for their replies. */
+async function whileAuthorized<T>(signal: AbortSignal, start: () => Promise<T>): Promise<T> {
+  signal.throwIfAborted();
+  const cancelled = Promise.withResolvers<never>();
+  const onAbort = () => cancelled.reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    const result = await Promise.race([start(), cancelled.promise]);
+    signal.throwIfAborted();
+    return result;
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 export class FeishuCardKitError extends Error {
   readonly api_code: number;
   readonly card_id: string;
@@ -78,6 +93,7 @@ export class FeishuCardKitError extends Error {
 }
 
 interface StreamWriter {
+  signal: AbortSignal;
   sourceSeq: number;
   cardSeq: number;
   status: "active" | "dead" | "finalized";
@@ -114,6 +130,9 @@ interface PendingStreamFrame {
 interface StreamDelivery {
   sessionId: string;
   emitId: string;
+  route: FeishuRouteContext;
+  controller: AbortController;
+  writer?: StreamWriter;
   highestSeenSourceSeq: number;
   terminalSeen: boolean;
   pending: PendingStreamFrame | undefined;
@@ -204,7 +223,6 @@ const stateOf = (writer: StreamWriter): CardDisplayState => ({
 });
 
 export class FeishuCardKit {
-  private readonly writers = new Map<string, StreamWriter>();
   private readonly streams = new Map<string, StreamDelivery>();
   private readonly sessionTails = new Map<string, Promise<void>>();
   private readonly completedStreamSourceSeq = new Map<string, number>();
@@ -221,6 +239,19 @@ export class FeishuCardKit {
   }) {
     this.logger = options.logger ?? createLogger("gateway.feishu.cardkit");
     this.delay = options.delay ?? delayMilliseconds;
+  }
+
+  /** A revoked route will never deliver its terminal frame. Release its queue locally. */
+  discardStreams(matches: (route: FeishuRouteContext) => boolean, reason = "Feishu authorization revoked"): void {
+    for (const stream of this.streams.values()) {
+      if (stream.controller.signal.aborted || !matches(stream.route)) continue;
+      const error = new Error(reason);
+      stream.controller.abort(error);
+      stream.pending?.reject(error);
+      stream.pending = undefined;
+      this.rememberCompletedStream(stream);
+      stream.wake?.();
+    }
   }
 
   handle(request: OutboundRequest, route: FeishuRouteContext): Promise<void> {
@@ -260,6 +291,8 @@ export class FeishuCardKit {
       stream = {
         sessionId,
         emitId,
+        route,
+        controller: new AbortController(),
         highestSeenSourceSeq: 0,
         terminalSeen: false,
         pending: undefined,
@@ -325,28 +358,36 @@ export class FeishuCardKit {
   }
 
   private async pump(stream: StreamDelivery): Promise<void> {
-    while (true) {
-      const frame = await this.nextFrame(stream);
+    const { signal } = stream.controller;
+    while (!signal.aborted) {
+      if (!stream.pending) {
+        await new Promise<void>((resolve) => { stream.wake = resolve; });
+        continue;
+      }
+      const frame = stream.pending;
+      stream.pending = undefined;
       try {
-        await this.handleLocked(stream.sessionId, frame);
+        await this.handleLocked(stream, frame);
+        signal.throwIfAborted();
         frame.resolve();
       } catch (cause) {
         frame.reject(cause);
       }
+      if (signal.aborted) break;
       if (frame.state !== "delta") {
         this.rememberCompletedStream(stream);
         return;
       }
     }
-  }
-
-  private async nextFrame(stream: StreamDelivery): Promise<PendingStreamFrame> {
-    while (!stream.pending) {
-      await new Promise<void>((resolve) => { stream.wake = resolve; });
+    if (stream.writer?.cardId) {
+      try {
+        await this.options.store.patchResponseRoute(stream.route.response_route_id, {
+          patch: { cardkit_card_id: "", cardkit_emit_id: "" },
+        });
+      } catch (error) {
+        this.logger.warn("card_route_cleanup_failed", { error });
+      }
     }
-    const frame = stream.pending;
-    stream.pending = undefined;
-    return frame;
   }
 
   private rememberCompletedStream(stream: StreamDelivery): void {
@@ -364,14 +405,14 @@ export class FeishuCardKit {
   }
 
   private async handleLocked(
-    sessionId: string,
+    stream: StreamDelivery,
     frame: PendingStreamFrame,
   ): Promise<void> {
     const { request, route, logger, sourceSeq, state: frameState } = frame;
     const payload = request.payload;
-    let writer = this.writers.get(sessionId);
-    if (!writer) {
-      writer = {
+    if (!stream.writer) {
+      stream.writer = {
+        signal: stream.controller.signal,
         sourceSeq: 0,
         cardSeq: 0,
         status: "active",
@@ -393,8 +434,8 @@ export class FeishuCardKit {
         lastStreamedContent: "",
         displayMetrics: displayMetrics(payload.display_metrics),
       };
-      this.writers.set(sessionId, writer);
     }
+    const writer = stream.writer;
     if (writer.status === "finalized" || sourceSeq <= writer.sourceSeq) return;
     writer.sourceSeq = sourceSeq;
     writer.lastContent = stringValue(payload.content);
@@ -405,11 +446,7 @@ export class FeishuCardKit {
     writer.toolPending = payload.tool_pending === true && writer.toolSteps.length === 0;
     writer.toolElapsedMs = Math.max(0, integer(payload.tool_elapsed_ms));
     writer.displayMetrics = displayMetrics(payload.display_metrics);
-    if (writer.status === "dead") {
-      const failure = writer.deadError ?? new Error("Feishu CardKit writer is dead");
-      if (frameState !== "delta") this.cleanup(sessionId);
-      throw failure;
-    }
+    if (writer.status === "dead") throw writer.deadError ?? new Error("Feishu CardKit writer is dead");
     try {
       await this.ensureCard(writer, request, route, logger);
     } catch (cause) {
@@ -426,7 +463,7 @@ export class FeishuCardKit {
           });
         }
       }
-      this.cleanup(sessionId);
+      delete stream.writer;
       throw cause;
     }
     if (frameState === "delta") {
@@ -443,7 +480,7 @@ export class FeishuCardKit {
         if (!replaceCard && displayContent === writer.lastStreamedContent) return;
         const sequence = ++writer.cardSeq;
         if (replaceCard) {
-          await this.checked("update_card", this.options.api.updateCard({
+          await this.checked(writer, "update_card", () => this.options.api.updateCard({
             cardId: writer.cardId,
             card: buildStreamingCard(stateOf(writer), this.options.display),
             sequence,
@@ -464,13 +501,13 @@ export class FeishuCardKit {
     const finalCard = buildFinalCard(stateOf(writer), this.options.display);
     const finalize = async (): Promise<void> => {
       const closeSequence = ++writer.cardSeq;
-      await this.checked("close_streaming_mode", this.options.api.setStreamingMode({
+      await this.checked(writer, "close_streaming_mode", () => this.options.api.setStreamingMode({
         cardId: writer.cardId,
         streamingMode: false,
         sequence: closeSequence,
       }), logger, writer.cardId);
       const updateSequence = ++writer.cardSeq;
-      await this.checked("update_card", this.options.api.updateCard({
+      await this.checked(writer, "update_card", () => this.options.api.updateCard({
         cardId: writer.cardId,
         card: finalCard,
         sequence: updateSequence,
@@ -479,19 +516,13 @@ export class FeishuCardKit {
     try {
       await finalize();
     } catch (error) {
-      try {
-        await this.recoverOrFail(writer, error, finalize, logger);
-      } catch (cause) {
-        this.cleanup(sessionId);
-        throw cause;
-      }
+      await this.recoverOrFail(writer, error, finalize, logger);
     }
     writer.status = "finalized";
     await this.options.store.patchResponseRoute(request.response_route_id, {
       patch: { cardkit_card_id: "", cardkit_emit_id: "" },
     });
     logger.info("card_finalized", cardLogFields(writer.cardId));
-    this.cleanup(sessionId);
   }
 
   private async ensureCard(
@@ -517,8 +548,9 @@ export class FeishuCardKit {
     }
     if (!reuse) {
       const created = await this.checked(
+        writer,
         "create_stream_card",
-        this.options.api.createCardEntity(
+        () => this.options.api.createCardEntity(
           buildStreamingCard(stateOf(writer), this.options.display),
         ),
         logger,
@@ -569,7 +601,7 @@ export class FeishuCardKit {
     const startedAt = Date.now();
     for (let attempt = 1; attempt <= CARD_REFERENCE_MAX_ATTEMPTS; attempt += 1) {
       try {
-        const result = await this.checked(operation, send(), logger, writer.cardId);
+        const result = await this.checked(writer, operation, send, logger, writer.cardId);
         if (attempt > 1) {
           logger.info("card_reference_retry_succeeded", {
             ...cardLogFields(writer.cardId),
@@ -607,14 +639,14 @@ export class FeishuCardKit {
           api_subcode: cause.api_subcode,
           log_id: cause.log_id,
         });
-        await this.delay(CARD_REFERENCE_RETRY_DELAY_MS);
+        await whileAuthorized(writer.signal, () => this.delay(CARD_REFERENCE_RETRY_DELAY_MS));
       }
     }
     throw new Error("unreachable CardKit reference retry state");
   }
 
   private async updateContent(writer: StreamWriter, sequence: number, content: string, logger: Logger): Promise<void> {
-    await this.checked("stream_card_content", this.options.api.streamCardContent({
+    await this.checked(writer, "stream_card_content", () => this.options.api.streamCardContent({
       cardId: writer.cardId,
       elementId: STREAMING_ELEMENT_ID,
       content,
@@ -636,7 +668,7 @@ export class FeishuCardKit {
     }
     writer.reopenCount += 1;
     const sequence = ++writer.cardSeq;
-    await this.checked("reopen_streaming_mode", this.options.api.setStreamingMode({
+    await this.checked(writer, "reopen_streaming_mode", () => this.options.api.setStreamingMode({
       cardId: writer.cardId,
       streamingMode: true,
       sequence,
@@ -651,12 +683,13 @@ export class FeishuCardKit {
   }
 
   private async checked(
+    writer: StreamWriter,
     operation: string,
-    request: Promise<JsonObject>,
+    send: () => Promise<JsonObject>,
     logger: Logger,
     cardId = "",
   ): Promise<JsonObject> {
-    const result = await request;
+    const result = await whileAuthorized(writer.signal, send);
     const envelope = parseFeishuEnvelope(result, operation);
     if (envelope.code !== 0) {
       throw new FeishuCardKitError(operation, envelope.code, cardId, envelope.msg, envelope.logId);
@@ -671,6 +704,7 @@ export class FeishuCardKit {
   }
 
   private markDead(writer: StreamWriter, cause: unknown, logger: Logger): void {
+    if (writer.signal.aborted) return;
     const failure = errorValue(cause);
     writer.status = "dead";
     writer.deadError = failure;
@@ -679,9 +713,5 @@ export class FeishuCardKit {
       error_name: failure.name,
       error_message: failure.message,
     });
-  }
-
-  private cleanup(sessionId: string): void {
-    this.writers.delete(sessionId);
   }
 }

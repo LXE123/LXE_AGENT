@@ -33,9 +33,17 @@ class ConfiguredBot {
     const appId = settings.config.appId;
     const dir = dirname(options.bindings.path);
     const team = settings.role === "team";
-    if (team) this.groups = new FeishuGroups(join(dir, `feishu-team-groups-${appId}.json`), () => this.adapter.listJoinedGroups());
+    if (team) this.groups = new FeishuGroups(
+      join(dir, `feishu-team-groups-${appId}.json`),
+      () => this.adapter.listJoinedGroups(),
+      chatId => this.adapter.discardStreams(route => route.conversation_type === "2" && route.conversation_id === chatId),
+    );
     this.ownerFile = new FeishuOwnerFile(join(dir, team ? `feishu-team-admin-${appId}.json` : `feishu-owner-${appId}.json`));
-    this.owner = new FeishuOwnerAccess({ file: this.ownerFile, appId, ...(this.groups && { groups: this.groups }) });
+    this.owner = new FeishuOwnerAccess({
+      file: this.ownerFile, appId, ...(this.groups && { groups: this.groups }),
+      onPaired: ownerId => this.adapter.discardStreams(route =>
+        (!team || route.conversation_type === "1") && route.owner_user_id !== ownerId),
+    });
     this.adapter = new FeishuAdapter({
       ...settings, owner: this.owner, store: options.store, projectRoot: options.projectRoot,
       hasInflight: () => {
@@ -97,6 +105,7 @@ export class FeishuChannel implements ChannelAdapter {
   private sink?: InboundSink;
   private running = false;
   private pending = Promise.resolve();
+  private retiring: Promise<void>[] = [];
 
   constructor(private readonly options: Options, initial: readonly FeishuBotOptions[]) {
     this.validate(initial);
@@ -144,8 +153,7 @@ export class FeishuChannel implements ChannelAdapter {
     const bot = this.bots.get(botAppId(job.source));
     const source = SessionSource.from(job.source);
     if (!bot || Boolean(bot.groups) !== (source.extra.feishu_role === "team")) return false;
-    if (bot.groups && source.chat_type === "group") return bot.groups.allows(source.chat_id);
-    return bot.owner.isOwner(source.user_id);
+    return bot.owner.allows(source.user_id, source.chat_id, source.chat_type === "group");
   }
 
   streamForJob(job: AgentJob) {
@@ -160,11 +168,10 @@ export class FeishuChannel implements ChannelAdapter {
     const bot = typeof appId === "string" && this.bots.get(appId);
     if (!route || route.platform !== this.platform || !bot) throw new Error("Feishu reply route has no configured bot");
     if (Boolean(bot.groups) !== (route.extra_data.feishu_role === "team")) throw new Error("Feishu bot role changed");
-    if (bot.groups) {
-      const allowed = route.conversation_type === "2"
-        ? bot.groups.allows(route.conversation_id ?? "")
-        : route.conversation_type === "1" && bot.owner.isOwner(route.owner_user_id);
-      if (!allowed) throw new Error("Feishu authorization revoked");
+    if ((route.conversation_type !== "1" && route.conversation_type !== "2")
+      || !bot.owner.allows(route.owner_user_id, route.conversation_id ?? "", route.conversation_type === "2")) {
+      bot.adapter.discardStreams(stream => stream.response_route_id === route.response_route_id);
+      throw new Error("Feishu authorization revoked");
     }
     return bot.adapter.handleOutbound(request, route);
   }
@@ -181,7 +188,8 @@ export class FeishuChannel implements ChannelAdapter {
 
   async stop(): Promise<void> {
     this.running = false;
-    await Promise.all([...this.bots.values()].map(bot => bot.stop()));
+    // Removed bots are no longer in the map. Don't wait on a pending start before stopping its adapter.
+    await Promise.all([...this.retiring, ...Array.from(this.bots.values(), bot => bot.stop())]);
   }
 
   /** Apply desktop credential edits without restarting agentcli or interrupting unchanged sockets. */
@@ -198,7 +206,12 @@ export class FeishuChannel implements ChannelAdapter {
         this.bots.delete(appId);
         stopping.push(bot.stop());
       }
-      await Promise.all(stopping);
+      this.retiring = stopping;
+      try {
+        await Promise.all(stopping);
+      } finally {
+        this.retiring = [];
+      }
       if (!this.running) return;
       const added = settings.filter(item => !this.bots.has(item.config.appId)).map(item => this.add(item));
       await Promise.all(added.map(bot => bot.start()));
