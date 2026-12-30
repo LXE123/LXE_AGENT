@@ -6,6 +6,7 @@ import type { AgentJob, JsonObject } from "@lxe/protocol";
 import { createDirectGatewayComposition } from "../../../src/orchestration/composition";
 import { loadFeishuConfig } from "../../../src/channels/feishu/config";
 import type { FeishuBotOptions } from "../../../src/channels/feishu/channel";
+import type { FeishuMediaApi } from "../../../src/channels/feishu/media";
 import type { FeishuSdkCallbacks } from "../../../src/channels/feishu/sdk";
 import type { ResponseRouteRecord } from "../../../src/state/models";
 import { testWorkspace } from "../../workspace";
@@ -13,7 +14,7 @@ import { testWorkspace } from "../../workspace";
 const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const close of cleanup.splice(0)) await close(); });
 
-function bot(appId: string, secret = "s") {
+function bot(appId: string, secret = "s", messageGet?: FeishuMediaApi["request"]) {
   const calls: string[] = [];
   let callbacks!: FeishuSdkCallbacks;
   const settings: FeishuBotOptions = {
@@ -38,6 +39,7 @@ function bot(appId: string, secret = "s") {
         api: {
           request: async (_method, path, options): Promise<JsonObject> => {
             calls.push(path);
+            if (messageGet && _method === "GET" && path.startsWith("/im/v1/messages/")) return messageGet(_method, path, options);
             if (path === "/im/v1/chats") return { code: 0, data: options?.query?.page_token === "next"
               ? { items: [{ chat_id: "oc_two", name: "Two" }], has_more: false }
               : { items: [{ chat_id: "oc_group", name: "One" }], has_more: true, page_token: "next" } };
@@ -85,7 +87,7 @@ function fixture(...bots: ReturnType<typeof bot>[]) {
         routes.set(id, {
           response_route_id: id, platform: "feishu", platform_message_id: null,
           owner_user_id: String(data.user_id), conversation_id: String(data.conversation_id), conversation_type: String(data.conversation_type),
-          sender_nick: null, created_at: null, updated_at: null,
+          sender_nick: String(data.sender_nick), created_at: null, updated_at: null,
           extra_data: { ...data.extra_data as JsonObject, source_message_id: data.message_id! },
         });
       },
@@ -149,6 +151,45 @@ test("personal history stays separate from admin DMs and group turns, deliveries
   expect(jobs[5]!.session_id).toBe(second.session_id);
   delete routes.get(first.response_route_id)!.extra_data.bot_app_id;
   await expect(deliver(first)).rejects.toThrow("no configured bot");
+});
+
+test("team @mentions prefer Feishu names with a stable fallback and do not change routing or permissions", async () => {
+  const reads: unknown[] = [];
+  const messageGet: FeishuMediaApi["request"] = async (method, path, options) => {
+    reads.push([method, path, options?.query]);
+    if (path !== "/im/v1/messages/allowed") return { code: 0, data: { items: [] } };
+    return { code: 0, data: { items: [{
+      chat_id: "oc_group", message_id: "allowed",
+      sender: { id_type: "open_id", id: "ou_1", sender_type: "user", sender_name: "林小雨" },
+    }] } };
+  };
+  const a = bot("cli_a", "s", messageGet), b = bot("cli_b", "s", messageGet);
+  const { composition, channel, jobs, routes } = fixture(a, b);
+  await composition.start();
+  const team = channel.get("cli_b")!;
+  await a.send("pair", channel.get("cli_a")!.owner.startPairing().code, "ou_1");
+  await a.send("personal", "hello", "ou_1", true);
+  await b.send("pair", team.owner.startPairing().code, "admin");
+  await b.send("dm", "hello", "admin");
+  await b.send("no-grant", "hello", "ou_1", true);
+  await team.groups!.update("oc_group", true);
+  await b.send("no-mention", "hello", "ou_1", true, false);
+  expect(reads).toEqual([]);
+  expect(jobs).toHaveLength(2);
+  await b.send("allowed", "hello", "ou_1", true);
+  await b.send("again", "second", "ou_1", true);
+  expect(reads).toEqual([["GET", "/im/v1/messages/allowed", { user_id_type: "open_id", with_sender_name: true }]]);
+  const named = jobs[2]!;
+  expect(named.user_input).toContain("发送人=林小雨：");
+  expect(named.user_input).not.toContain("ou_1");
+  expect(named.user_id).toBe("ou_1");
+  expect(named.source.user_name).toBe("林小雨");
+  expect(routes.get(named.response_route_id)).toMatchObject({ owner_user_id: "ou_1", sender_nick: "林小雨" });
+  expect(jobs[3]!.user_input).toContain("发送人=林小雨：");
+  await b.send("unnamed", "hello", "ou_2", true);
+  expect(jobs[4]!.session_id).toBe(named.session_id);
+  expect(jobs[4]!.user_input).toMatch(/发送人=成员[0-9a-f]{8}：/);
+  expect(team.owner.isOwner("ou_1")).toBeFalse();
 });
 
 test("team group grants are explicit, persisted, independent of pairing and scoped to each group", async () => {

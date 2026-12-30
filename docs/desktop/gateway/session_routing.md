@@ -54,7 +54,9 @@ Feishu adapter 在进入 Router 前按顺序检查：
 - 团队群用 `agent:main:feishu:team:<App ID>:group:<chat_id>`。
 - 管理员私聊用 `agent:main:feishu:team:<App ID>:admin:<open_id>`。
 
-Router 在消息开头标记来源，例如 `[来自飞书私聊]`。群聊包含群 ID 和公开回复提示，团队群另带群内稳定的发送人代号，方便模型区分发言人。代号由会话键和发送人 ID 计算，仅用于展示。权限判断使用事件中的真实标识。附件消息的首个文本块带有相同标记。
+Router 在消息开头标记来源，例如 `[来自飞书私聊]`。群聊包含群 ID 和公开回复提示，团队群优先显示飞书返回的发送人姓名。附件消息的首个文本块也带有相同标记。
+
+只有通过准入的团队群消息才查询姓名。Gateway 以当前机器人身份读取原消息，使用 `with_sender_name=true`，核对消息 ID、群 ID 和发送人 open_id 后才采用 `sender_name`。每个机器人按群和发送人短期缓存结果，查不到姓名、请求失败或超过 1.5 秒时，沿用原有群内代号。姓名和代号只用于展示，权限和会话路由仍按原始 ID 判断。
 
 `SessionBindingStore` 使用原子 UTF-8 JSON 保存 session key 到 session id 的映射，每条只有 key、session id 和创建/更新时间；消息来自哪个聊天不记在这里，跟着每条消息走。旧版本写入的 `origin`、`platform`、`chat_type` 字段读取时忽略，下次保存时去掉：
 

@@ -33,6 +33,9 @@ export const feishuSessionKey = (appId: string): string => `agent:main:feishu:pe
 
 export const feishuTeamPrefix = (appId: string): string => `agent:main:feishu:team:${appId}:`;
 
+export const feishuTeamGroupKey = (appId: string, chatId: string): string =>
+  feishuTeamPrefix(appId) + "group:" + chatId;
+
 export class SessionSource {
   private constructor(
     readonly platform: string,
@@ -64,9 +67,8 @@ export class SessionSource {
     const appId = clean(this.extra.bot_app_id);
     if (this.platform === "feishu" && this.extra.feishu_role === "team") {
       if (!appId || !this.user_id) throw new Error("Missing team bot or sender identity");
-      const prefix = feishuTeamPrefix(appId);
-      if (this.chat_type === "group" && this.chat_id) return prefix + "group:" + this.chat_id;
-      if (this.chat_type === "dm") return prefix + "admin:" + this.user_id;
+      if (this.chat_type === "group" && this.chat_id) return feishuTeamGroupKey(appId, this.chat_id);
+      if (this.chat_type === "dm") return feishuTeamPrefix(appId) + "admin:" + this.user_id;
       throw new Error("Invalid team chat identity");
     }
     if (this.platform === "feishu" && appId) return feishuSessionKey(appId);

@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type {
   AgentJob,
   InboundEvent,
@@ -76,11 +76,8 @@ function teamGroup(context: { source?: JsonObject; is_group: boolean }): boolean
 }
 
 export function sourceLabel(context: Pick<SessionContext, "platform" | "is_group" | "conversation_id">
-  & Partial<Pick<SessionContext, "source" | "session_key" | "user_id">>): string {
-  // A stable label within this group, without a contact lookup or a cross-group identifier.
-  const member = teamGroup(context)
-    ? " 发送人=成员" + createHash("sha256").update(JSON.stringify([context.session_key, context.user_id])).digest("hex").slice(0, 8)
-    : "";
+  & Partial<Pick<SessionContext, "source" | "sender_nick">>): string {
+  const member = teamGroup(context) && context.sender_nick ? " 发送人=" + context.sender_nick : "";
   const platform = PLATFORM_LABELS[context.platform] ?? context.platform;
   return context.is_group
     ? `[来自${platform}群聊 chat_id=${context.conversation_id}${member}：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`

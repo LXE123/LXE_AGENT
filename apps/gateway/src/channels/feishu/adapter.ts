@@ -25,6 +25,7 @@ import {
   feishuErrorFields,
   parseFeishuEnvelope,
 } from "./response";
+import { groupSenderNames } from "./sender-name";
 import { FeishuIdleRestart, type RestartClock } from "./restart";
 import type { FeishuSdkFactory, FeishuSdkServices } from "./sdk";
 import { createOfficialFeishuSdkFactory } from "./sdk";
@@ -297,6 +298,7 @@ export class FeishuAdapter implements ChannelAdapter {
       botName: identity.name,
       appId: this.options.config.appId,
       resolveBotIdentity: lookupBotIdentity,
+      resolveGroupSenderName: groupSenderNames(sdk.api),
       ...(this.options.owner ? { access: (snapshot) => this.desiredStarted && this.sdk === sdk
         ? this.options.owner!.decide(snapshot) : { allowed: false, reason: "not_owner", reply: "" } } : {}),
       ...(resourceResolver ? { resolveResources: resourceResolver } : {}),

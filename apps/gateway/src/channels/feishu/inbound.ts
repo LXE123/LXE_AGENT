@@ -1,4 +1,5 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
+import { feishuTeamGroupKey } from "../../state/session-bindings";
 import type { AgentDiagnostic, InboundEvent, JsonObject } from "@lxe/protocol";
 import { createFeishuDiagnostic } from "./response";
 import type { FeishuAccessDecision } from "./owner";
@@ -61,6 +62,7 @@ export interface FeishuInboundOptions {
    * known, so a failed lookup at startup heals once Feishu answers.
    */
   resolveBotIdentity?: () => Promise<{ openId: string; name: string }>;
+  resolveGroupSenderName?: (snapshot: FeishuMessageSnapshot) => Promise<string>;
   appId?: string;
   nowMs?: () => number;
   monotonicMs?: () => number;
@@ -869,8 +871,13 @@ export class FeishuInboundNormalizer {
     }
 
     const unionId = text(snapshot.sender_union_id);
-    const senderNick = text(snapshot.sender_user_id) || unionId || userId;
     const appId = text(snapshot.app_id) || text(this.options.appId);
+    let senderNick = text(snapshot.sender_user_id) || unionId || userId;
+    if (access?.team && snapshot.chat_type === "group") {
+      const name = await this.options.resolveGroupSenderName?.(snapshot);
+      const key = feishuTeamGroupKey(appId, snapshot.chat_id);
+      senderNick = name || "成员" + createHash("sha256").update(JSON.stringify([key, userId])).digest("hex").slice(0, 8);
+    }
     const sourceExtra = this.nonEmpty({
       bot_app_id: appId,
       ...(access?.team ? { feishu_role: "team" } : {}),
