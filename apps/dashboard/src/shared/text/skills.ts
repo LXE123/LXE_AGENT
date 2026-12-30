@@ -26,7 +26,7 @@ export const skillsZh = {
     useInterrupted: "打开对话时已切换到其他对话，未写入技能草稿，请重新点击「开始使用」。",
   },
   teamSkills: { catalog: {
-    library: "技能库", packageAndHistory: "技能包与版本记录", notTagged: "未添加", unspecified: "未指定", downloadLabel: "下载", current: "当前",
+    library: "技能库", inputForm: "支持可视化表单", packageAndHistory: "技能包与版本记录", notTagged: "未添加", unspecified: "未指定", downloadLabel: "下载", current: "当前",
     downloadCount: (n: number) => "下载 " + n + " 次", packageInfo: (n: number, size: string) => n + " 个文件 · " + size,
     allSkills: "全部技能", more: "更多", findTag: "搜索标签", noTags: "没有匹配的标签", clearSearch: "清空搜索",
     tagSelection: (n: number) => "同时匹配所选标签 · 已选 " + n + "/5", expandSearch: "在全部技能中搜索",
@@ -94,7 +94,7 @@ export const skillsEn: typeof skillsZh = {
     useInterrupted: "The conversation changed before the skill draft was written. Click 开始使用 again.",
   },
   teamSkills: { catalog: {
-    library: "Skill library", packageAndHistory: "Package and version history", notTagged: "None", unspecified: "Unspecified", downloadLabel: "Downloads", current: "Current",
+    library: "Skill library", inputForm: "Supports an input form", packageAndHistory: "Package and version history", notTagged: "None", unspecified: "Unspecified", downloadLabel: "Downloads", current: "Current",
     downloadCount: (n: number) => n + (n === 1 ? " download" : " downloads"),
     packageInfo: (n: number, size: string) => n + (n === 1 ? " file · " : " files · ") + size,
     allSkills: "All skills", more: "More", findTag: "Search tags", noTags: "No matching tags", clearSearch: "Clear search",

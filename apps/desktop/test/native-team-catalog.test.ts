@@ -94,6 +94,19 @@ test("desktop queries only the account endpoint, returns a bounded projection pl
   } })).toEqual({ ...page, installed: { [id]: version } });
 });
 
+test("catalog projects only a boolean input form indicator for the current release", async () => {
+  let flag: unknown = true;
+  const { catalog } = fixture(async () => Response.json({ ...page,
+    items: [{ ...item, hasInputForm: flag, files: ["SKILL.md"], ownerId: "other" }],
+  }));
+  for (flag of [true, false]) {
+    const result = await catalog.list(0, query, { versions: noLocal });
+    expect(result.items).toEqual([{ ...item, hasInputForm: flag }]);
+  }
+  flag = "false";
+  await expect(catalog.list(0, query, { versions: noLocal })).rejects.toThrow("Invalid team catalog data");
+});
+
 test("device-only and expired identities cannot use native distribution", async () => {
   let calls = 0;
   const { catalog, switchTo } = fixture(async () => { calls++; return new Response("private", { status: 401 }); });

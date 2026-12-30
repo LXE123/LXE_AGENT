@@ -11,7 +11,7 @@ import { Button, IconButton } from "../../shared/ui/button";
 import { Dialog } from "../../shared/ui/dialog";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
-import { departmentName, SkillMark } from "./catalog-controls";
+import { departmentName, InputFormIcon, SkillMark } from "./catalog-controls";
 
 type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
 
@@ -165,7 +165,7 @@ export function TeamDetails({ partner, epoch, item, info, installed, visible, bu
       <article className="team-detail">
         <header>
           <div className="team-detail-heading">
-            <SkillMark item={item} /><h1>{title}</h1><span>v{item.version}</span>
+            <SkillMark item={item} /><h1>{title}{item.hasInputForm && <InputFormIcon />}</h1><span>v{item.version}</span>
           </div>
           {item.displayName && <div className="team-identifier">{item.name}</div>}
           <p>{item.description}</p>
@@ -181,7 +181,7 @@ export function TeamDetails({ partner, epoch, item, info, installed, visible, bu
           <h2>{copy.properties}</h2>
           <dl>
             <dt>{copy.labels}</dt><dd className="team-badges">{item.tags.length ? item.tags.map(tag =>
-              <Button key={tag} className="team-dept-badge" size="sm" onClick={() => onTag(tag)}><span>{tag}</span></Button>) : copy.notTagged}</dd>
+              <Button key={tag} className="team-dept-badge" variant={partner ? "tag" : "secondary"} size="sm" title={tag} onClick={() => onTag(tag)}><span>{tag}</span></Button>) : copy.notTagged}</dd>
             {!partner && <><dt>{copy.applicable}</dt><dd className="team-badges">{item.departments.length ? item.departments.map(d =>
               <Button key={d.openId} className="team-dept-badge" size="sm" onClick={() => onDepartment(d.openId)}><span>{departmentName(d.name)}</span></Button>) : copy.unspecified}</dd></>}
             <dt>{copy.date}</dt><dd>{new Date(item.updatedAt).toLocaleString(document.documentElement.lang || undefined, {

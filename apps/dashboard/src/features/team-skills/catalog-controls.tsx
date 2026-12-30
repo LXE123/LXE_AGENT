@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import {
-  BookOpen, BookOpenCheck, Boxes, Calculator, ChartColumn, Check, ChevronDown, ClipboardList, ExternalLink, FileSpreadsheet, FolderHeart, Handshake,
-  Layers, LayoutGrid, LibraryBig, List, ListChecks, Package, Palette, Ship, ShoppingCart, Store, Table, Truck, Upload, Warehouse, X,
+  BookOpen, BookOpenCheck, Boxes, Calculator, ChartColumn, Check, ChevronDown, CircleArrowUp, ClipboardList, ExternalLink, FolderHeart, Handshake,
+  Layers, LayoutGrid, LibraryBig, List, ListChecks, Package, PackageCheck, Palette, Ship, ShoppingCart, Store, Table, Truck, Upload, Warehouse, X,
   type LucideIcon,
 } from "lucide-react";
 import { TEAM_SKILLS_URL, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
@@ -10,16 +10,25 @@ import { navigationIcons } from "../../shared/navigation-icons";
 import { ICON } from "../../shared/icon-size";
 import { Button, IconButton } from "../../shared/ui/button";
 import { Input, SearchInput, Select } from "../../shared/ui/field";
+import { Spreadsheet } from "../../shared/ui/file-type-icon";
 import { Popover } from "../../shared/ui/popover";
+import { Tooltip } from "../../shared/ui/tooltip";
 
 const icons = new Map<string, LucideIcon>(Object.entries({
-  spreadsheet: FileSpreadsheet, chart: ChartColumn, calculator: Calculator, table: Table, "list-checks": ListChecks,
+  spreadsheet: Spreadsheet, chart: ChartColumn, calculator: Calculator, table: Table, "list-checks": ListChecks,
   clipboard: ClipboardList, store: Store, "shopping-cart": ShoppingCart, warehouse: Warehouse, truck: Truck, ship: Ship,
   package: Package, boxes: Boxes, handshake: Handshake, palette: Palette, layers: Layers,
 }));
 export function SkillMark({ item }: { item: TeamCatalogItem }) {
   const Icon = icons.get(item.icon) ?? Layers;
   return <span className="team-mark" data-color={item.iconColor}><Icon size={ICON.xl} strokeWidth={1.75} aria-hidden /></span>;
+}
+
+export function InputFormIcon() {
+  const label = useUiText().teamSkills.catalog.inputForm;
+  return <Tooltip content={label} placement="bottom">
+    <span className="team-input-form" role="img" aria-label={label}><ClipboardList size={ICON.sm} aria-hidden /></span>
+  </Tooltip>;
 }
 
 type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
@@ -40,6 +49,19 @@ export function sectionName(query: TeamCatalogQuery, departments: Navigation["de
     return selected ? departmentName(selected.name) : copy.applicable;
   }
   return query.section === "all" ? copy.allSkills : copy[query.section];
+}
+
+const partnerIcons = { all: BookOpen, installed: PackageCheck, updates: CircleArrowUp };
+
+function PartnerNavigation({ query, onSelect }: Navigation) {
+  const copy = useUiText().teamSkills.catalog;
+  return <nav className="team-partner-nav" aria-label={copy.title}>
+    {(["all", "installed", "updates"] as const).map(section =>
+      <Button key={section} variant="ghost" size="lg" icon={partnerIcons[section]} aria-pressed={query.section === section}
+        onClick={() => onSelect(section, null)}>
+        <span>{section === "all" ? copy.library : copy[section]}</span>
+      </Button>)}
+  </nav>;
 }
 
 function Destinations({ query, departments, total, onSelect }: Navigation) {
@@ -97,7 +119,7 @@ export function CatalogSidebar({ partner, detail, onHome, ...navigation }: Shell
       </Button>
     </div>
     <div className="team-sidebar-scroll">
-      {detail ? <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} onClick={onHome}>
+      {partner ? <PartnerNavigation {...navigation} /> : detail ? <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} onClick={onHome}>
         <strong>{copy.library}</strong>
       </Button> : <>
         <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-expanded={expanded}
@@ -130,10 +152,11 @@ export function CatalogHeader({ partner, detail, onHome, children, ...navigation
         <Upload size={ICON.md} aria-hidden /><span>{copy.upload}</span>
       </a>}
     </div>
-    <div className="team-mobile-nav">
+    {partner && !detail && <div className="team-mobile-nav"><PartnerNavigation {...navigation} /></div>}
+    {!partner && <div className="team-mobile-nav">
       {detail ? <Button variant="ghost" size="sm" onClick={onHome}>{copy.library}</Button> : <CompactNavigation {...navigation} />}
-      {!partner && <><Contributions /><HelpLinks /></>}
-    </div>
+      <Contributions /><HelpLinks />
+    </div>}
   </header>;
 }
 
@@ -153,6 +176,21 @@ function CompactNavigation(props: Navigation) {
   </div>;
 }
 
+const tagKey = (tag: string) => tag.trim().toLowerCase();
+const maxTags = 5;
+
+export function TagButton({ tag, value, onChange, location }: {
+  tag: string; value: string[]; onChange(tags: string[]): void; location: "card" | "toolbar" | "menu";
+}) {
+  const key = tagKey(tag);
+  const selected = value.some(t => tagKey(t) === key);
+  return <Button className="team-tag" variant={location === "card" ? "tag" : "ghost"} size="sm" aria-pressed={selected} title={tag}
+    trailingIcon={selected ? (location === "menu" ? Check : X) : undefined} disabled={value.length >= maxTags && !selected}
+    onClick={() => onChange(selected ? value.filter(t => tagKey(t) !== key) : [...value, tag])}>
+    <span>{tag}</span>
+  </Button>;
+}
+
 function TagFilter({ options, value, onChange }: {
   options: string[]; value: string[]; onChange(tags: string[]): void;
 }) {
@@ -161,20 +199,16 @@ function TagFilter({ options, value, onChange }: {
   const [search, setSearch] = useState("");
   const anchor = useRef<HTMLButtonElement>(null);
   if (!options.length && !value.length && !open) return null;
-  const full = value.length >= 5;
-  const matches = options.filter(tag => tag.toLowerCase().includes(search.trim().toLowerCase()));
-  function option(tag: string, menu: boolean) {
-    const selected = value.includes(tag);
-    return <Button key={tag} className="team-tag" variant="ghost" size="sm" aria-pressed={selected} title={tag}
-      trailingIcon={selected ? (menu ? Check : X) : undefined} disabled={full && !selected}
-      onClick={() => onChange(selected ? value.filter(t => t !== tag) : [...value, tag])}>
-      <span>{tag}</span>
-    </Button>;
-  }
+  const full = value.length >= maxTags;
+  const term = tagKey(search);
+  const matches = options.filter(tag => tagKey(tag).includes(term));
+  const suggestions = new Map([...options.slice(0, 6), ...value].map(tag => [tagKey(tag), tag]));
   return <div className="team-tag-filter" role="group" aria-label={copy.tag}>
     <Button variant="ghost" size="sm" aria-pressed={!value.length} onClick={() => onChange([])}>{copy.all}</Button>
-    {[...new Set([...options.slice(0, 6), ...value])].map(tag =>
-      <span className="team-suggestion" key={tag} data-selected={value.includes(tag)}>{option(tag, false)}</span>)}
+    {[...suggestions.values()].map(tag =>
+      <span className="team-suggestion" key={tag} data-selected={value.includes(tag)}>
+        <TagButton tag={tag} value={value} onChange={onChange} location="toolbar" />
+      </span>)}
     {(options.length > 2 || open) && <span className="team-more" data-extra={options.length > 6 || open}><Button ref={anchor} variant="ghost" size="sm" trailingIcon={ChevronDown}
       aria-haspopup="dialog" aria-expanded={open}
       onClick={() => { setSearch(""); setOpen(!open); }}>{copy.more}</Button></span>}
@@ -185,7 +219,8 @@ function TagFilter({ options, value, onChange }: {
         <Input type="search" placeholder={copy.findTag} aria-label={copy.findTag}
           value={search} onChange={event => setSearch(event.currentTarget.value)} />
         <small>{copy.tagSelection(value.length)}</small>
-        <div>{matches.map(tag => option(tag, true))}{!matches.length && <p>{copy.noTags}</p>}</div>
+        <div>{matches.map(tag => <TagButton key={tag} tag={tag} value={value} onChange={onChange} location="menu" />)}
+          {!matches.length && <p>{copy.noTags}</p>}</div>
       </div>
     </Popover>}
   </div>;

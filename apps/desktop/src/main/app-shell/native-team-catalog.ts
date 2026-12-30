@@ -27,13 +27,18 @@ function department({ openId, name }: TeamDepartment) {
   return { openId, name };
 }
 function card(item: TeamCatalogItem): TeamCatalogItem {
-  const { id, name, displayName, description, version, tags, departments, icon, iconColor, downloadUsers, size, updatedAt } = item;
+  const { id, name, displayName, description, version, tags, departments, icon, iconColor, downloadUsers, size, updatedAt, hasInputForm } = item;
   check(validTeamSkillId(id) && validTeamVersion(version) && (displayName === null || typeof displayName === "string")
     && strings([name, description, icon, iconColor, updatedAt]) && strings(tags) && Array.isArray(departments)
+    && (hasInputForm === undefined || typeof hasInputForm === "boolean")
     && count(downloadUsers) && count(size) && Number.isFinite(Date.parse(updatedAt)));
   const group = item.departmentGroup;
   if (group) check(count(group.count) && (group.openId === null || typeof group.openId === "string"));
-  return { ...(group && { departmentGroup: { openId: group.openId, count: group.count } }), id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt };
+  return {
+    ...(group && { departmentGroup: { openId: group.openId, count: group.count } }),
+    ...(hasInputForm !== undefined && { hasInputForm }),
+    id, name, displayName, description, version, tags, departments: departments.map(department), icon, iconColor, downloadUsers, size, updatedAt,
+  };
 }
 
 /** No credentials, signed URLs or arbitrary upstream properties cross into the dashboard. */

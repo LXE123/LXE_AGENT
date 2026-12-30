@@ -112,6 +112,19 @@
   background: var(--fill-selected);
   color: var(--text);
 }
+.ui-button[data-variant="tag"] {
+  min-height: 1.25rem;
+  padding-inline: var(--space-6);
+  border-radius: var(--radius-xs);
+  background: var(--fill);
+  color: var(--text-soft);
+  font-size: var(--font-size-caption);
+  font-weight: var(--font-weight-regular);
+}
+.ui-button[data-variant="tag"]:where([aria-pressed="true"], :hover:not(:disabled)) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
 .ui-button:focus-visible {
   outline: 1px solid transparent;
   outline-offset: 0;

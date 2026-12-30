@@ -30,14 +30,37 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
           departmentGroup: { openId: i < 5 ? dep.openId : other.openId, count: i < 5 ? 5 : 19 },
           size: 1024, downloadUsers: 24-i,
         }));
-        if (epoch >= 3) return { items: items.map(({ departmentGroup, ...item }) => ({ ...item, departments: [], downloadUsers: 0 })),
-          installed: {}, page: 1, total: items.length, tags, departments: [] };
+        if (epoch >= 3) {
+          const examples = [
+            ["店雷达 · 1688 商品热销榜单", "handshake", "cyan", ["1688", "选品", "热销榜"], "查询 1688 商品周榜和月榜，按关键词、价格和销售量筛选。可切换批发榜、代发榜，查看商品价格和销售趋势。"],
+            ["店雷达 · 1688 商品搜索", "handshake", "cyan", ["1688", "商品搜索"], "按关键词搜索中国 1688 的批发商品，查看起批量、阶梯报价、发货地及供应商资质。"],
+            ["SIF · 文本商标检测", "list-checks", "purple", ["商标检测", "合规"], "检测商品标题或文案中的商标文字，按国家和匹配方式筛查，查看风险等级、匹配证据及权利人。"],
+            ["Pango · 商品详情与畅销榜", "shopping-cart", "cyan", ["Amazon", "选品", "畅销榜"], "通过站点和 ASIN 查询亚马逊商品详情、价格走势、变体和评论摘要，按类目浏览畅销商品。"],
+            ["商品场景图", "palette", "blue", ["生图", "商品摄影"], "上传商品照片，选择场景、光线和画幅，生成保留商品细节的场景图。"],
+            ["FBA · 库存周报", "spreadsheet", "green", ["FBA", "Excel", "库存"], "按店铺和站点汇总库存，导出包含 SKU、可售件数和在途数量的周报。"],
+            ["跨区域商品采购与库存补货建议清单及异常分析", "boxes", "gold", ["跨区域商品采购与库存补货建议", "Excel", "成本", "采购", "补货"]],
+            ["备货清单", "truck", "orange", []],
+          ];
+          const installed = { "skill-2": "1.0.0", "skill-3": catalog.version };
+          const cards = examples.map(([displayName, icon, iconColor, tags, description], i) => ({
+            ...items[i], name: i ? "example-" + i : "1688-bestsellers", departmentGroup: undefined,
+            departments: [], downloadUsers: 0, displayName, icon, iconColor, tags,
+            description: description || items[i].description, hasInputForm: i !== 1 && i !== 7,
+            updatedAt: new Date(Date.now() - (7 + i) * 86400000).toISOString(),
+          })).filter(item => (query.section === "all" || (installed[item.id] && (query.section === "installed" || installed[item.id] !== item.version)))
+            && query.tags.every(tag => item.tags.includes(tag)));
+          return { items: cards, installed, page: 1, total: cards.length,
+            tags: [...new Set(examples.flatMap(row => row[3]))], departments: [] };
+        }
         return { items, installed: { "skill-0": "1.0.0" }, page: 1, total: 24, tags,
           departments: [{ ...dep, count: 5 }, { ...other, count: 20 }] };
       },
       async teamCatalogDetail(epoch, id, version) {
         catalog.details.push(version);
         if (version === "1.0.1") throw Error("Team catalog HTTP 409");
+        if (epoch >= 3) return { id, version, files: ["SKILL.md", "agents/lxe.yaml", "scripts/report.py"],
+          readme: "## 使用方法\\n\\n选择榜单类型，输入商品关键词。可选填价格区间和最低销量，进一步缩小范围。\\n\\n## 查询结果\\n\\n按销量列出商品名称、链接、价格和起批量。",
+          history: [{ version, publishedAt: "2026-12-16T10:00:00Z", downloads: 0 }] };
         return { id, version, files: ["SKILL.md", "scripts/report.py"], readme: "## 使用方法\\n\\n选择要查询的站点和店铺，按周查看库容利用率。",
           history: [{ version, publishedAt: "2026-12-16T10:00:00Z", downloads: 5, releaseNotes: "新增多站点统计。" }] };
       },
@@ -207,14 +230,60 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("document.querySelector('.team-filters input').value"), "");
     assert.equal(await js("document.querySelector('.team-results').dataset.grid"), "true");
   });
-  await step("partner catalog offers preview and install without web management, download counts or archives", async () => {
+  await step("partner cards show release metadata and filter by local status or card tags", async () => {
+    win.setSize(1140, 860);
+    await js("document.documentElement.dataset.theme='light'");
+    const before = await js("catalog.details.length");
     await js("window.lxe.desktop.notifyCatalog({ epoch: 3, mode: 'account', partner: true })");
     await waitFor("catalog.lists.at(-1).epoch === 3", "partner directory");
     await ready();
-    assert.equal(await js("!!document.querySelector('.team-native a, .team-meta span, .team-native option[value=downloads]')"), false);
-    await click(".team-about");
+    assert.equal(await js("!!document.querySelector('.team-native a, .team-native option[value=downloads], .team-group h2')"), false);
+    assert.equal(await js("document.querySelector('.team-meta span').textContent"), "v1.0.2");
+    assert.equal(await js("document.querySelector('.team-meta time').textContent"), "7 天前更新");
+    assert.equal(await js("document.querySelector('.team-about .team-input-form').getAttribute('aria-label')"), "支持可视化表单");
+    assert.equal(await js("!!document.querySelector('.team-results li:nth-child(2) .team-input-form')"), false);
+    assert.equal(await js("document.querySelector('.team-results').textContent.includes('人下载')"), false);
+    assert.equal(await js("catalog.details.length"), before);
+    await screenshot("partner-grid");
+    await click(".team-card-tags button");
+    await ready();
+    assert.deepEqual(await js("catalog.lists.at(-1).query.tags"), ["1688"]);
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 2);
+    assert.equal(await js("document.querySelector('.team-suggestion button').getAttribute('aria-pressed')"), "true");
+    await click(".team-card-tags button");
+    await ready();
+    assert.deepEqual(await js("catalog.lists.at(-1).query.tags"), []);
+    await click(".team-sidebar .team-partner-nav button:nth-child(2)");
+    await ready();
+    assert.equal(await js("document.querySelector('.team-topbar h1').textContent"), "已安装");
+    assert.deepEqual(await js("catalog.lists.at(-1).query.tags"), []);
+    await click(".team-sidebar .team-partner-nav button:last-child");
+    await ready();
+    assert.equal(await js("catalog.lists.at(-1).query.section"), "updates");
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 1);
+    win.setSize(446, 760);
+    await waitFor("document.querySelector('.team-mobile-nav .team-partner-nav').offsetWidth > 0", "compact partner navigation");
+    await click(".team-mobile-nav .team-partner-nav button");
+    await ready();
+    assert.equal(await js("document.querySelector('.team-scroll').scrollWidth <= document.querySelector('.team-scroll').clientWidth"), true);
+    await screenshot("partner-compact");
+    win.setSize(1440, 900);
+    await js("document.documentElement.dataset.theme='dark'");
+    await waitFor("document.querySelector('.team-sidebar').offsetWidth > 0", "desktop navigation");
+    await click(".team-views button:last-child");
+    assert.equal(await js("document.querySelector('.team-results').dataset.grid"), "false");
+    await screenshot("partner-list");
+    await click(".team-views button:first-child");
+    assert.equal(await js("catalog.details.length"), before);
+    await screenshot("partner-dark");
+  });
+  await step("partner catalog offers preview and install without web management, download counts or archives", async () => {
+    await click(".team-about .team-input-form");
     await waitFor("document.querySelector('.team-package .team-tree')", "partner file list");
     assert.equal(await js("document.querySelector('.team-detail-actions button:enabled').textContent"), "安装");
+    assert.equal(await js("!!document.querySelector('.team-detail h1 .team-input-form')"), true);
+    assert.equal(await js("document.querySelector('.team-properties .team-badges').textContent"), "1688选品热销榜");
+    await screenshot("partner-detail");
     assert.equal(await js("!!document.querySelector('.team-download, .team-version-download, .team-detail .team-share')"), false);
     assert.equal(await js("/版本记录|下载人数|分享|适用部门/.test(document.querySelector('.team-detail').textContent)"), false);
     await click(".team-package > .team-tree > li > button");

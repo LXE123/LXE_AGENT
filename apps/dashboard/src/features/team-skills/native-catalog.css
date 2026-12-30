@@ -8,6 +8,15 @@
 .team-scroll { flex: 1; min-width: 0; overflow: auto; overscroll-behavior: contain; container: catalog / inline-size; }
 .team-directory { width: min(100%, 1224px); margin-inline: auto; padding: var(--space-16) var(--space-32) 64px; }
 .team-sidebar { flex: 0 0 228px; }
+.team-native[data-partner="true"] .team-sidebar { flex-basis: 220px; }
+.team-partner-nav { display: flex; gap: var(--space-4); }
+.team-sidebar .team-partner-nav { flex-direction: column; margin-inline: calc(-1 * var(--space-6)); }
+.team-partner-nav > * > span { font-size: var(--font-size-body-sm); margin-left: var(--space-4); }
+.team-sidebar .team-partner-nav > * > span { flex: 1; text-align: left; }
+.team-partner-nav [aria-pressed="true"] > span { font-weight: var(--font-weight-semibold); }
+.team-native[data-partner="true"] .team-brand .navigation-icon { width: var(--space-32); height: var(--space-32); }
+.team-native[data-partner="true"] .team-brand { padding-inline: var(--space-6); }
+.team-native[data-partner="true"] .team-topbar h1 { font-size: var(--font-size-title); }
 .team-brand, .team-header { flex: none; background: var(--bg); border-bottom: 1px solid var(--border); }
 .team-brand, .team-topbar { height: 64px; display: flex; align-items: center; gap: var(--space-12); }
 .team-brand { position: relative; padding-inline: var(--space-16); box-sizing: content-box; }
@@ -92,14 +101,16 @@
 .team-results li:hover, .team-results li:has(.team-about:focus-visible) { background: var(--fill); }
 .team-about { font: inherit; font-weight: var(--font-weight-semibold); font-size: var(--font-size-body-sm);
   overflow-wrap: anywhere; align-self: flex-start; text-align: left; margin: 0; padding: 0; background: none; border: none; cursor: pointer; color: inherit; }
+.team-input-form { position: relative; display: inline-flex; color: var(--accent); margin-left: var(--space-4); vertical-align: -0.125em; }
 .team-about::after { content: ""; position: absolute; inset: 0; }
+.team-about .team-input-form { z-index: 1; }
 .team-about:hover { text-decoration: underline; text-underline-offset: 0.22em; }
 .team-about:focus-visible, .team-link:focus-visible { outline: 1px solid transparent; outline-offset: -1px;
   box-shadow: var(--focus-shadow-inset); border-radius: var(--radius-sm); }
 .team-mark { display: grid; place-items: center; flex: 0 0 36px; height: 36px; color: var(--text-soft); }
-.team-mark[data-color="blue"] { color: var(--accent); }
-.team-mark[data-color="green"] { color: var(--success); }
-.team-mark[data-color="red"] { color: var(--danger); }
+.team-mark[data-color="blue"] { color: var(--file-icon-blue); }
+.team-mark[data-color="green"] { color: var(--file-icon-green); }
+.team-mark[data-color="red"] { color: var(--file-icon-red); }
 .team-mark[data-color="cyan"] { color: var(--file-icon-cyan); }
 .team-mark[data-color="pink"] { color: var(--file-icon-pink); }
 .team-mark[data-color="purple"] { color: var(--file-icon-violet); }
@@ -108,7 +119,7 @@
 .team-body { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .team-meta { flex-wrap: wrap; gap: var(--space-2) var(--space-6); font-size: var(--font-size-small); color: var(--text-soft);
   margin-top: var(--space-4); font-variant-numeric: tabular-nums; }
-.team-meta time::before { content: "·"; margin-right: var(--space-6); }
+.team-meta span + time::before { content: "·"; margin-right: var(--space-6); }
 .team-installed { color: var(--success); }
 .team-summary { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
   overflow-wrap: anywhere; margin: var(--space-8) 0 0; line-height: var(--line-height-read); color: var(--text-soft); }
@@ -118,6 +129,11 @@
 .team-controls { margin-left: auto; justify-content: flex-end; }
 .team-badges { flex-wrap: wrap; min-width: 0; gap: var(--space-4); }
 .team-dept-badge { max-width: 100%; }
+.team-native[data-partner="true"] .team-about { line-height: var(--line-height-read); }
+.team-native[data-partner="true"] .team-meta { margin-top: 0; line-height: var(--line-height-ui); }
+.team-native[data-partner="true"] .team-badges { gap: var(--space-8); }
+.team-card-tags { flex: 1 1 9rem; max-width: 100%; }
+.team-card-tags .team-tag { max-width: min(100%, 10rem); }
 .team-footer .team-badges, .team-footer .team-controls { position: relative; }
 .team-none, .team-pager { justify-content: center; margin-top: var(--space-24); }
 .team-none { min-height: 160px; flex-direction: column; }

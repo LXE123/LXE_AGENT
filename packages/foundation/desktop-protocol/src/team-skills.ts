@@ -88,7 +88,7 @@ export type TeamCatalogItem = {
   id: string; name: string; displayName: string | null; description: string; version: string;
   departmentGroup?: { openId: string | null; count: number };
   tags: string[]; departments: TeamDepartment[]; icon: string; iconColor: string;
-  downloadUsers: number; size: number; updatedAt: string;
+  downloadUsers: number; size: number; updatedAt: string; hasInputForm?: boolean;
 };
 export type TeamCatalogPage = {
   items: TeamCatalogItem[]; departments: (TeamDepartment & { count: number })[];

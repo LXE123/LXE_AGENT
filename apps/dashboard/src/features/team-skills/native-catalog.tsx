@@ -8,7 +8,7 @@ import { Button, IconButton } from "../../shared/ui/button";
 import { ConfirmDialog } from "../../shared/ui/dialog";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
-import { CatalogFilters, CatalogSidebar, CatalogHeader, SkillMark, departmentName } from "./catalog-controls";
+import { CatalogFilters, CatalogSidebar, CatalogHeader, InputFormIcon, SkillMark, TagButton, departmentName } from "./catalog-controls";
 import { TeamDetails, ReleaseNotes, useTeamDetail, catalogMessage } from "./team-details";
 import "./native-catalog.css";
 
@@ -47,7 +47,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
   const [grid, setGrid] = useState(true);
   const detail = page?.items.find(item => item.id === selected);
   const filters = query.q || query.department || query.tags.length;
-  const grouping = query.section === "all" && query.sort === "smart" && !query.q && !query.department;
+  const grouping = !partner && query.section === "all" && query.sort === "smart" && !query.q && !query.department;
   // Refresh the list first. A retry must never start another request for a stale release.
   const info = useTeamDetail(epoch, loading ? undefined : update ?? detail);
   useLayoutEffect(() => {
@@ -157,14 +157,14 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
     }
   }, [selected]);
 
-  return <div className="team-native" hidden={!visible}>
+  return <div className="team-native" data-partner={partner} hidden={!visible}>
     <CatalogSidebar {...navigation} />
     <div className="team-main">
       <CatalogHeader {...navigation} key={String(visible)}>
         {detail ? <Button className="team-back" ref={back} variant="ghost" icon={ArrowLeft}
           onKeyDown={event => { if (event.key === "Escape" && !pending) closeDetail(); }}
           onClick={closeDetail}>{copy.back}</Button> : <>
-          <h1>{copy.library}</h1>
+          <h1>{partner && query.section !== "all" ? copy[query.section] : copy.library}</h1>
           {page && <span className="team-total" role="status">{copy.total(page.total)}</span>}
           <IconButton className="team-refresh" label={copy.refresh} icon={RefreshCw} loading={loading} disabled={!!pending} onClick={reload} />
         </>}
@@ -201,16 +201,20 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
                           previousFocus.current = event.currentTarget;
                           setSelected(item.id);
                           setActionError("");
-                        }}>{name}</button>
+                        }}>{name}{item.hasInputForm && <InputFormIcon />}</button>
                         <div className="team-meta">
-                          {!partner && <span>{copy.downloadUsers(item.downloadUsers)}</span>}
+                          {partner ? <span>v{item.version}</span> : <span>{copy.downloadUsers(item.downloadUsers)}</span>}
                           {Number.isFinite(updated) && <time dateTime={item.updatedAt} title={new Date(updated).toLocaleString(document.documentElement.lang || undefined)}>
                             {copy.updatedAgo(Math.max(0, Math.floor((Date.now() - updated) / 86400000)), new Date(updated).toLocaleDateString(document.documentElement.lang || undefined))}
                           </time>}
                         </div>
                         <p className="team-summary">{item.description}</p>
                         <div className="team-footer">
-                          {!!departments.length && <div className="team-badges">
+                          {partner && item.tags.length > 0 && <div className="team-badges team-card-tags">
+                            {item.tags.map(tag => <TagButton key={tag} location="card" tag={tag} value={query.tags}
+                              onChange={tags => filter({ tags })} />)}
+                          </div>}
+                          {!partner && !!departments.length && <div className="team-badges">
                             {departments.map(d => <Button key={d.openId} className="team-dept-badge" size="sm" title={d.name}
                               onClick={() => navigate("all", d.openId)}><span>{departmentName(d.name)}</span></Button>)}
                           </div>}
