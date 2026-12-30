@@ -52,20 +52,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
             openId: "od-catalog-" + i, name: "LXR_" + name,
           }));
           const assignments = [[0, 1], [0], [4, 1, 3], [1], [2, 1], [3], [0, 3, 4], []];
-          const matches = examples.map(([displayName, icon, iconColor, tags, description], i) => ({
+          const members = examples.map(([displayName, icon, iconColor, tags, description], i) => ({
             ...items[i], name: i ? "example-" + i : "1688-bestsellers", departmentGroup: undefined,
             departments: assignments[i].map(index => departments[index]), downloadUsers: 0, displayName, icon, iconColor, tags,
             description: description || items[i].description, hasInputForm: i !== 1 && i !== 7,
             updatedAt: new Date(Date.now() - (7 + i) * 86400000).toISOString(),
-          })).filter(item => (query.section === "all" || (installed[item.id] && (query.section === "installed" || installed[item.id] !== item.version)))
-            && query.tags.every(tag => item.tags.includes(tag)));
-          const cards = matches.filter(item => !query.department || item.departments.some(d => d.openId === query.department));
+          })).filter(item => query.section === "all" || (installed[item.id] && (query.section === "installed" || installed[item.id] !== item.version)));
+          const inDepartment = item => !query.department || item.departments.some(d => d.openId === query.department);
+          const matches = members.filter(item => query.tags.every(tag => item.tags.some(t => t.toLowerCase() === tag.toLowerCase()))
+            && (!query.q || item.displayName.includes(query.q)));
+          const cards = matches.filter(inDepartment);
           const navigation = !query.department && !query.tags.length && !query.q && query.section === "all" ? {
             departments: departments.map(d => ({ ...d, count: matches.filter(item => item.departments.includes(d)).length })),
             counts: { all: examples.length, installed: 2, updates: 1 },
           } : undefined;
           return { items: cards, installed, page: 1, total: cards.length, navigation,
-            tags: [...new Set(examples.flatMap(row => row[3]))], departments: departments.map(d => ({
+            tags: [...new Set(members.filter(inDepartment).flatMap(item => item.tags.map(tag => tag.toLowerCase())))], departments: departments.map(d => ({
               ...d, count: matches.filter(item => item.departments.includes(d)).length,
             })).filter(d => d.count || d.openId === query.department) };
         }
@@ -325,6 +327,46 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await click(".team-views button:first-child");
     assert.equal(await js("catalog.details.length"), before);
     await screenshot("partner-dark");
+  });
+  await step("partner navigation keeps only destination tags, ignoring case and retaining the search", async () => {
+    const choose = async selector => { await click(selector); await ready(); };
+    const tags = () => js("catalog.lists.at(-1).query.tags");
+    const all = ".team-sidebar .team-destinations button:first-child";
+    const installed = ".team-sidebar .team-destinations button:nth-child(2)";
+    const updates = ".team-sidebar .team-destinations button:nth-child(3)";
+    const cardTag = label => ".team-card-tags .team-tag[title='" + label + "']";
+    await choose(cardTag("1688"));
+    await choose(cardTag("选品"));
+    await choose(".team-sidebar button[title=LXR_采购部]");
+    assert.deepEqual(await tags(), ["1688", "选品"]);
+    await choose(installed);
+    assert.deepEqual(await tags(), ["选品"]);
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 1);
+    await choose(updates);
+    assert.deepEqual(await tags(), []);
+    await choose(all);
+    await choose(cardTag("1688"));
+    await choose(".team-sidebar button[title=LXR_设计部]");
+    assert.deepEqual(await tags(), []);
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 1);
+    await choose(all);
+    await choose(cardTag("Amazon"));
+    await choose(".team-sidebar button[title=LXR_运营部]");
+    assert.deepEqual(await tags(), ["Amazon"]);
+    assert.equal(await js("document.querySelector('.team-suggestion[data-selected=true] button[title=amazon]').getAttribute('aria-pressed')"), "true");
+    await focus(input);
+    await win.webContents.insertText("Pango");
+    await waitFor("catalog.lists.at(-1).query.q === 'Pango'", "search applied");
+    await choose(installed);
+    assert.deepEqual(await tags(), ["Amazon"]);
+    assert.equal(await js("catalog.lists.at(-1).query.q"), "Pango");
+    await choose(cardTag("Amazon"));
+    await focus(input);
+    win.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    win.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+    await waitFor("!catalog.lists.at(-1).query.q", "search cleared");
+    await choose(all);
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 8);
   });
   await step("partner navigation shares the collapsible library tree and switches between departments and local sections", async () => {
     await click(".team-results li:nth-child(7) .team-dept-badge");

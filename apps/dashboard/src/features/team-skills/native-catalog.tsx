@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeft, RefreshCw } from "lucide-react";
 import {
-  TEAM_CATALOG_REUSE_MS, type TeamCatalogAction, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery,
+  TEAM_CATALOG_REUSE_MS, teamTagKey, type TeamCatalogAction, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery,
 } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
 import { Button, IconButton } from "../../shared/ui/button";
@@ -35,6 +35,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
   const [page, setPage] = useState<TeamCatalogPage>();
   const [index, setIndex] = useState<TeamCatalogPage["navigation"]>();
   const lastLoaded = useRef(0);
+  const destination = useRef(initial);
   const back = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLButtonElement | null>(null);
   const [loading, setLoading] = useState(true);
@@ -86,16 +87,38 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
     let active = true;
     setLoading(true);
     setError("");
-    void desktop.teamCatalogList(epoch, query).then(next => {
+    const moving = partner && query.tags.length > 0 &&
+      (destination.current.section !== query.section || destination.current.department !== query.department);
+    // Remote tag options ignore search. Local lists need the entire destination
+    // to distinguish an unavailable tag from a keyword with no matches.
+    const optionsOnly = moving && query.section !== "all" && !!query.q;
+    const request = optionsOnly ? { ...query, q: "", tags: [] } : query;
+    void desktop.teamCatalogList(epoch, request).then(next => {
       if (!active) return;
-      lastLoaded.current = Date.now();
+      destination.current = query;
       if (next.navigation || query.refresh) setIndex(next.navigation);
+      if (moving) {
+        const available = new Set(next.tags.map(teamTagKey));
+        const tags = query.tags.filter(tag => available.has(teamTagKey(tag)));
+        if (optionsOnly || tags.length !== query.tags.length) {
+          setQuery(current => current === query ? { ...query, tags } : current);
+          return;
+        }
+      }
+      lastLoaded.current = Date.now();
       setPage(next);
+      setLoading(false);
     }).catch(cause => {
-      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setIndex(undefined); setSelected(undefined); setUpdateId(undefined); }
-    }).finally(() => { if (active) setLoading(false); });
+      if (!active) return;
+      setError(catalogMessage(cause, copy));
+      setPage(undefined);
+      setIndex(undefined);
+      setSelected(undefined);
+      setUpdateId(undefined);
+      setLoading(false);
+    });
     return () => { active = false; };
-  }, [epoch, query, desktop, copy]);
+  }, [epoch, query, desktop, copy, partner]);
 
   const reload = () => {
     setActionError("");
@@ -154,7 +177,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
     setSelected(undefined);
     setActionError("");
     if (query.section !== section || query.department !== department) {
-      filter({ section, department, tags: partner && section === query.section ? query.tags : [] });
+      filter({ section, department, tags: partner ? query.tags : [] });
     }
   }
   const closeDetail = () => { setSelected(undefined); setActionError(""); };

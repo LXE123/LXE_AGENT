@@ -4,7 +4,7 @@ import {
   Layers, LayoutGrid, LibraryBig, List, ListChecks, Package, Palette, Ship, ShoppingCart, Store, Table, Truck, Upload, Warehouse, X,
   type LucideIcon,
 } from "lucide-react";
-import { TEAM_SKILLS_URL, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
+import { TEAM_SKILLS_URL, teamTagKey as tagKey, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
 import { useUiText } from "../../shared/i18n";
 import { navigationIcons } from "../../shared/navigation-icons";
 import { ICON } from "../../shared/icon-size";
@@ -188,14 +188,17 @@ function CompactNavigation(props: Navigation) {
   </div>;
 }
 
-const tagKey = (tag: string) => tag.trim().toLowerCase();
+function hasTag(value: string[], tag: string) {
+  const key = tagKey(tag);
+  return value.some(t => tagKey(t) === key);
+}
 const maxTags = 5;
 
 export function TagButton({ tag, value, onChange, location }: {
   tag: string; value: string[]; onChange(tags: string[]): void; location: "card" | "toolbar" | "menu";
 }) {
   const key = tagKey(tag);
-  const selected = value.some(t => tagKey(t) === key);
+  const selected = hasTag(value, tag);
   return <Button className="team-tag" variant={location === "card" ? "tag" : "ghost"} size="sm" aria-pressed={selected} title={tag}
     trailingIcon={selected ? (location === "menu" ? Check : X) : undefined} disabled={value.length >= maxTags && !selected}
     onClick={() => onChange(selected ? value.filter(t => tagKey(t) !== key) : [...value, tag])}>
@@ -214,11 +217,15 @@ function TagFilter({ options, value, onChange }: {
   const full = value.length >= maxTags;
   const term = tagKey(search);
   const matches = options.filter(tag => tagKey(tag).includes(term));
-  const suggestions = new Map([...options.slice(0, 6), ...value].map(tag => [tagKey(tag), tag]));
+  const suggestions = new Map(options.slice(0, 6).map(tag => [tagKey(tag), tag]));
+  for (const tag of value) {
+    const key = tagKey(tag);
+    if (!suggestions.has(key)) suggestions.set(key, tag);
+  }
   return <div className="team-tag-filter" role="group" aria-label={copy.tag}>
     <Button variant="ghost" size="sm" aria-pressed={!value.length} onClick={() => onChange([])}>{copy.all}</Button>
     {[...suggestions.values()].map(tag =>
-      <span className="team-suggestion" key={tag} data-selected={value.includes(tag)}>
+      <span className="team-suggestion" key={tag} data-selected={hasTag(value, tag)}>
         <TagButton tag={tag} value={value} onChange={onChange} location="toolbar" />
       </span>)}
     {(options.length > 2 || open) && <span className="team-more" data-extra={options.length > 6 || open}><Button ref={anchor} variant="ghost" size="sm" trailingIcon={ChevronDown}

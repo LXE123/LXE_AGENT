@@ -78,6 +78,8 @@ export type TeamCatalogSession = {
 };
 // Maximum age for reusing a local view of the current account's catalog.
 export const TEAM_CATALOG_REUSE_MS = 30_000;
+export const teamTagKey = (tag: string) => tag.trim().toLowerCase();
+
 export type TeamCatalogQuery = {
   refresh?: boolean; // Bypass the desktop's in-memory scan. Never sent to the server.
   page: number; q: string; tags: string[]; section: "all" | "installed" | "updates"; department: string | null;
