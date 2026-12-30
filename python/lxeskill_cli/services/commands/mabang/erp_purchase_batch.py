@@ -689,12 +689,27 @@ def _validate_allocation_details(
     return carryover_total, purchase_total
 
 
+def _purchase_business_date(response: Mapping[str, Any], *, preview: bool) -> date:
+    # Older formal responses may omit the field. Never substitute today's date
+    # for a field that the server actually supplied.
+    if not preview and "business_date" not in response:
+        return purchase_summary.beijing_today()
+    raw = response.get("business_date")
+    try:
+        parsed = date.fromisoformat(raw)
+        if parsed.isoformat() != raw:
+            raise ValueError("expected YYYY-MM-DD")
+        return parsed
+    except (TypeError, ValueError) as exc:
+        raise _incomplete("business_date 必须为有效日期 YYYY-MM-DD", field="business_date") from exc
+
+
 def _validate_success_response(
     response: Mapping[str, Any],
     *,
     request_payload: Mapping[str, Any],
     preview: bool = False,
-) -> None:
+) -> date:
     expected_inventory_deduction_mode = str(
         request_payload.get("inventory_deduction_mode") or "fifo"
     )
@@ -723,6 +738,7 @@ def _validate_success_response(
                 "actual_inventory_deduction_mode": actual_inventory_deduction_mode,
             },
         )
+    business_date = _purchase_business_date(response, preview=preview)
     if preview:
         schema = _required_result_text(
             response.get("response_schema"), field="response_schema"
@@ -743,16 +759,11 @@ def _validate_success_response(
         calculated_at = _required_result_text(
             response.get("calculated_at"), field="calculated_at"
         )
-        business_date = _required_result_text(
-            response.get("business_date"), field="business_date"
-        )
         try:
             datetime.fromisoformat(calculated_at)
-            date.fromisoformat(business_date)
         except ValueError as exc:
             raise _incomplete(
-                "calculated_at 或 business_date 不是 ISO 日期时间",
-                field="business_date",
+                "calculated_at 不是 ISO 日期时间", field="calculated_at"
             ) from exc
         for field in (
             "database_changes_committed",
@@ -858,6 +869,11 @@ def _validate_success_response(
         purchased = _required_result_decimal(
             raw_line.get("purchase_quantity"), field=f"{line_field}.purchase_quantity"
         )
+        if not purchase_summary.valid_contract_price_mode(raw_line, purchased):
+            raise _incomplete(
+                f"{line_field}.contract_price_mode 与本次采购量不匹配",
+                field=f"{line_field}.contract_price_mode",
+            )
         if expected_inventory_deduction_mode == "stock_only" and purchased != 0:
             raise _incomplete(f"仅库存发货响应行 {line_ref} 含有采购数量", field=line_field)
         if planned != expected["planned"] or planned != carryover + purchased:
@@ -1041,6 +1057,7 @@ def _validate_success_response(
         raise _incomplete(
             "contracts 与实际采购量大于零的供应商集合不一致", field="contracts"
         )
+    return business_date
 
 
 def _required_nonnegative_int(value: Any, *, field: str) -> int:
@@ -1301,10 +1318,9 @@ def validate_purchase_response(
     status_code: int,
     response: Mapping[str, Any],
     request_payload: Mapping[str, Any],
-) -> None:
+) -> date | None:
     if status_code < 400:
-        _validate_success_response(response, request_payload=request_payload)
-        return
+        return _validate_success_response(response, request_payload=request_payload)
     schema = _required_result_text(response.get("response_schema"), field="response_schema")
     if schema != PURCHASE_CONFIRMATION_RESPONSE_SCHEMA:
         raise PurchaseBatchClientError(
@@ -1360,6 +1376,7 @@ def validate_purchase_response(
         )
     else:
         raise _incomplete(f"未识别的确认响应错误码: {code}", field="error.code")
+    return None
 
 
 def validate_purchase_preview_response(
@@ -1367,15 +1384,14 @@ def validate_purchase_preview_response(
     status_code: int,
     response: Mapping[str, Any],
     request_payload: Mapping[str, Any],
-) -> None:
+) -> date | None:
     if status_code < 400:
-        _validate_success_response(
+        return _validate_success_response(
             response,
             request_payload=request_payload,
             preview=True,
         )
-        return
-    validate_purchase_response(
+    return validate_purchase_response(
         status_code=status_code,
         response=response,
         request_payload=request_payload,
@@ -1656,9 +1672,9 @@ def _purchase_source_rows(
             original_price * current_quantity
         )
         tax_unit_price = line.get("tax_unit_price")
-        if tax_unit_price is not None and purchase_summary._is_zhengfei_manufacturer(
-            values.get("厂家")
-        ):
+        values["均价"] = ""
+        values["总价（均价）"] = ""
+        if tax_unit_price is not None and purchase_summary.uses_contract_average(line):
             average = _decimal(tax_unit_price)
             values["均价"] = purchase_summary._decimal_to_cell_value(average)
             values["总价（均价）"] = purchase_summary._decimal_to_cell_value(
@@ -1895,9 +1911,7 @@ def _restock_source_rows(
         )
         original_price = _decimal(values.get("原价"))
         average_price: Decimal | None = None
-        if line.get("tax_unit_price") is not None and purchase_summary._is_zhengfei_manufacturer(
-            values.get("厂家")
-        ):
+        if line.get("tax_unit_price") is not None and purchase_summary.uses_contract_average(line):
             average_price = _decimal(line["tax_unit_price"])
         apply_price_totals(
             values,

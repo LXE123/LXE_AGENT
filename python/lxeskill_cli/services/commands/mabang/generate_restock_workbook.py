@@ -4,6 +4,7 @@ import os
 import re
 from collections import OrderedDict
 from copy import copy
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Mapping
@@ -571,6 +572,32 @@ def _safe_sheet_title(raw_title: str, used_titles: set[str]) -> str:
     return title
 
 
+def beijing_today() -> date:
+    # The offline commands also run on Windows installations without tzdata.
+    return datetime.now(timezone(timedelta(hours=8))).date()
+
+
+def local_zhengfei_average(day: date) -> bool:
+    """For local-only workbooks. ERP-backed files use the frozen line mode."""
+    return day < date(2027, 1, 1)
+
+
+def valid_contract_price_mode(line: Mapping[str, Any], purchased: Decimal) -> bool:
+    if "contract_price_mode" not in line:
+        return True
+    mode = line["contract_price_mode"]
+    if purchased == 0:
+        return mode is None
+    return mode in ("weighted_average", "per_model")
+
+
+def uses_contract_average(line: Mapping[str, Any]) -> bool:
+    # Older ERP responses and saved snapshots predate contract_price_mode.
+    if "contract_price_mode" not in line:
+        return _is_zhengfei_manufacturer(line.get("supplier_name"))
+    return line["contract_price_mode"] == "weighted_average"
+
+
 def _is_zhengfei_manufacturer(manufacturer: Any) -> bool:
     return ZHENGFEI_MANUFACTURER_MARKER in _clean_cell(manufacturer)
 
@@ -1038,6 +1065,7 @@ def generate_restock_workbook(
     master_xlsx: str | Path,
     csv_dir: str | Path | None = None,
     output_dir: str | Path | None = None,
+    today: date | None = None,
 ) -> dict[str, Any]:
     summary, sku_sources, normalized_delivery_nos, csv_paths = summarize_delivery_quantities(
         delivery_nos,
@@ -1048,6 +1076,7 @@ def generate_restock_workbook(
         summary,
         sku_sources,
         products,
+        zhengfei_average_prices=None if local_zhengfei_average(today or beijing_today()) else {},
         sku_product_names=summarize_delivery_product_names(csv_paths),
     )
     output_xlsx = write_restock_workbook(

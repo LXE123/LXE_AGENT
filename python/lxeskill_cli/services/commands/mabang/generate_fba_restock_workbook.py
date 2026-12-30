@@ -390,11 +390,14 @@ def generate_fba_restock_workbook(
     country, country_warnings = _delivery_country_metadata(csv_path)
     products = _purchase.load_master_products(master_xlsx)
     products.warnings.extend(country_warnings)
+    output_date = today or _purchase.beijing_today()
+    use_average = _purchase.local_zhengfei_average(output_date)
     restock_rows, _manufacturer_rows, unmatched_rows, matched_sku_count, unmatched_sku_count = (
         _purchase.build_restock_rows(
             summary,
             sku_sources,
             products,
+            zhengfei_average_prices=None if use_average else {},
             sku_product_names=_purchase.summarize_delivery_product_names([csv_path]),
         )
     )
@@ -408,7 +411,8 @@ def generate_fba_restock_workbook(
         delivery_no=normalized_delivery_no,
         country=country,
         gross_margin=parsed_gross_margin,
-        today=today or date.today(),
+        today=output_date,
+        allow_missing_zhengfei_average=not use_average,
         output_dir=output_dir,
     )
     return {
