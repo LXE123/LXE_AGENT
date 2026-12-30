@@ -16,17 +16,69 @@ const ticket = { skillId: id, version, size: 123, sha256: "b".repeat(64), expire
 const page = { page: 1, items: [item], total: 1, departments: [], tags: [] };
 const noLocal = async () => ({});
 
-function fixture(fetch: CloudFetch) {
-  let notify = () => {};
+function fixture(fetch: CloudFetch, preview = true) {
+  let notify = () => {}, notifyProfile = () => {};
+  let route: "web" | "native" | undefined = "web";
+  let refreshed: "web" | "native" | undefined;
+  function changeRoute(next: "web" | "native" | undefined) { route = next; notifyProfile(); }
   let mode: "account" | "device" = "account", expired = false;
   const catalog = new NativeTeamCatalog({
     serverOrigin: "https://lxe.test", sessionMode: () => mode, isExpired: () => expired, activeToken: () => "test-token",
     markSessionExpired: () => { expired = true; notify(); },
     onDidChange(callback) { notify = callback; return () => { notify = () => {}; }; },
-  }, fetch);
+    teamSkillCatalog: () => route,
+    async refreshProfile() { changeRoute(refreshed); },
+    onProfileDidChange(callback) { notifyProfile = callback; return () => { notifyProfile = () => {}; }; },
+  }, fetch, preview);
   const stop = catalog.watch(() => {});
-  return { catalog, stop, switchTo(next: typeof mode) { mode = next; notify(); } };
+  return { catalog, stop, changeRoute, refreshWith(next: "web" | "native") { refreshed = next; },
+    switchTo(next: typeof mode) { mode = next; notify(); } };
 }
+
+test("ordinary desktop sessions preserve the web guest for primary and device, but isolate partner catalogs", async () => {
+  const actions: string[] = [];
+  const { catalog, switchTo, changeRoute } = fixture(async (_, init) => {
+    const { action } = JSON.parse(String(init?.body));
+    actions.push(action);
+    return Response.json(action === "list" ? page : ticket);
+  }, false);
+  expect(await catalog.resolveSession()).toEqual({ epoch: 0, mode: "web" });
+  switchTo("device");
+  switchTo("account");
+  expect(catalog.session()).toEqual({ epoch: 0, mode: "web" });
+  await expect(catalog.list(0, query, { versions: noLocal })).rejects.toThrow("session changed");
+  changeRoute("native");
+  changeRoute("native");
+  expect(catalog.session()).toEqual({ epoch: 1, mode: "account", partner: true });
+  await catalog.list(1, query, { versions: noLocal });
+  await expect(catalog.archive(1, id, version, async () => { throw Error("unexpected save dialog"); })).rejects.toThrow("403");
+  expect(await catalog.install(1, id, version, {
+    install: async () => version, confirmOverwrite: async () => false, versions: noLocal,
+  })).toBeTrue();
+  switchTo("account");
+  await expect(catalog.list(1, query, { versions: noLocal })).rejects.toThrow("session changed");
+  switchTo("device");
+  expect(catalog.session()).toEqual({ epoch: 3, mode: "web" });
+  expect(actions).toEqual(["list", "ticket"]);
+});
+
+test("unknown routes wait for profile refresh, never exposing the saved web session", async () => {
+  const { catalog, changeRoute, refreshWith } = fixture(async () => new Response(null, { status: 401 }), false);
+  changeRoute(undefined);
+  expect((await catalog.resolveSession()).mode).toBe("unavailable");
+  refreshWith("native");
+  const current = await catalog.resolveSession();
+  expect(current.partner).toBeTrue();
+  await expect(catalog.list(current.epoch, query, { versions: noLocal })).rejects.toThrow("HTTP 401");
+  expect((await catalog.resolveSession()).mode).toBe("expired");
+});
+
+test("preview override cannot enable exports for a partner", async () => {
+  const { catalog, changeRoute } = fixture(async () => { throw Error("unexpected grant"); });
+  changeRoute("native");
+  expect(catalog.session().partner).toBeTrue();
+  await expect(catalog.archive(1, id, version, async () => "file.zip")).rejects.toThrow("403");
+});
 
 test("desktop queries only the account endpoint, returns a bounded projection plus actual local versions", async () => {
   const { catalog } = fixture(async (url, init) => {

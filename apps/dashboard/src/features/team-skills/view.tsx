@@ -34,12 +34,16 @@ export function TeamSkillsPage({ visible, destination }: PageProps) {
     void desktop.teamCatalogSession().then(apply).catch(() => { if (active) setFailed(true); });
     return () => { active = false; stop(); };
   }, [desktop, attempt]);
-  if (!desktop?.teamCatalogSession || state?.mode === "web" || state?.mode === "device") return <WebCatalog visible={visible} destination={destination} />;
+  if (!desktop?.teamCatalogSession || state?.mode === "web") return <WebCatalog visible={visible} destination={destination} />;
   if (!visible && (failed || state?.mode !== "account" || openedEpoch !== state.epoch)) return null;
-  if (failed) return <Notice tone="danger" action={<Button onClick={() => setAttempt(n => n + 1)}>{copy.retry}</Button>}>{copy.error}</Notice>;
+  if (failed || state?.mode === "unavailable") return <Notice tone="danger" action={<Button onClick={() => {
+    setFailed(false);
+    setState(null);
+    setAttempt(n => n + 1);
+  }}>{copy.retry}</Button>}>{failed ? copy.error : copy.unknownOrganization}</Notice>;
   if (!state) return <LoadingState />;
   if (state.mode === "expired") return <Notice tone="warning">{copy.expired}</Notice>;
-  return <NativeCatalog key={state.epoch} epoch={state.epoch} visible={visible} />;
+  return <NativeCatalog key={state.epoch} epoch={state.epoch} partner={!!state.partner} visible={visible} />;
 }
 
 function WebCatalog({ visible, destination }: PageProps) {

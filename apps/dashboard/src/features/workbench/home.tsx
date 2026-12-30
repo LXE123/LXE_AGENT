@@ -60,6 +60,12 @@ function HomeContents({ identity, workspace, onOpenTeamSkills: open, ...props }:
   const [selected, setSelected] = useState("");
   const [request, setRequest] = useState<{ batch: number; index: number; name?: string }>({ batch: 0, index: -1 });
   const [pending, setPending] = useState(false);
+  useEffect(() => window.lxe?.desktop?.onTeamCatalogSession?.(() => {
+    setResult(undefined);
+    setError("");
+    setSelected("");
+    setRequest({ batch: 0, index: -1 });
+  }), []);
   useEffect(() => {
     if (!read) return;
     let active = true;

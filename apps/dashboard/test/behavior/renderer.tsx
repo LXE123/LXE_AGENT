@@ -501,13 +501,15 @@ const files = {
   },
 };
 if ("catalogSessionFixture" in window || new URLSearchParams(location.search).has("teamCatalog")) {
+  const catalogListeners = new Set<(state: unknown) => void>();
   Object.assign(desktop, {
     teamCatalogSession: "catalogSessionFixture" in window
       ? window.catalogSessionFixture
       : async () => ({ epoch: 1, mode: "account" }),
-    onTeamCatalogSession: (notify: unknown) => {
-      Object.assign(desktop, { notifyCatalog: notify });
-      return () => {};
+    notifyCatalog: (state: unknown) => catalogListeners.forEach(notify => notify(state)),
+    onTeamCatalogSession: (notify: (state: unknown) => void) => {
+      catalogListeners.add(notify);
+      return () => { catalogListeners.delete(notify); };
     },
   });
 }
