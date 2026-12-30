@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
-import { Check, ChevronDown, Copy as CopyIcon, Download, File, Folder, Share2 } from "lucide-react";
+import { Check, ChevronDown, Copy as CopyIcon, Download, Folder, Share2, WrapText } from "lucide-react";
 import { TEAM_SKILLS_URL, type TeamCatalogItem, type TeamSkillDetail, type TeamSkillFile } from "@lxe/desktop-protocol/team-skills";
 import { copyTextToClipboard } from "../../shared/content";
 import { useUiText } from "../../shared/i18n";
@@ -8,7 +8,9 @@ import { ICON } from "../../shared/icon-size";
 import { markdownWithoutFrontMatter } from "../../shared/markdown";
 import { markdownComponents, markdownRemarkPlugins } from "../../shared/ui/markdown";
 import { Button, IconButton } from "../../shared/ui/button";
+import { CodeBlock, languageForPath } from "../../shared/ui/code-block";
 import { Dialog } from "../../shared/ui/dialog";
+import { FileTypeIcon } from "../../shared/ui/file-type-icon";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
 import { departmentName, InputFormIcon, SkillMark } from "./catalog-controls";
@@ -62,17 +64,23 @@ function CopyButton({ value, label, share }: { value: string; label: string; sha
 }
 
 function Source({ path, content }: { path: string; content: string }) {
-  const copy = useUiText().teamSkills.catalog;
-  const markdown = /\.md$/i.test(path);
+  const text = useUiText();
+  const copy = text.teamSkills.catalog;
+  const markdown = /\.(?:md|markdown)$/i.test(path);
   const [raw, toggle] = useState(false);
+  const [wrap, setWrap] = useState(false);
+  const source = !markdown || raw;
   const body = /(^|\/)SKILL\.md$/i.test(path) ? markdownWithoutFrontMatter(content) : content;
   return <>
     <div className="team-file-tools">
-      <span className="mono">{path}</span>
+      <span className="mono" title={path}><bdi dir="ltr">{path}</bdi></span>
       {markdown && <Button variant="ghost" size="sm" onClick={() => toggle(!raw)}>{raw ? copy.preview : copy.source}</Button>}
+      {source && <IconButton size="sm" icon={WrapText} label={text.filePreview.wrap} aria-pressed={wrap} onClick={() => setWrap(!wrap)} />}
       <CopyButton value={content} label={copy.copy} />
     </div>
-    {!markdown || raw ? <pre className="team-code">{content}</pre> :
+    {source ? <div className="team-code file-document" data-wrap={wrap}>
+      <CodeBlock code={content} language={languageForPath(path)} lineNumbers />
+    </div> :
       <div className="message-markdown team-readme"><ReactMarkdown
         skipHtml remarkPlugins={markdownRemarkPlugins}
         components={{ ...markdownComponents, img: ({ alt }) => <span>{alt}</span> }}>
@@ -111,13 +119,15 @@ function Tree({ files, select, selected, prefix = "" }: {
   const folders = [...new Set(children.filter(name => name.includes("/")).map(name => name.split("/")[0]!))];
   return <ul className="team-tree">
     {folders.map(folder => <li key={folder}>
-      <details open><summary><Folder size={ICON.sm} /> {folder}</summary>
+      <details open><summary title={prefix + folder}><Folder size={ICON.sm} /> {folder}</summary>
         <Tree files={files} select={select} selected={selected} prefix={prefix + folder + "/"} />
       </details>
     </li>)}
     {children.filter(name => !name.includes("/")).map(name =>
-      <li key={name}><Button variant="ghost" size="sm" icon={File} aria-pressed={prefix + name === selected}
-        onClick={() => select(prefix + name)}><span className="team-file-name">{name}</span></Button></li>)}
+      <li key={name}><Button variant="ghost" size="sm" title={prefix + name} aria-pressed={prefix + name === selected}
+        onClick={() => select(prefix + name)}>
+        <FileTypeIcon name={name} size={ICON.sm} /><span className="team-file-name">{name}</span>
+      </Button></li>)}
   </ul>;
 }
 
@@ -182,8 +192,9 @@ export function TeamDetails({ partner, epoch, item, info, installed, visible, bu
           <dl>
             <dt>{copy.labels}</dt><dd className="team-badges">{item.tags.length ? item.tags.map(tag =>
               <Button key={tag} className="team-dept-badge" variant={partner ? "tag" : "secondary"} size="sm" title={tag} onClick={() => onTag(tag)}><span>{tag}</span></Button>) : copy.notTagged}</dd>
-            {!partner && <><dt>{copy.applicable}</dt><dd className="team-badges">{item.departments.length ? item.departments.map(d =>
-              <Button key={d.openId} className="team-dept-badge" size="sm" onClick={() => onDepartment(d.openId)}><span>{departmentName(d.name)}</span></Button>) : copy.unspecified}</dd></>}
+            <dt>{copy.applicable}</dt><dd className="team-badges">{item.departments.length ? item.departments.map(d =>
+              <Button key={d.openId} className="team-dept-badge" size="sm" variant={partner ? "tag" : "secondary"} data-tone="accent"
+                title={d.name} onClick={() => onDepartment(d.openId)}><span>{departmentName(d.name)}</span></Button>) : copy.unspecified}</dd>
             <dt>{copy.date}</dt><dd>{new Date(item.updatedAt).toLocaleString(document.documentElement.lang || undefined, {
               dateStyle: "medium", timeStyle: "short",
             })}</dd>
@@ -218,10 +229,10 @@ export function TeamDetails({ partner, epoch, item, info, installed, visible, bu
             </aside>}
           </>}
       </article>
-      {visible && path && data && <Dialog size="lg" title={copy.packageFiles} onClose={() => select(undefined)}>
+      {visible && path && data && <Dialog size="xl" title={copy.packageFiles} onClose={() => select(undefined)}>
         <div className="team-files">
           <Tree files={data.files} select={select} selected={path} />
-          <div key={path}><FilePreview path={path} epoch={epoch} detail={data} /></div>
+          <div className="team-file-pane" key={path}><FilePreview path={path} epoch={epoch} detail={data} /></div>
         </div>
       </Dialog>}
     </div>

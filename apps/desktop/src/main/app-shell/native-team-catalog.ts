@@ -123,15 +123,19 @@ export class NativeTeamCatalog {
     this.latestList?.abort();
     this.latestList = new AbortController();
     const signal = AbortSignal.any([this.controller.signal, this.latestList.signal]);
+    const localSection = section !== "all";
+    // In local views count all applicable departments before narrowing to one. The server
+    // never receives the installation list, and changing departments can reuse this scan.
+    const localDepartments = localSection && this.session().partner;
+    const departmentFilter = localDepartments ? null : filter;
     const load = async (page: number) => {
-      const data = await this.request(epoch, { action: "list", q, tags, department: filter, sort, page }, signal) as TeamCatalogPage;
+      const data = await this.request(epoch, { action: "list", q, tags, department: departmentFilter, sort, page }, signal) as TeamCatalogPage;
       check(data && Array.isArray(data.items) && data.items.length <= 24 && strings(data.tags)
         && count(data.total) && count(data.page) && data.page > 0 && Array.isArray(data.departments));
       return { ...data, items: data.items.map(card) };
     };
-    const key = JSON.stringify([epoch, q, sort, filter, [...tags].sort()]);
+    const key = JSON.stringify([epoch, q, sort, departmentFilter, [...tags].sort()]);
     const cached = this.scan;
-    const localSection = section !== "all";
     let directory: Omit<TeamCatalogPage, "installed">;
     if (localSection && !query.refresh && cached?.key === key && cached.expires > Date.now()) {
       directory = cached.directory;
@@ -169,10 +173,21 @@ export class NativeTeamCatalog {
     }
     this.check(epoch);
     if (!localSection) return { ...directory, installed };
-    const items = directory.items.filter(item => {
+    let items = directory.items.filter(item => {
       const local = installed[item.id];
       return local && (section === "installed" || local.localeCompare(item.version, "en", { numeric: true }) < 0);
     });
+    if (localDepartments) {
+      const counts = new Map<string, number>();
+      for (const item of items) {
+        for (const { openId } of item.departments) counts.set(openId, (counts.get(openId) ?? 0) + 1);
+      }
+      const departments = directory.departments.map(d => ({ ...d, count: counts.get(d.openId) ?? 0 }))
+        .filter(d => d.count || d.openId === filter);
+      if (filter) items = items.filter(item => item.departments.some(d => d.openId === filter));
+      const tags = new Set(items.flatMap(item => item.tags.map(tag => tag.trim().toLowerCase())));
+      directory = { ...directory, departments, tags: directory.tags.filter(tag => tags.has(tag.trim().toLowerCase())) };
+    }
     const current = Math.min(page, Math.max(1, Math.ceil(items.length / 24)));
     return { ...directory, items: items.slice((current - 1) * 24, current * 24), installed, total: items.length, page: current };
   }

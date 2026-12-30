@@ -8,7 +8,7 @@ import { Button, IconButton } from "../../shared/ui/button";
 import { ConfirmDialog } from "../../shared/ui/dialog";
 import { LoadingState } from "../../shared/ui/feedback";
 import { Notice } from "../../shared/ui/notice";
-import { CatalogFilters, CatalogSidebar, CatalogHeader, InputFormIcon, SkillMark, TagButton, departmentName } from "./catalog-controls";
+import { CardDepartment, CatalogFilters, CatalogSidebar, CatalogHeader, InputFormIcon, SkillMark, TagButton, departmentName } from "./catalog-controls";
 import { TeamDetails, ReleaseNotes, useTeamDetail, catalogMessage } from "./team-details";
 import "./native-catalog.css";
 
@@ -140,7 +140,10 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
 
   function navigate(section: TeamCatalogQuery["section"], department: string | null) {
     setSelected(undefined);
-    if (query.section !== section || query.department !== department) filter({ section, department, tags: [] });
+    setActionError("");
+    if (query.section !== section || query.department !== department) {
+      filter({ section, department, tags: partner && section === query.section ? query.tags : [] });
+    }
   }
   const closeDetail = () => { setSelected(undefined); setActionError(""); };
   const navigation = {
@@ -172,7 +175,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
       <div className="team-scroll" ref={scroll} hidden={!!detail}>
         <div className="team-directory">
           <CatalogFilters partner={partner} search={search} setSearch={setSearch} query={query} filter={filter}
-            grid={grid} setGrid={setGrid} tags={page?.tags ?? []} active={visible && !detail} />
+            grid={grid} setGrid={setGrid} tags={page?.tags ?? []} departments={navigation.departments} active={visible && !detail} />
           {!detail && actionNotice}
           {error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{error}</Notice>
             : !page ? <LoadingState /> : !page.items.length ? <div className="team-none">
@@ -210,7 +213,9 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
                         </div>
                         <p className="team-summary">{item.description}</p>
                         <div className="team-footer">
-                          {partner && item.tags.length > 0 && <div className="team-badges team-card-tags">
+                          {partner && (item.tags.length > 0 || item.departments.length > 0) && <div className="team-badges team-card-tags">
+                            <CardDepartment key={String(visible && !detail)} departments={item.departments} selected={query.department}
+                              onChange={department => navigate(query.section, department)} />
                             {item.tags.map(tag => <TagButton key={tag} location="card" tag={tag} value={query.tags}
                               onChange={tags => filter({ tags })} />)}
                           </div>}
@@ -237,8 +242,8 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
         visible={visible} installed={page.installed[detail.id]} busy={!!pending} actions={actions(detail, true)} notice={actionNotice}
         onUninstall={() => void run(detail, "uninstall")}
         onClose={closeDetail}
-        onRetry={reload} onTag={tag => { setSelected(undefined); filter({ tags: [tag], department: null, section: "all" }); }}
-        onDepartment={id => navigate("all", id)} onDownload={version => void run(detail, "archive", version)} />}
+        onRetry={reload} onTag={tag => { setSelected(undefined); filter(partner ? { tags: [tag] } : { tags: [tag], department: null, section: "all" }); }}
+        onDepartment={id => navigate(partner ? query.section : "all", id)} onDownload={version => void run(detail, "archive", version)} />}
     </div>
     {visible && update && <ConfirmDialog title={(update.displayName || update.name) + " · v" + page?.installed[update.id] + " → v" + update.version}
       description={copy.overwrite} confirmLabel={copy.confirmUpdate} cancelLabel={copy.cancel}

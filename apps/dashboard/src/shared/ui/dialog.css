@@ -27,6 +27,7 @@
 }
 .ui-dialog[data-size="sm"] { --dialog-width: 440px; }
 .ui-dialog[data-size="lg"] { --dialog-width: 820px; }
+.ui-dialog[data-size="xl"] { --dialog-width: 1120px; }
 .ui-dialog[data-size][open], .ui-dialog[data-size] > form {
   display: flex;
   flex-direction: column;

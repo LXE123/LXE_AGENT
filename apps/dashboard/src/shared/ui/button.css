@@ -121,9 +121,13 @@
   font-size: var(--font-size-caption);
   font-weight: var(--font-weight-regular);
 }
-.ui-button[data-variant="tag"]:where([aria-pressed="true"], :hover:not(:disabled)) {
+.ui-button[data-variant="tag"]:where([data-tone="accent"], [aria-pressed="true"], :hover:not(:disabled)) {
   background: var(--accent-soft);
   color: var(--accent);
+}
+.ui-button[data-variant="tag"][data-tone="accent"]:where(:hover:not(:disabled), [aria-pressed="true"], [aria-expanded="true"], [data-selected="true"]) {
+  background: var(--accent);
+  color: var(--text-on-accent);
 }
 .ui-button:focus-visible {
   outline: 1px solid transparent;

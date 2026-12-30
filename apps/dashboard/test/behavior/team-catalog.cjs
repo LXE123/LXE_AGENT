@@ -42,15 +42,22 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
             ["备货清单", "truck", "orange", []],
           ];
           const installed = { "skill-2": "1.0.0", "skill-3": catalog.version };
-          const cards = examples.map(([displayName, icon, iconColor, tags, description], i) => ({
+          const departments = ["采购部", "运营部", "设计部", "物流部", "法务部"].map((name, i) => ({
+            openId: "od-catalog-" + i, name: "LXR_" + name,
+          }));
+          const assignments = [[0, 1], [0], [4, 1], [1], [2, 1], [3], [0, 3], []];
+          const matches = examples.map(([displayName, icon, iconColor, tags, description], i) => ({
             ...items[i], name: i ? "example-" + i : "1688-bestsellers", departmentGroup: undefined,
-            departments: [], downloadUsers: 0, displayName, icon, iconColor, tags,
+            departments: assignments[i].map(index => departments[index]), downloadUsers: 0, displayName, icon, iconColor, tags,
             description: description || items[i].description, hasInputForm: i !== 1 && i !== 7,
             updatedAt: new Date(Date.now() - (7 + i) * 86400000).toISOString(),
           })).filter(item => (query.section === "all" || (installed[item.id] && (query.section === "installed" || installed[item.id] !== item.version)))
             && query.tags.every(tag => item.tags.includes(tag)));
+          const cards = matches.filter(item => !query.department || item.departments.some(d => d.openId === query.department));
           return { items: cards, installed, page: 1, total: cards.length,
-            tags: [...new Set(examples.flatMap(row => row[3]))], departments: [] };
+            tags: [...new Set(examples.flatMap(row => row[3]))], departments: departments.map(d => ({
+              ...d, count: matches.filter(item => item.departments.includes(d)).length,
+            })).filter(d => d.count || d.openId === query.department) };
         }
         return { items, installed: { "skill-0": "1.0.0" }, page: 1, total: 24, tags,
           departments: [{ ...dep, count: 5 }, { ...other, count: 20 }] };
@@ -58,11 +65,27 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
       async teamCatalogDetail(epoch, id, version) {
         catalog.details.push(version);
         if (version === "1.0.1") throw Error("Team catalog HTTP 409");
-        if (epoch >= 3) return { id, version, files: ["SKILL.md", "agents/lxe.yaml", "scripts/report.py"],
+        if (epoch >= 3) return { id, version, files: ["SKILL.md", "agents/lxe.yaml", "agents/lxe-attachments.yaml", "scripts/detect_replenishment_country.py", "scripts/report.py", "scripts/runtime.pack.xz"].map(file => "six-country-replenishment/" + file),
           readme: "## 使用方法\\n\\n选择榜单类型，输入商品关键词。可选填价格区间和最低销量，进一步缩小范围。\\n\\n## 查询结果\\n\\n按销量列出商品名称、链接、价格和起批量。",
           history: [{ version, publishedAt: "2026-12-16T10:00:00Z", downloads: 0 }] };
         return { id, version, files: ["SKILL.md", "scripts/report.py"], readme: "## 使用方法\\n\\n选择要查询的站点和店铺，按周查看库容利用率。",
           history: [{ version, publishedAt: "2026-12-16T10:00:00Z", downloads: 5, releaseNotes: "新增多站点统计。" }] };
+      },
+      async teamCatalogFile(epoch, id, version, path) {
+        if (path.endsWith(".xz")) return { kind: "binary", path, size: 384 };
+        const content = path.endsWith(".py") ? [
+          "import json", "import sys", "from contextlib import closing", "", "from openpyxl import load_workbook", "",
+          "# 从工作表标题识别站点", "SITE_TITLES = {", '    "thailand": ("泰国", "泰国备货清单", "泰国亚马逊备货清单"),',
+          '    "vietnam": ("越南", "越南备货清单", "越南亚马逊备货清单"),',
+          '    "indonesia": ("印尼", "印度尼西亚", "印尼备货清单", "印度尼西亚备货清单", "印尼亚马逊备货清单", "印度尼西亚亚马逊备货清单"),',
+          '    "malaysia": ("马来", "马来西亚", "马来西亚备货清单"),', '    "philippines": ("菲律宾", "菲律宾备货清单"),',
+          '    "brazil": ("巴西", "巴西备货清单"),', "}", "", "",
+          "def detect_country(path: str) -> str | None:", "    with closing(load_workbook(path, read_only=True)) as book:",
+          "        for country, titles in SITE_TITLES.items():", "            if any(title in book.sheetnames for title in titles):",
+          "                return country", "    return None", "", "", 'if __name__ == "__main__":',
+          '    print(json.dumps({"country": detect_country(sys.argv[1])}))',
+        ].join("\\n") : "name: report\\nversion: 1\\ntags: [sales, export]";
+        return { kind: "text", path, size: content.length, content };
       },
       async teamCatalogAction(epoch, action) {
         catalog.actions.push(action);
@@ -245,12 +268,12 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("document.querySelector('.team-results').textContent.includes('人下载')"), false);
     assert.equal(await js("catalog.details.length"), before);
     await screenshot("partner-grid");
-    await click(".team-card-tags button");
+    await click(".team-card-tags .team-tag");
     await ready();
     assert.deepEqual(await js("catalog.lists.at(-1).query.tags"), ["1688"]);
     assert.equal(await js("document.querySelectorAll('.team-about').length"), 2);
     assert.equal(await js("document.querySelector('.team-suggestion button').getAttribute('aria-pressed')"), "true");
-    await click(".team-card-tags button");
+    await click(".team-card-tags .team-tag");
     await ready();
     assert.deepEqual(await js("catalog.lists.at(-1).query.tags"), []);
     await click(".team-sidebar .team-partner-nav button:nth-child(2)");
@@ -267,6 +290,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await ready();
     assert.equal(await js("document.querySelector('.team-scroll').scrollWidth <= document.querySelector('.team-scroll').clientWidth"), true);
     await screenshot("partner-compact");
+    await js("(() => { const s = document.querySelector('.team-department-picker select'); s.value = 'od-catalog-2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await ready();
+    assert.equal(await js("document.querySelector('.team-about').textContent"), "商品场景图");
+    await js("(() => { const s = document.querySelector('.team-department-picker select'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await ready();
     win.setSize(1440, 900);
     await js("document.documentElement.dataset.theme='dark'");
     await waitFor("document.querySelector('.team-sidebar').offsetWidth > 0", "desktop navigation");
@@ -277,6 +305,39 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("catalog.details.length"), before);
     await screenshot("partner-dark");
   });
+  await step("partner department filters combine with tags and local views and work from the detail", async () => {
+    assert.equal(await js("document.querySelector('.team-department-filters .team-destination').textContent"), "采购部3");
+    await click(".team-card-tags .team-dept-badge");
+    await waitFor("document.querySelector('.team-department-menu:popover-open')", "all applicable departments");
+    await click(".team-department-menu button:nth-child(2)");
+    await ready();
+    assert.equal(await js("catalog.lists.at(-1).query.department"), "od-catalog-1");
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 4);
+    assert.equal(await js("document.querySelectorAll('.team-dept-badge:is([data-selected=true], [aria-pressed=true])').length"), 4);
+    await screenshot("partner-filtered");
+    await click(".team-card-tags .team-tag");
+    await ready();
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 1);
+    await click(".team-sidebar .team-partner-nav button:nth-child(2)");
+    await ready();
+    assert.equal(await js("catalog.lists.at(-1).query.department"), "od-catalog-1");
+    assert.equal(await js("document.querySelector('.team-department-filters [aria-pressed=true]').textContent"), "运营部2");
+    await click(".team-sidebar .team-partner-nav button:first-child");
+    await ready();
+    await click(".team-department-label button");
+    await ready();
+    await click(".team-results li:nth-child(2) .team-dept-badge");
+    await ready();
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 3);
+    await click(".team-about");
+    await waitFor("document.querySelector('.team-properties button[title=LXR_运营部]')", "detail shows departments");
+    await click(".team-properties button[title=LXR_运营部]");
+    await ready();
+    assert.equal(await js("catalog.lists.at(-1).query.department"), "od-catalog-1");
+    await click(".team-department-filters .team-destination[aria-pressed=true]");
+    await ready();
+    assert.equal(await js("document.querySelectorAll('.team-about').length"), 8);
+  });
   await step("partner catalog offers preview and install without web management, download counts or archives", async () => {
     await click(".team-about .team-input-form");
     await waitFor("document.querySelector('.team-package .team-tree')", "partner file list");
@@ -285,9 +346,41 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("document.querySelector('.team-properties .team-badges').textContent"), "1688选品热销榜");
     await screenshot("partner-detail");
     assert.equal(await js("!!document.querySelector('.team-download, .team-version-download, .team-detail .team-share')"), false);
-    assert.equal(await js("/版本记录|下载人数|分享|适用部门/.test(document.querySelector('.team-detail').textContent)"), false);
-    await click(".team-package > .team-tree > li > button");
+    assert.equal(await js("/版本记录|下载人数|分享/.test(document.querySelector('.team-detail').textContent)"), false);
+    await click(".team-package .team-tree button[title$='SKILL.md']");
     await waitFor("document.querySelector('dialog[open] .team-readme')", "partner readme preview");
+  });
+  await step("skill files share code colours, line numbers, wrapping and plain-text fallbacks", async () => {
+    await js("document.documentElement.dataset.theme='light'");
+    await click("dialog .team-tree button[title$='.py']");
+    await waitFor("document.querySelector('.team-code .language-python .hljs-keyword')", "Python highlighting");
+    assert.equal(await js("document.querySelector('.team-code .code-line').dataset.line"), "1");
+    assert.equal(await js("document.querySelector('.team-code .code-line').textContent"), "import json");
+    assert.equal(await js("getComputedStyle(document.querySelector('.team-code .hljs-keyword')).color !== getComputedStyle(document.querySelector('.team-code pre')).color"), true);
+    assert.equal(await js("(() => { const v = document.querySelector('.team-code'); return v.clientHeight > v.parentElement.clientHeight * 0.85 && getComputedStyle(v.querySelector('pre')).maxHeight === 'none'; })()"), true);
+    assert.equal(await js("getComputedStyle(document.querySelector('.team-code .hljs-title')).color !== getComputedStyle(document.querySelector('.team-code .hljs-keyword')).color"), true);
+    await screenshot("partner-python");
+    await click(".team-files .team-file-tools [aria-pressed]");
+    await waitFor("document.querySelector('.team-code').dataset.wrap === 'true'", "wrapping on");
+    assert.equal(await js("document.querySelector('.team-code').scrollWidth <= document.querySelector('.team-code').clientWidth"), true);
+    await screenshot("partner-python-wrap");
+    await js("document.documentElement.dataset.theme='dark'");
+    await screenshot("partner-code-dark");
+    win.setSize(536, 760);
+    await waitFor("window.innerWidth < 640 && document.querySelector('.team-file-pane').clientWidth > 380", "narrow file viewer");
+    assert.equal(await js("['.team-files', '.team-files .team-tree', '.team-code'].every(s => { const el = document.querySelector(s); return el.scrollWidth <= el.clientWidth; })"), true);
+    assert.equal(await js("(() => { const p = document.querySelector('.team-file-pane .mono'); return p.title === p.textContent && p.title.endsWith('.py') && p.clientHeight < 28; })()"), true);
+    await screenshot("partner-code-compact");
+    win.setSize(1440, 900);
+    await waitFor("window.innerWidth > 1200", "wide file viewer");
+    await click("dialog .team-tree button[title$='agents/lxe.yaml']");
+    await waitFor("document.querySelector('.team-code .language-yaml .hljs-attr')", "YAML highlighting");
+    await click("dialog .team-tree button[title$='.xz']");
+    await waitFor("!document.querySelector('.team-code') && document.querySelector('.team-file-pane p')", "binary placeholder");
+    await click("dialog .team-tree button[title$='SKILL.md']");
+    await waitFor("document.querySelector('dialog[open] .team-readme')", "rendered markdown");
+    await click(".team-files .team-file-tools button");
+    await waitFor("document.querySelector('.team-code .language-markdown .hljs-section')", "Markdown source");
   });
   await step("expired or unresolved sessions never fall back to the web guest", async () => {
     await js("window.lxe.desktop.notifyCatalog({ epoch: 4, mode: 'expired' })");

@@ -181,6 +181,37 @@ test("local sections filter before slicing and never forward device inventory or
   expect(installed.items).toEqual([rows[25]!]);
 });
 
+test("partner department counts and pages follow local installations and updates without reloading", async () => {
+  const sales = { openId: "od-catalog-sales", name: "Sales" };
+  const design = { openId: "od-catalog-design", name: "Design" };
+  const rows = Array.from({ length: 27 }, (_, i) => ({ ...item, id: id.slice(0, -2) + String(i).padStart(2, "0"),
+    version: "1.0.2", departments: i < 24 ? [sales] : i === 24 ? [sales, design] : [design], tags: [i < 24 ? "Data" : "Photo"] }));
+  const requests: unknown[] = [];
+  const { catalog, changeRoute } = fixture(async (_, init) => {
+    const body = JSON.parse(String(init?.body));
+    requests.push(body.department);
+    const results = body.department ? rows.filter(card => card.departments.some(d => d.openId === body.department)) : rows;
+    return Response.json({ ...page, page: body.page, total: results.length, tags: ["Data", "Photo"],
+      departments: [{ ...sales, count: 25 }, { ...design, count: 3 }], items: results.slice((body.page - 1) * 24, body.page * 24) });
+  });
+  changeRoute("native");
+  const host = { versions: async () => Object.fromEntries(rows.slice(0, 26).map((row, i) => [row.id, i === 24 ? "1.0.1" : "1.0.2"])) };
+  const input = { ...query, department: sales.openId, section: "installed" as const };
+  const second = await catalog.list(1, { ...input, page: 2 }, host);
+  expect(second.items).toEqual([rows[24]!]);
+  expect(second.departments.map(d => d.count)).toEqual([25, 2]);
+  const updates = await catalog.list(1, { ...input, department: design.openId, section: "updates" }, host);
+  expect(updates.items).toEqual([rows[24]!]);
+  expect(updates.departments.map(d => d.count)).toEqual([1, 1]);
+  expect(updates.tags).toEqual(["Photo"]);
+  const other = await catalog.list(1, { ...input, department: design.openId }, host);
+  expect(other.total).toBe(2);
+  expect(other.departments.map(d => d.count)).toEqual([25, 2]);
+  expect(requests).toEqual([null, null]);
+  expect((await catalog.list(1, { ...query, department: design.openId }, host)).total).toBe(3);
+  expect(requests).toEqual([null, null, design.openId]);
+});
+
 test("a new search stops obsolete local scans before they read the next page", async () => {
   const requests: number[] = [];
   let resume!: () => void;
