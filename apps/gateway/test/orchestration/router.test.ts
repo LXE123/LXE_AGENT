@@ -451,6 +451,21 @@ describe("SessionRouter controls and steering", () => {
   });
 });
 
+test("team attachments use the same named group label in both text and content blocks", async () => {
+  const { router, scheduler } = setup();
+  await router.routeMessage(event({
+    conversation_id: "oc_ops", is_group: true, sender_nick: "小林",
+    user_content_blocks: [{ type: "image", file_key: "img" }],
+    source: { platform: "feishu", chat_id: "oc_ops", chat_type: "group", user_id: "ou_sender",
+      extra: { bot_app_id: "cli_team", feishu_role: "team", chat_name: "运营部" } },
+  }));
+  const job = scheduler.jobs[0]!.job;
+  const label = "[来自飞书群聊「运营部」 发送人=小林：群成员都能看到回复，不要透露私聊或其他聊天中的内容]";
+  expect(job.user_input).toBe(label + "\nhello");
+  expect(job.user_content_blocks).toEqual([{ type: "text", text: label }, { type: "image", file_key: "img" }]);
+  expect(job.session_key).toBe("agent:main:feishu:team:cli_team:group:oc_ops");
+});
+
 describe("SessionRouter personal session", () => {
   test("puts private chats, groups and threads into one session and labels each source", async () => {
     const setupValue = setup();

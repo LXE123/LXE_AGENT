@@ -42,7 +42,7 @@ export const OUTPUT_DIRECTORY_ENV_NAMES = [
 export type OutputDirectoryEnvironmentName = typeof OUTPUT_DIRECTORY_ENV_NAMES[number];
 
 export interface DesktopConfig {
-  schema_version: 11;
+  schema_version: 12;
   migration_version: number;
   llm: {
     provider: DesktopModelProvider;
@@ -71,7 +71,7 @@ export interface DesktopConfig {
     yacang: { managed: boolean; mobile: string };
     shangman: { managed: boolean; tenant_id: string; username: string; revision: string };
     mabang: { managed: boolean; account: string };
-    feishu: { managed: boolean; app_id: string };
+    feishu: { managed: boolean; app_id: string; team_app_id?: string; allow_environment?: boolean };
   };
   logging: {
     profile: DesktopLogProfile;
@@ -95,6 +95,7 @@ export interface DesktopSecrets {
   shangman_processed_password: string;
   mabang_password: string;
   feishu_app_secret: string;
+  feishu_team_app_secret: string;
   data_server_api_key: string;
   cloud_identity_candidate: string;
   cloud_permission_snapshot: DesktopCloudPermissionSnapshot | null;
@@ -111,7 +112,7 @@ export interface DesktopSecrets {
 export const LOG_RETENTION_DAYS = new Set<DesktopLogRetentionDays>([3, 7, 14, 30]);
 export const MODEL_AUTH_MIGRATION_VERSION = 5;
 
-export const SETTINGS_SCHEMA_VERSION = 11 as const;
+export const SETTINGS_SCHEMA_VERSION = 12 as const;
 
 const developmentCatalog = (): LlmProviderCatalog => loadLlmProviderCatalog(
   join(repositoryRoot(dirname(fileURLToPath(import.meta.url))), "config", "llm"),
@@ -171,6 +172,7 @@ const DEFAULT_SECRETS: DesktopSecrets = {
   shangman_processed_password: "",
   mabang_password: "",
   feishu_app_secret: "",
+  feishu_team_app_secret: "",
   data_server_api_key: "",
   cloud_identity_candidate: "",
   cloud_permission_snapshot: null,
@@ -253,7 +255,7 @@ export const parseSettings = (
   const value = objectValue(raw);
   if (value.schema_version !== 4 && value.schema_version !== 5
     && value.schema_version !== 6 && value.schema_version !== 7 && value.schema_version !== 8
-    && value.schema_version !== 9 && value.schema_version !== 10 && value.schema_version !== SETTINGS_SCHEMA_VERSION) {
+    && value.schema_version !== 9 && value.schema_version !== 10 && value.schema_version !== 11 && value.schema_version !== SETTINGS_SCHEMA_VERSION) {
     throw new Error(`unsupported settings schema_version: ${String(value.schema_version ?? "missing")}`);
   }
   assertNoSecretFields(value);
@@ -341,13 +343,20 @@ export const parseSettings = (
     "managed", "company", "username", "app_version", "app_path", "webdriver_path",
   ], "settings.integrations.ziniao");
   assertOnlyFields(mabang, ["managed", "account"], "settings.integrations.mabang");
-  assertOnlyFields(feishu, ["managed", "app_id"], "settings.integrations.feishu");
+  assertOnlyFields(feishu, ["managed", "app_id", "team_app_id", "allow_environment"], "settings.integrations.feishu");
+  if ("team_app_id" in feishu) {
+    assertFieldTypes(feishu, { team_app_id: "string" }, "settings.integrations.feishu");
+    if (text(feishu.team_app_id) && text(feishu.team_app_id).toLowerCase() === text(feishu.app_id).toLowerCase()) {
+      throw new Error("Duplicate Feishu App ID");
+    }
+  }
   assertFieldTypes(ziniao, {
     managed: "boolean", company: "string", username: "string", app_version: "string",
     app_path: "string", webdriver_path: "string",
   }, "settings.integrations.ziniao");
   assertFieldTypes(mabang, { managed: "boolean", account: "string" }, "settings.integrations.mabang");
   assertFieldTypes(feishu, { managed: "boolean", app_id: "string" }, "settings.integrations.feishu");
+  if ("allow_environment" in feishu) assertFieldTypes(feishu, { allow_environment: "boolean" }, "settings.integrations.feishu");
   const logging = objectValue(value.logging);
   const cloud = objectValue(value.cloud);
   assertOnlyFields(logging, ["profile", "retention_days"], "settings.logging");
@@ -471,6 +480,8 @@ export const parseConfig = (
       feishu: {
         managed: Boolean(rawFeishu.managed) || Boolean(legacyFeishuAppId),
         app_id: text(rawFeishu.app_id) || legacyFeishuAppId,
+        ...(typeof rawFeishu.allow_environment === "boolean" ? { allow_environment: rawFeishu.allow_environment } : {}),
+        ...(text(rawFeishu.team_app_id) ? { team_app_id: text(rawFeishu.team_app_id) } : {}),
       },
     },
     logging: {
@@ -519,6 +530,7 @@ export const parseSecrets = (raw: unknown): DesktopSecrets => {
     shangman_processed_password: text(value.shangman_processed_password),
     mabang_password: text(value.mabang_password),
     feishu_app_secret: text(value.feishu_app_secret),
+    feishu_team_app_secret: text(value.feishu_team_app_secret),
     data_server_api_key: text(value.data_server_api_key),
     cloud_identity_candidate: text(value.cloud_identity_candidate),
     cloud_permission_snapshot: parseStoredDevicePermission(

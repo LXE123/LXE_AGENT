@@ -153,7 +153,9 @@ function settingsSummary(dataRoot: string) {
     account("mabangTms", "马帮 TMS 账号", "account");
     account("yacang", "雅仓账号", "mobile");
     account("shangman", "上马 ERP 账号", "username", "tenant_id");
-    account("feishu", "飞书应用", "app_id");
+    const feishu = objectValue(integrations.feishu);
+    if (stringField(feishu.app_id)) account("feishu", "飞书应用", "app_id");
+    if (stringField(feishu.team_app_id)) account("feishu", "飞书团队助手", "team_app_id");
     return { readable: true, cloud_managed: cloud.managed === true, cloud_device_label, affected_accounts };
   } catch (error) {
     return { readable: false, error: recoveryErrorMessage(error), cloud_managed: false, cloud_device_label: "", affected_accounts };

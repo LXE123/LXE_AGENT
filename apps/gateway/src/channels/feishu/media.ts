@@ -36,7 +36,7 @@ export class FeishuMedia {
     await this.send(route, "interactive", { content: JSON.stringify(card) });
   }
 
-  async sendFile(route: FeishuRouteContext, path: string): Promise<void> {
+  async sendFile(route: FeishuRouteContext, path: string, checkAccess?: () => void): Promise<void> {
     const safePath = String(path ?? "").trim();
     if (!safePath) throw new Error("Feishu file path is required");
     let metadata;
@@ -47,8 +47,11 @@ export class FeishuMedia {
     }
     if (!metadata.isFile()) throw new Error(`Feishu file path missing: ${safePath}`);
     const kind = IMAGE_EXTENSIONS.has(extname(safePath).toLowerCase()) ? "image" : "file";
+    checkAccess?.();
     const key = String(await this.options.api.upload(safePath, kind)).trim();
     if (!key) throw new Error(`Feishu ${kind} upload returned empty key`);
+    // Uploading only returns a key. The following request actually shares it with the chat.
+    checkAccess?.();
     await this.send(route, kind, {
       content: JSON.stringify(kind === "image" ? { image_key: key } : { file_key: key }),
     });

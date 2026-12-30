@@ -1,3 +1,4 @@
+import { joinedGroups } from "./groups";
 import type { AgentDiagnostic, JsonObject, JsonValue } from "@lxe/protocol";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
@@ -24,6 +25,7 @@ import {
   feishuErrorFields,
   parseFeishuEnvelope,
 } from "./response";
+import { groupSenderNames } from "./sender-name";
 import { FeishuIdleRestart, type RestartClock } from "./restart";
 import type { FeishuSdkFactory, FeishuSdkServices } from "./sdk";
 import { createOfficialFeishuSdkFactory } from "./sdk";
@@ -38,7 +40,7 @@ export interface FeishuAdapterOptions {
   config: FeishuConfig;
   store: FeishuRouteStatePort;
   imageProcessor: InboundImageProcessorPort;
-  /** Only the paired owner reaches the Agent; without it every sender is accepted (tests only). */
+  /** Checks pairing and team group grants before resource access. Omitted only in adapter tests. */
   owner?: FeishuOwnerAccess;
   sdkFactory?: FeishuSdkFactory;
   hasInflight?: () => boolean | Promise<boolean>;
@@ -88,6 +90,7 @@ export class FeishuAdapter implements ChannelAdapter {
   private restart: FeishuIdleRestart | undefined;
   private desiredStarted = false;
   private ready = false;
+  private botName = "";
   private connectionState = "stopped";
   private lastConnectedAt = "";
   private lastDisconnectedAt = "";
@@ -123,6 +126,7 @@ export class FeishuAdapter implements ChannelAdapter {
   stop(): Promise<void> {
     this.desiredStarted = false;
     this.ready = false;
+    this.cardkit?.discardStreams(() => true, "Feishu adapter stopped");
     if (this.stopTask) return this.stopTask;
     const task = this.stopInternal().finally(() => {
       if (this.stopTask === task) this.stopTask = undefined;
@@ -131,10 +135,19 @@ export class FeishuAdapter implements ChannelAdapter {
     return task;
   }
 
-  async handleOutbound(request: OutboundRequest): Promise<void> {
+  discardStreams(matches: (route: FeishuRouteContext) => boolean): void {
+    this.cardkit?.discardStreams(matches);
+  }
+
+  async handleOutbound(request: OutboundRequest, savedRoute?: ResponseRouteRecord): Promise<void> {
     if (request.platform !== this.platform) throw new Error(`Feishu outbound platform mismatch: ${request.platform}`);
     if (!this.ready || !this.cardkit || !this.typing || !this.media) throw new Error("Feishu adapter is not ready");
-    const route = await this.loadRoute(request.response_route_id);
+    const id = String(request.response_route_id ?? "").trim();
+    if (!id) throw new Error("missing Feishu response route id");
+    // A channel-provided route has just passed authorization. Register its stream in the same tick.
+    const record = savedRoute ?? await this.options.store.getResponseRoute(id);
+    if (!record) throw new Error(`missing response route: ${id}`);
+    const route = this.routeContext(record);
     if (request.action === "stream_message") return this.cardkit.handle(request, route);
     if (request.action === "typing_indicator") {
       const operation = text(request.payload.operation);
@@ -150,15 +163,30 @@ export class FeishuAdapter implements ChannelAdapter {
     if (request.action === "send_file") {
       const path = text(request.payload.path);
       if (!path) throw new Error("missing Feishu file path");
-      return this.media.sendFile(route, path);
+      const media = this.media;
+      return media.sendFile(route, path, () => {
+        if (!this.ready || this.media !== media) throw new Error("Feishu connection changed");
+        if (this.options.owner && !this.options.owner.allows(route.owner_user_id, route.conversation_id, route.conversation_type === "2")) {
+          throw new Error("Feishu authorization revoked");
+        }
+      });
     }
     throw new Error(`unsupported Feishu outbound action: ${request.action}`);
+  }
+
+  async listJoinedGroups() {
+    const sdk = this.sdk;
+    if (!sdk || !this.desiredStarted) throw new Error("Feishu connection unavailable");
+    const groups = await joinedGroups(sdk.api);
+    if (sdk !== this.sdk || !this.desiredStarted) throw new Error("Feishu connection changed");
+    return groups;
   }
 
   async health(): Promise<JsonObject> {
     const connection = this.sdk?.connection.status() ?? { state: this.connectionState };
     return {
       ready: this.ready,
+      bot_name: this.botName,
       running: this.desiredStarted,
       connection_state: this.connectionState,
       connection,
@@ -223,6 +251,7 @@ export class FeishuAdapter implements ChannelAdapter {
     const lookupBotIdentity = async (): Promise<{ openId: string; name: string }> => {
       try {
         const identity = await sdk.probeBotIdentity();
+        this.botName = identity.name;
         this.logger.info("feishu_bot_identity_ready", {
           bot_open_id_available: Boolean(identity.openId),
           bot_name_available: Boolean(identity.name),
@@ -234,9 +263,11 @@ export class FeishuAdapter implements ChannelAdapter {
       }
     };
     const identity = await lookupBotIdentity();
+    if (!this.desiredStarted || this.sdk !== sdk) throw new Error("Feishu adapter startup aborted");
     const resourceResolver = sdk.resources && this.options.projectRoot
       ? createFeishuInboundResourceResolver({
           projectRoot: this.options.projectRoot,
+          appId: this.options.config.appId,
           api: sdk.resources,
           imageProcessor: this.options.imageProcessor,
         })
@@ -283,7 +314,9 @@ export class FeishuAdapter implements ChannelAdapter {
       botName: identity.name,
       appId: this.options.config.appId,
       resolveBotIdentity: lookupBotIdentity,
-      ...(this.options.owner ? { access: (snapshot) => this.options.owner!.decide(snapshot) } : {}),
+      resolveGroupSenderName: groupSenderNames(sdk.api),
+      ...(this.options.owner ? { access: (snapshot) => this.desiredStarted && this.sdk === sdk
+        ? this.options.owner!.decide(snapshot) : { allowed: false, reason: "not_owner", reply: "" } } : {}),
       ...(resourceResolver ? { resolveResources: resourceResolver } : {}),
       converterContext,
       loadQuote: async (parentId, chatId) => {
@@ -528,6 +561,7 @@ export class FeishuAdapter implements ChannelAdapter {
   }
 
   private async handleMessage(data: unknown): Promise<void> {
+    if (!this.desiredStarted) return;
     this.dumpRawEvent(data);
     const snapshot = snapshotMessageEvent(data);
     if (!snapshot) {
@@ -543,6 +577,7 @@ export class FeishuAdapter implements ChannelAdapter {
       const sink = this.inboundSink;
       if (!normalizer || !sink || !this.desiredStarted) return;
       const decision = await normalizer.normalize(snapshot);
+      if (!this.desiredStarted || normalizer !== this.normalizer) return;
       if (!decision.accepted) {
         const fields = { reason: decision.reason, ...decision.metadata };
         if (["missing_sender_open_id", "empty_content", "group_bot_identity_missing", "bot_app_id_mismatch"].includes(decision.reason)) {
@@ -612,11 +647,7 @@ export class FeishuAdapter implements ChannelAdapter {
     }
   }
 
-  private async loadRoute(responseRouteId: string): Promise<FeishuRouteContext> {
-    const safeId = String(responseRouteId ?? "").trim();
-    if (!safeId) throw new Error("missing Feishu response route id");
-    const route = await this.options.store.getResponseRoute(safeId);
-    if (!route) throw new Error(`missing response route: ${safeId}`);
+  private routeContext(route: ResponseRouteRecord): FeishuRouteContext {
     return {
       response_route_id: route.response_route_id,
       platform_message_id: route.platform_message_id ?? "",

@@ -653,12 +653,19 @@ async function bootstrap(): Promise<void> {
       const state = config.save(input);
       logging.configure();
       const nextEnvironment = config.environment();
+      // These credentials are consumed by the live Feishu channel only.
+      if (input.feishu) {
+        for (const key of ["FEISHU_APP_ID", "FEISHU_APP_SECRET", "LXE_FEISHU_GATEWAY_ENABLED"]) {
+          delete previousEnvironment[key];
+          delete nextEnvironment[key];
+        }
+      }
       const runtimeConfigurationChanged = JSON.stringify(previousEnvironment) !== JSON.stringify(nextEnvironment);
-      const savingFeishu = input.feishu?.action === "save";
-      if (!wasComplete || runtimeConfigurationChanged || (savingFeishu && gateway.health().gateway === "error")) {
+      const needsStartup = input.feishu ? gateway.health().gateway !== "ready" : !wasComplete;
+      if (needsStartup || runtimeConfigurationChanged) {
         await gateway.restart();
       } else {
-        if (savingFeishu) await gateway.retryFeishuConnection();
+        if (input.feishu) await gateway.refreshFeishuBots(input.feishu.action === "save" ? input.feishu.app_id.trim() : undefined);
         if (state.workspace_root !== previousSetup.workspace_root) {
           await gateway.dashboardCall({ operation: "workspaces.register", input: { directory: state.workspace_root } });
         }

@@ -347,6 +347,7 @@ let composerLanguage: "en" | "zh" = "en";
 let feishuPairing: { appId: string; code: string; expires_at: string } | undefined;
 let pairedFeishuApp: string | undefined;
 let feishuFailed = false;
+let feishuGroupEnabled = false;
 const dashboard = {
   async call(call: { operation: string; input: Record<string, unknown> }) {
     calls.push(structuredClone(call));
@@ -422,10 +423,21 @@ const dashboard = {
       case "models.current": return complete ? currentModel : unconfiguredModel;
       case "models.list": return { items: complete ? [currentModel] : [unconfiguredModel,
         alternativeAvailable ? modelRow("kimi_coding", "local", "Kimi", [modelOption("k3")]) : disabledCloudModel] };
+      case "channels.feishu.groups":
+        if (call.input.app_id !== "cli_123456789abcdef0") throw new Error("Only team bots have groups");
+        return { groups: [
+          { chat_id: "oc_fixture", name: "Operations", joined: true, enabled: feishuGroupEnabled },
+          { chat_id: "oc_left", name: "Archive", joined: false, enabled: true },
+        ], error: "" };
+      case "channels.feishu.groups.update":
+        if (call.input.app_id !== "cli_123456789abcdef0" || call.input.chat_id !== "oc_fixture") throw new Error("Wrong group");
+        feishuGroupEnabled = Boolean(call.input.enabled);
+        return { ok: true };
       case "channels.feishu.owner":
       case "channels.feishu.reconnect":
       case "channels.feishu.owner.pair": {
-        const appId = (await desktop.getSetupState()).feishu.app_id;
+        const appId = call.input.app_id;
+        if (typeof appId !== "string" || !appId) throw new Error("Feishu action must target the selected app");
         if (call.operation === "channels.feishu.reconnect") feishuFailed = false;
         if (feishuFailed) return {
           available: false, connection_state: "failed", connection_error: "fixture connection rejected",

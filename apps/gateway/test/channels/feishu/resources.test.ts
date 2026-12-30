@@ -44,6 +44,7 @@ describe("Feishu inbound resources", () => {
     roots.push(root);
     const resolver = createFeishuInboundResourceResolver({
       projectRoot: root,
+      appId: "cli_example",
       imageProcessor,
       api: {
         listFolder: async (id, key) => {
@@ -70,7 +71,7 @@ describe("Feishu inbound resources", () => {
       thread_id: "", root_id: "", parent_id: "original", create_time: "", update_time: "", message_id: "reply",
       mentions: [], sender_type: "user", sender_open_id: "ou", sender_user_id: "", sender_union_id: "",
     });
-    const directory = join(root, "artifacts", "feishu", "inbound", "original", "Files");
+    const directory = join(root, "artifacts", "feishu", "inbound", "cli_example", "original", "Files");
     expect(statSync(join(directory, "empty")).isDirectory()).toBe(true);
     for (const [path, contents] of [[join(directory, "probe.txt"), "one"], [join(directory, "nested", "probe.txt"), "two"]] as const) {
       expect(readFileSync(path, "utf8")).toBe(contents);

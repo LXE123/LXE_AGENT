@@ -275,7 +275,6 @@ export class DesktopGateway {
         : `Run uv sync --frozen --all-groups --python 3.12.10 in ${this.options.paths.sourceRoot}`,
       onChanged: () => this.publishHealth(),
     });
-    const feishu = loadFeishuConfig(environment);
     const allowedSkillTypes = this.options.allowedSkillTypes();
     let composition: DirectGatewayComposition | undefined;
     const activeRun = (sessionId: string) => composition?.parts.scheduler.activeRun(sessionId);
@@ -355,9 +354,7 @@ export class DesktopGateway {
       environment,
       storage: splitStorage,
       runtime,
-      ...(feishu.gatewayEnabled && feishu.missingRequired().length === 0
-        ? { feishu: { config: feishu, imageProcessor: new ElectronInboundImageProcessor() } }
-        : {}),
+      feishu: this.feishuBots(),
       onRunFailure: (_handle, error) => {
         this.lastError = error.message;
         this.publishHealth();
@@ -495,9 +492,19 @@ export class DesktopGateway {
     await this.start();
   }
 
-  async retryFeishuConnection(): Promise<void> {
+  private feishuBots() {
+    const environment = { ...process.env, ...this.options.config.environment(), LXE_DATA_ROOT: this.options.paths.dataRoot };
+    return this.options.config.feishuCredentials().map(({ role, app_id, app_secret }) => ({
+      role,
+      config: loadFeishuConfig({ ...environment, FEISHU_APP_ID: app_id, FEISHU_APP_SECRET: app_secret,
+        LXE_FEISHU_GATEWAY_ENABLED: "1" }),
+      imageProcessor: this.imageProcessor,
+    }));
+  }
+
+  async refreshFeishuBots(retryAppId?: string): Promise<void> {
     if (this.stopping || this.updatePreparing) return;
-    await this.composition?.parts.retryFeishuConnection?.();
+    await this.composition?.parts.feishu?.configure(this.feishuBots(), retryAppId);
   }
 
   async restart(): Promise<void> {

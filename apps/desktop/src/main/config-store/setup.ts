@@ -13,7 +13,7 @@ import type {
   ManagedLlmCredential,
   ManagedLlmTarget,
 } from "@lxe/desktop-protocol";
-import { isFeishuAppId } from "@lxe/desktop-protocol/feishu";
+import { feishuBots, updateFeishuBots } from "./feishu";
 import type { LlmProviderCatalog } from "@lxe/core";
 import {
   cloneConfig,
@@ -28,7 +28,7 @@ import {
 import { type DesktopConfigRepository, readPlaintextDesktopSettings } from "./repository";
 import type { DesktopLocalAuthStore } from "./auth-store";
 import { effectiveDesktopSecrets } from "./secrets";
-import { INVALID_FEISHU_APP_ID, ZINIAO_APP_NOT_FOUND, type DesktopConfigValidation } from "./validation";
+import { ZINIAO_APP_NOT_FOUND, type DesktopConfigValidation } from "./validation";
 import { managedLlmTargetSupported } from "../cloud/rules/managed-llm";
 
 const sameManagedTarget = (
@@ -90,6 +90,12 @@ export class DesktopSetupService {
     return [...new Set([preferred, ...this.catalog.providers.map((provider) => provider.name)])];
   }
 
+  feishuCredentials() {
+    const { integrations } = this.repository.readConfig();
+    return feishuBots(integrations.feishu, this.effectiveSecrets(integrations), this.validation)
+      .filter(bot => bot.configured).map(({ role, app_id, app_secret }) => ({ role, app_id, app_secret }));
+  }
+
   state(): DesktopSetupState {
     const config = this.repository.readConfig();
     const secrets = this.effectiveSecrets(config.integrations);
@@ -121,10 +127,11 @@ export class DesktopSetupService {
     const feishu = config.integrations.feishu;
     const ziniaoIssues = ziniao.managed ? this.validation.ziniaoIssues(ziniao, secrets) : [];
     const mabangIssues = mabang.managed ? this.validation.mabangIssues(mabang, secrets) : [];
-    const feishuIssues = feishu.managed ? this.validation.feishuIssues(feishu, secrets) : [];
+    const bots = feishuBots(feishu, secrets, this.validation);
+    const feishuIssues = bots.find(bot => bot.role === "personal")?.issues ?? [];
     const ziniaoConfigured = ziniao.managed && ziniaoIssues.length === 0;
     const mabangConfigured = mabang.managed && mabangIssues.length === 0;
-    const feishuConfigured = feishu.managed && feishuIssues.length === 0;
+    const feishuConfigured = bots.some(bot => bot.configured);
     return {
       complete: Boolean(
         workspaceAvailable
@@ -184,6 +191,7 @@ export class DesktopSetupService {
         issues: feishuIssues,
         app_id: feishu.app_id,
         app_secret_configured: Boolean(secrets.feishu_app_secret),
+        bots: bots.map(({ role, app_id, configured, issues, app_secret_configured }) => ({ role, app_id, configured, issues, app_secret_configured })),
       },
       logging: {
         ...config.logging,
@@ -279,20 +287,8 @@ export class DesktopSetupService {
       if (inputPassword) secrets.mabang_password = inputPassword;
     }
 
-    if (input.feishu?.action === "clear") {
-      config.integrations.feishu = { managed: true, app_id: "" };
-      secrets.feishu_app_secret = "";
-    } else if (input.feishu?.action === "save") {
-      const appId = text(input.feishu.app_id);
-      if (!isFeishuAppId(appId)) throw new Error(INVALID_FEISHU_APP_ID);
-      const inputSecret = text(input.feishu.app_secret);
-      if (config.integrations.feishu.app_id && config.integrations.feishu.app_id !== appId && !inputSecret) {
-        throw new Error("切换飞书应用时，请填写新应用的 App Secret");
-      }
-      const appSecret = inputSecret || effectiveSecrets.feishu_app_secret;
-      if (!appId || !appSecret) throw new Error("飞书 App ID 和 App Secret 必须同时填写");
-      config.integrations.feishu = { managed: true, app_id: appId };
-      if (inputSecret) secrets.feishu_app_secret = inputSecret;
+    if (input.feishu) {
+      config.integrations.feishu = updateFeishuBots(config.integrations.feishu, secrets, effectiveSecrets, input.feishu);
     }
 
     if (input.logging) {
@@ -705,7 +701,9 @@ export class DesktopSetupService {
       effective.yacang_password = persisted.yacang_password;
     }
     // An explicit clear must not silently reactivate a development secret.
-    if (feishu.managed && !feishu.app_id) effective.feishu_app_secret = "";
+    if (feishu.managed && (!feishu.app_id || feishu.allow_environment === false)) {
+      effective.feishu_app_secret = feishu.app_id ? persisted.feishu_app_secret : "";
+    }
     return effective;
   }
 }

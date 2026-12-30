@@ -98,6 +98,8 @@ export interface DesktopSettingsFormValue {
   shangmanPassword: string;
   mabangAccount: string;
   mabangPassword: string;
+  feishuRole: "personal" | "team";
+  feishuTarget: string;
   feishuAppId: string;
   feishuAppSecret: string;
   logProfile: DesktopLogProfile;
@@ -122,6 +124,8 @@ export const desktopSettingsForm = (state: DesktopSetupState): DesktopSettingsFo
   shangmanPassword: "",
   mabangAccount: state.mabang.account,
   mabangPassword: "",
+  feishuRole: "personal",
+  feishuTarget: state.feishu.app_id,
   feishuAppId: state.feishu.app_id,
   feishuAppSecret: "",
   logProfile: state.logging.profile,
@@ -211,10 +215,32 @@ export const desktopSettingsSectionStatus = (
       : text.sectionStatus.optional;
 };
 
+export function feishuBotList(saved: DesktopSetupState["feishu"]) {
+  return saved.bots ?? (saved.app_id ? [{ ...saved, role: "personal" as const }] : []);
+}
+
+type FeishuRole = DesktopSettingsFormValue["feishuRole"];
+
+export function selectedFeishuBot(saved: DesktopSetupState["feishu"], role: FeishuRole): DesktopSetupState["feishu"] {
+  const bot = feishuBotList(saved).find(item => item.role === role);
+  if (bot) return { ...bot, managed: true };
+  return {
+    app_id: "", managed: false, configured: false, issues: [],
+    app_secret_configured: role === "personal" && !saved.managed && saved.app_secret_configured,
+  };
+}
+
+export const feishuEditor = (appId: string, role: FeishuRole) =>
+  ({ feishuRole: role, feishuTarget: appId, feishuAppId: appId, feishuAppSecret: "" });
+
 // Cancel, save and clear all restore exactly one region from the persisted setup.
 export function resetSettingsSection(
   current: DesktopSettingsFormValue, next: DesktopSetupState, section: DesktopSettingsFormSection,
 ): DesktopSettingsFormValue {
+  if (section === "feishu") {
+    const bot = selectedFeishuBot(next.feishu, current.feishuRole);
+    return { ...current, ...feishuEditor(bot.app_id, current.feishuRole) };
+  }
   const saved = desktopSettingsForm(next);
   return { ...current, ...Object.fromEntries(SECTION_FIELDS[section].map(field => [field, saved[field]])) };
 }

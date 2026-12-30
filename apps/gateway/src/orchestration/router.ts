@@ -8,7 +8,7 @@ import type {
 } from "@lxe/protocol";
 import { createLogger, runWithLogContext } from "@lxe/core";
 import type { ChannelRegistry } from "../channels/registry";
-import { responseRoutePayload, type RouteDecision, type SessionContext } from "../state/models";
+import { isFeishuTeam, responseRoutePayload, type RouteDecision, type SessionContext } from "../state/models";
 import { SessionBindingStore, SessionSource, type SessionBindingEntry } from "../state/session-bindings";
 import type { RunHandle, SteeringMessage } from "./scheduler";
 import { SessionRuntimeState } from "../state/session-state";
@@ -53,6 +53,7 @@ interface RouterOptions {
   channels: ChannelRegistry;
   state?: SessionRuntimeState;
   id?: () => string;
+  canControlTeamGroup?: (context: SessionContext) => boolean;
 }
 
 const CONTROL_COMMANDS: Readonly<Record<string, "stop" | "clear" | "steer">> = {
@@ -70,15 +71,21 @@ export function normalizeControlCommand(text: string): "stop" | "clear" | "steer
 
 const PLATFORM_LABELS: Readonly<Record<string, string>> = { feishu: "飞书" };
 
-/**
- * All chats share one session, so each message states where it came from.
- * Group replies are visible to every member, which the label spells out.
- */
-export function sourceLabel(context: Pick<SessionContext, "platform" | "is_group" | "conversation_id">): string {
+function teamGroup(context: { source?: JsonObject; is_group: boolean }): boolean {
+  return context.is_group && isFeishuTeam(context.source);
+}
+
+export function sourceLabel(context: Pick<SessionContext, "platform" | "is_group" | "conversation_id">
+  & Partial<Pick<SessionContext, "source" | "sender_nick">>): string {
   const platform = PLATFORM_LABELS[context.platform] ?? context.platform;
-  return context.is_group
-    ? `[来自${platform}群聊 chat_id=${context.conversation_id}：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`
-    : `[来自${platform}私聊]`;
+  if (!context.is_group) return `[来自${platform}私聊]`;
+  const team = teamGroup(context);
+  const extra = context.source?.extra;
+  const name = team && extra && typeof extra === "object" && !Array.isArray(extra)
+    && typeof extra.chat_name === "string" ? extra.chat_name.trim() : "";
+  const group = name ? `「${name}」` : ` chat_id=${context.conversation_id}`;
+  const member = team && context.sender_nick ? " 发送人=" + context.sender_nick : "";
+  return `[来自${platform}群聊${group}${member}：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`;
 }
 
 function labelledInput(context: SessionContext): { text: string; blocks: JsonObject[] } {
@@ -141,6 +148,11 @@ export class SessionRouter {
     });
     const command = normalizeControlCommand(context.user_input);
     if (command) {
+      if (teamGroup(context) && (command === "steer" || !this.options.canControlTeamGroup?.(context))) {
+        await this.sendFeedback(context, "", command === "steer"
+          ? "团队群聊按顺序处理消息，不支持插话。" : "只有团队助手管理员可以停止或清空本群会话。");
+        return { route_kind: "permission_denied", platform: context.platform };
+      }
       const binding = this.options.bindings.get(context.session_key);
       const entry =
         binding?.session_id && (await this.options.storage.getSession(binding.session_id))
@@ -166,7 +178,7 @@ export class SessionRouter {
     const session = await this.options.storage.getSession(entry.session_id);
     if (!session) throw new SessionNotFoundError(entry.session_id);
     await this.options.storage.upsertResponseRoute(responseRoutePayload(context));
-    if (await this.trySteer(entry.session_id, context)) {
+    if (!teamGroup(context) && await this.trySteer(entry.session_id, context)) {
       this.logger.info("message_steered", { session_id: entry.session_id });
       return { route_kind: "agent_steer", platform: context.platform };
     }

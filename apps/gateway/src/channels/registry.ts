@@ -12,6 +12,7 @@ export class ChannelStartupAbortedError extends Error {
 export interface ChannelAdapter {
   readonly platform: string;
   readonly responseStream?: NonNullable<AgentJob["response_stream"]>;
+  streamForJob?(job: AgentJob): AgentJob["response_stream"];
   handleOutbound(request: OutboundRequest): Promise<void>;
   setInboundSink?(sink: InboundSink): void;
   start?(): Promise<void>;
@@ -44,8 +45,9 @@ export class ChannelRegistry {
     return [...this.adapters.keys()];
   }
 
-  responseStreamFor(platform: string): AgentJob["response_stream"] {
-    return this.adapters.get(platform.trim())?.responseStream;
+  responseStreamFor(platform: string, job?: AgentJob): AgentJob["response_stream"] {
+    const adapter = this.adapters.get(platform.trim());
+    return job && adapter?.streamForJob ? adapter.streamForJob(job) : adapter?.responseStream;
   }
 
   wireInbound(sink: InboundSink): void {
@@ -117,7 +119,8 @@ export class ChannelRegistry {
   async healthSnapshot(): Promise<Record<string, JsonObject>> {
     const result: Record<string, JsonObject> = {};
     for (const [key, adapter] of this.adapters) {
-      result[key] = adapter.health ? await adapter.health() : { ready: this.started.has(key) };
+      const status = adapter.health ? await adapter.health() : { ready: this.started.has(key) };
+      if (status.enabled !== false) result[key] = status;
     }
     return result;
   }

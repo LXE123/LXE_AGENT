@@ -603,6 +603,7 @@ export interface DesktopSetupState {
     issues: string[];
     app_id: string;
     app_secret_configured: boolean;
+    bots?: DesktopFeishuBot[];
   };
   logging: {
     profile: DesktopLogProfile;
@@ -639,9 +640,20 @@ export type DesktopMabangSetupInput =
   | { action: "clear" }
   | { action: "save"; account: string; password?: string };
 
+export type FeishuRole = "personal" | "team";
+
+export interface DesktopFeishuBot {
+  role: FeishuRole;
+  app_id: string;
+  app_secret_configured: boolean;
+  configured: boolean;
+  issues: string[];
+}
+
+/** target_app_id guards against stale edits to a role. The original setup uses personal. */
 export type DesktopFeishuSetupInput =
-  | { action: "clear" }
-  | { action: "save"; app_id: string; app_secret?: string };
+  | { action: "clear"; role?: FeishuRole; target_app_id?: string }
+  | { action: "save"; role?: FeishuRole; target_app_id?: string; app_id: string; app_secret?: string };
 
 export interface DesktopSetupInput {
   workspace_root: string;

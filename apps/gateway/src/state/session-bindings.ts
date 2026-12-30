@@ -29,7 +29,13 @@ export interface SessionSourceData {
   extra?: unknown;
 }
 
-/** Where one message came from; every message on a channel lands in the same personal session. */
+export const feishuSessionKey = (appId: string): string => `agent:main:feishu:personal:${appId}`;
+
+export const feishuTeamPrefix = (appId: string): string => `agent:main:feishu:team:${appId}:`;
+
+export const feishuTeamGroupKey = (appId: string, chatId: string): string =>
+  feishuTeamPrefix(appId) + "group:" + chatId;
+
 export class SessionSource {
   private constructor(
     readonly platform: string,
@@ -56,13 +62,16 @@ export class SessionSource {
     );
   }
 
-  /**
-   * A channel is one person's remote entry to the Agent, so every chat on it
-   * shares one session. Replies still go back to each message's own chat
-   * through its response route.
-   */
   get sessionKey(): string {
     if (!this.platform) throw new Error("session source platform required");
+    const appId = clean(this.extra.bot_app_id);
+    if (this.platform === "feishu" && this.extra.feishu_role === "team") {
+      if (!appId || !this.user_id) throw new Error("Missing team bot or sender identity");
+      if (this.chat_type === "group" && this.chat_id) return feishuTeamGroupKey(appId, this.chat_id);
+      if (this.chat_type === "dm") return feishuTeamPrefix(appId) + "admin:" + this.user_id;
+      throw new Error("Invalid team chat identity");
+    }
+    if (this.platform === "feishu" && appId) return feishuSessionKey(appId);
     return `agent:main:${this.platform}:personal`;
   }
 
@@ -170,6 +179,18 @@ export class SessionBindingStore {
     } finally {
       rmSync(temporary, { force: true });
     }
+  }
+
+  /** Called only with the app identified by the pre-multi-bot owner record. */
+  migrateFeishuSession(appId: string): void {
+    const entries = this.loadAll();
+    const previous = "agent:main:feishu:personal";
+    const key = feishuSessionKey(appId);
+    const entry = entries[previous];
+    if (!entry || entries[key]) return;
+    entries[key] = { ...entry, session_key: key };
+    delete entries[previous];
+    this.saveAll(entries);
   }
 
   get(sessionKey: string): SessionBindingEntry | undefined {

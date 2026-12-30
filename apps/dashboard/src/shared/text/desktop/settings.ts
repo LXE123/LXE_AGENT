@@ -41,6 +41,7 @@ export const desktopSettingsZh = {
     complete: "已完成",
     required: "必填",
     configured: "已配置",
+    unconfigured: "未配置",
     incomplete: "待补全",
     optional: "可选"
   },
@@ -178,6 +179,7 @@ export const desktopSettingsEn: typeof desktopSettingsZh = {
     complete: "Complete",
     required: "Required",
     configured: "Configured",
+    unconfigured: "Not configured",
     incomplete: "Needs completion",
     optional: "Optional"
   },

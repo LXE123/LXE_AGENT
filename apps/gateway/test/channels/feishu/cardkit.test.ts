@@ -492,6 +492,38 @@ describe("Feishu CardKit stream state", () => {
     await first;
   });
 
+  test("discarding during card creation prevents the reply and rejects queued frames", async () => {
+    const state = setup();
+    const gate = state.api.blockNext("card.create");
+    const first = state.cardkit.handle(request("delta", 1), state.route);
+    await gate.started;
+    const terminal = state.cardkit.handle(request("final", 2), state.route);
+    const results = Promise.allSettled([first, terminal]);
+    state.cardkit.discardStreams(route => route.conversation_id === "oc_chat");
+    for (const outcome of await results) {
+      expect(outcome.status).toBe("rejected");
+      if (outcome.status === "rejected") expect(outcome.reason.message).toContain("revoked");
+    }
+    expect(state.api.calls.map(call => call.operation)).toEqual(["card.create"]);
+    await state.cardkit.handle({ ...request("final", 1), event_id: "next" }, state.route);
+    gate.release();
+    await Promise.resolve();
+    expect(state.api.calls.filter(call => call.operation === "im.message.sendCardByReference")).toHaveLength(1);
+  });
+
+  test("discarding during retry only clears local route state and stops future card requests", async () => {
+    const retrying = Promise.withResolvers<void>(), resume = Promise.withResolvers<void>();
+    const state = setup({ delay: async () => { retrying.resolve(); await resume.promise; } });
+    state.api.sendFailures.push(invalidFreshCardReference());
+    const delta = state.cardkit.handle(request("delta", 1), state.route);
+    await retrying.promise;
+    state.cardkit.discardStreams(() => true);
+    await expect(delta).rejects.toThrow("revoked");
+    resume.resolve();
+    expect(state.api.calls.map(call => call.operation)).toEqual(["card.create", "im.message.sendCardByReference"]);
+    expect(state.route.extra_data).toMatchObject({ cardkit_card_id: "", cardkit_emit_id: "" });
+  });
+
   test("preserves the terminal barrier between emit ids and allows source sequences to restart", async () => {
     const state = setup();
     await state.cardkit.handle(request("delta", 1), state.route);

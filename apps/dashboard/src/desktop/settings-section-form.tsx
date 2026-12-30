@@ -58,7 +58,8 @@ export function SettingsSectionForm({ settings, section, saveLabels, children }:
   const { actions, setup } = settings;
   const action = settings.saveAction(section);
   const dirty = hasSettingsDraft(settings.form, settings.baseline, section);
-  const integration = section !== "general" && section !== "logging" && setup[section].managed ? section : null;
+  const integration = section === "feishu" ? (settings.feishu.saved.app_id ? section : null)
+    : section !== "general" && section !== "logging" && setup[section].managed ? section : null;
   return (
     <form className="desktop-integration-fields" onSubmit={event => {
       event.preventDefault();

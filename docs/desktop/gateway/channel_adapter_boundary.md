@@ -17,7 +17,9 @@ Channel adapter 隔离平台 SDK 与 Agent 核心。Gateway 只接受统一 `Inb
 
 `ChannelRegistry` 拒绝重复 platform，按注册顺序启动、逆序停止。启动失败时会回滚已经登记的 adapter；即使失败发生在 adapter 部分绑定资源之后，也会调用其 stop。stop 与 start 竞态通过 generation 阻止晚到启动复活。
 
-Gateway 每次派发任务时从当前渠道读取 `responseStream`，写入 `AgentJob.response_stream`。飞书适配器读取 `FEISHU_TOOL_USE_MODE`，桌面会话请求完整工具结果。独立 CLI 自行请求摘要。工具展示级别不改变工具权限或执行结果。
+[`FeishuChannel`](/apps/gateway/src/channels/feishu/channel.ts) 在注册表中占用一个 `feishu` 入口，按 App ID 管理个人助手和团队助手的 `FeishuAdapter`，每种角色至多一个。每个应用独立建立 SDK 长连接、配对和消息去重。保存配置时只增删或重连有变化的机器人。没有配置机器人时，飞书不出现在健康快照里。
+
+Gateway 每次派发任务时从当前渠道读取 `responseStream`，写入 `AgentJob.response_stream`。飞书通过 `streamForJob` 定位应用，读取 `FEISHU_TOOL_USE_MODE`，桌面会话请求完整工具结果。独立 CLI 自行请求摘要。工具展示级别不改变工具权限或执行结果。
 
 ## 入站链路
 
@@ -26,7 +28,8 @@ Gateway 每次派发任务时从当前渠道读取 `responseStream`，写入 `Ag
 ```text
 Lark event callback
   -> immutable message snapshot
-  -> timestamp/dedup/group mention validation
+  -> app/timestamp/dedup/group mention validation
+  -> personal owner, team admin DM or authorized group verification
   -> rich message conversion
   -> ordinary message resource download
   -> InboundEvent
@@ -41,7 +44,7 @@ Interactive Card 是单独的结构化文本边界。直接收到卡片、读取
 
 ## 资源处理
 
-[`feishu/resources.ts`](/apps/gateway/src/channels/feishu/resources.ts) 下载 image/file 等资源到受控本地路径。单个资源失败不会制造替代正文；其它文本和成功资源仍进入同一消息，脱敏后的实际下载、解码或落盘异常进入 `diagnostics`。平台下载失败不能使整条用户消息消失。
+[`feishu/resources.ts`](/apps/gateway/src/channels/feishu/resources.ts) 把资源下载到 `artifacts/feishu/inbound/<App ID>/<消息 ID>/`，不同机器人接收相同消息时分别落盘。单个资源失败不会制造替代正文；其它文本和成功资源仍进入同一消息，脱敏后的实际下载、解码或落盘异常进入 `diagnostics`。平台下载失败不能使整条用户消息消失。
 
 对于文件夹，Gateway 用原消息 ID 和文件夹 key 逐层列出目录，再用每个子文件的 key 下载，在本地保留目录层级，并把已保存的文件路径交给模型。富文本附件区里的文件夹也走同一条链路。
 
@@ -54,6 +57,8 @@ Agent 进程中的 `feishu_im_bot_fetch_resource` 还会在下载前回读目标
 资源路径只作为 canonical user block 交给 Runtime。adapter 不调用业务 skill，也不自行读取附件内容。
 
 ## 出站 action
+
+渠道按 response route 的 `extra_data.bot_app_id` 找到对应的机器人。缺失或已移除的目标会导致投递失败，其他机器人不会代发。
 
 `FeishuAdapter.handleOutbound()` 只接受已知 action：
 
@@ -80,7 +85,7 @@ encrypted thinking data 永远不进入卡片、日志或异常文本。
 
 ## 生命周期与健康状态
 
-飞书 adapter start 创建 SDK connection，stop 有界等待正常关闭，必要时升级为 force close。WebSocket reconnect health 和 idle restart 在 adapter 内部处理；只有 scheduler 无 queued/inflight 工作时才允许主动重启，避免切断活跃 turn。
+飞书 adapter start 创建 SDK connection，stop 有界等待正常关闭，必要时升级为 force close。WebSocket reconnect health 和 idle restart 在 adapter 内部处理；只有对应机器人的会话没有排队或运行中的任务时才允许主动重启，避免切断活跃 turn。
 
 raw event dump 只在 local logs 开启时写入。health 只能暴露 ready、connection/restart 等运行状态，不输出 app secret、token、authorization 或用户消息全文。
 

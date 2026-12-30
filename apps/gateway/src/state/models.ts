@@ -52,6 +52,18 @@ export interface ResponseRoutePatch {
   };
 }
 
+export function isFeishuTeam(source: JsonObject | undefined): boolean {
+  const extra = source?.extra;
+  return source?.platform === "feishu" && Boolean(extra && typeof extra === "object"
+    && !Array.isArray(extra) && extra.feishu_role === "team");
+}
+
+export function botAppId(source: JsonObject): string {
+  const extra = source.extra;
+  return extra && typeof extra === "object" && !Array.isArray(extra) && typeof extra.bot_app_id === "string"
+    ? extra.bot_app_id.trim() : "";
+}
+
 export const responseRoutePayload = (context: SessionContext): JsonObject => ({
   platform: context.platform,
   user_input: context.user_input,
@@ -65,5 +77,9 @@ export const responseRoutePayload = (context: SessionContext): JsonObject => ({
   session_key: context.session_key,
   source: { ...context.source },
   raw_data: { ...context.raw_data },
-  extra_data: { platform: context.platform },
+  extra_data: {
+    platform: context.platform,
+    ...(isFeishuTeam(context.source) ? { feishu_role: "team" } : {}),
+    ...(botAppId(context.source) ? { bot_app_id: botAppId(context.source) } : {}),
+  },
 });
