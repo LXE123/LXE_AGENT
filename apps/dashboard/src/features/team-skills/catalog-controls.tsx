@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import {
-  BookOpen, BookOpenCheck, Boxes, Calculator, ChartColumn, Check, ChevronDown, CircleArrowUp, ClipboardList, ExternalLink, FolderHeart, Handshake,
-  Layers, LayoutGrid, LibraryBig, List, ListChecks, Package, PackageCheck, Palette, Ship, ShoppingCart, Store, Table, Truck, Upload, Warehouse, X,
+  BookOpen, BookOpenCheck, Boxes, Calculator, ChartColumn, Check, ChevronDown, ClipboardList, ExternalLink, FolderHeart, Handshake,
+  Layers, LayoutGrid, LibraryBig, List, ListChecks, Package, Palette, Ship, ShoppingCart, Store, Table, Truck, Upload, Warehouse, X,
   type LucideIcon,
 } from "lucide-react";
 import { TEAM_SKILLS_URL, type TeamCatalogItem, type TeamCatalogPage, type TeamCatalogQuery } from "@lxe/desktop-protocol/team-skills";
@@ -35,7 +35,7 @@ type Copy = ReturnType<typeof useUiText>["teamSkills"]["catalog"];
 type Navigation = {
   query: TeamCatalogQuery;
   departments: TeamCatalogPage["departments"];
-  total?: number;
+  counts?: Partial<Record<TeamCatalogQuery["section"], number>>;
   onSelect(section: TeamCatalogQuery["section"], department: string | null): void;
 };
 
@@ -51,60 +51,25 @@ export function sectionName(query: TeamCatalogQuery, departments: Navigation["de
   return query.section === "all" ? copy.allSkills : copy[query.section];
 }
 
-const partnerIcons = { all: BookOpen, installed: PackageCheck, updates: CircleArrowUp };
-
-function PartnerNavigation({ query, onSelect }: Navigation) {
-  const copy = useUiText().teamSkills.catalog;
-  return <nav className="team-partner-nav" aria-label={copy.title}>
-    {(["all", "installed", "updates"] as const).map(section =>
-      <Button key={section} variant="ghost" size="lg" icon={partnerIcons[section]} aria-pressed={query.section === section}
-        onClick={() => onSelect(section, query.department)}>
-        <span>{section === "all" ? copy.library : copy[section]}</span>
-      </Button>)}
-  </nav>;
-}
-
-function DepartmentFilters({ query, departments, onSelect }: Navigation) {
-  const copy = useUiText().teamSkills.catalog;
-  if (!departments.length && !query.department) return null;
-  return <nav className="team-department-filters" aria-label={copy.applicable}>
-    <div className="team-department-label">
-      <strong>{copy.applicable}</strong>
-      <Button variant="ghost" size="sm" aria-pressed={!query.department} onClick={() => onSelect(query.section, null)}>
-        {copy.all}
-      </Button>
-    </div>
-    {departments.map(({ openId, name, count }) =>
-      <Button key={openId} className="team-destination" variant="ghost" size="lg" title={name} aria-pressed={query.department === openId}
-        onClick={() => onSelect(query.section, query.department === openId ? null : openId)}>
-        <span>{departmentName(name)}</span><small>{count}</small>
-      </Button>)}
-  </nav>;
-}
-
 export function CardDepartment({ departments, selected, onChange }: {
   departments: TeamCatalogItem["departments"]; selected: string | null; onChange(id: string | null): void;
 }) {
   const copy = useUiText().teamSkills.catalog;
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
-  const current = departments.find(d => d.openId === selected);
-  const first = current ?? departments[0];
-  if (!first) return null;
-  const choose = (id: string) => { setOpen(false); onChange(id === selected ? null : id); };
-  if (departments.length === 1) return <Button size="sm" className="team-dept-badge" variant="tag" data-tone="accent"
-    aria-pressed={!!current} title={first.name} trailingIcon={current ? X : undefined} onClick={() => choose(first.openId)}>
-    <span>{departmentName(first.name)}</span>
-  </Button>;
+  if (departments.length <= 2) return <>{departments.filter(d => d.openId !== selected).map(d =>
+    <Button key={d.openId} size="sm" className="team-dept-badge" variant="tag" title={d.name} onClick={() => onChange(d.openId)}>
+      <span>{departmentName(d.name)}</span>
+    </Button>)}</>;
   return <>
-    <Button ref={anchor} size="sm" className="team-dept-badge" variant="tag" data-tone="accent" data-selected={!!current} aria-expanded={open}
-      aria-haspopup="dialog" trailingIcon={ChevronDown} title={departments.map(d => d.name).join(" · ")} onClick={() => setOpen(!open)}>
-      <span>{departmentName(first.name)}</span>+{departments.length - 1}
+    <Button ref={anchor} size="sm" className="team-dept-badge" variant="tag" aria-expanded={open}
+      aria-haspopup="dialog" title={departments.map(d => d.name).join(" · ")} onClick={() => setOpen(!open)}>
+      <span>{copy.multiDepartment}</span>
     </Button>
     {open && <Popover open anchor={anchor.current} onOpenChange={setOpen} className="team-department-menu" role="dialog" aria-label={copy.applicable}>
       <div className="team-destinations">
         {departments.map(d => <Button key={d.openId} className="team-destination" variant="ghost" title={d.name}
-          aria-pressed={d.openId === selected} trailingIcon={d.openId === selected ? Check : undefined} onClick={() => choose(d.openId)}>
+          aria-pressed={d.openId === selected} trailingIcon={d.openId === selected ? Check : undefined} onClick={() => { setOpen(false); onChange(d.openId); }}>
           <span>{departmentName(d.name)}</span>
         </Button>)}
       </div>
@@ -112,14 +77,14 @@ export function CardDepartment({ departments, selected, onChange }: {
   </>;
 }
 
-function Destinations({ query, departments, total, onSelect }: Navigation) {
+function Destinations({ query, departments, counts, onSelect }: Navigation) {
   const copy = useUiText().teamSkills.catalog;
   return <nav className="team-destinations" aria-label={copy.title}>
     <div>
       {(["all", "installed", "updates"] as const).map(section =>
         <Button key={section} className="team-destination" size="lg" variant="ghost" aria-pressed={!query.department && query.section === section}
           onClick={() => onSelect(section, null)}><span>{section === "all" ? copy.allSkills : copy[section]}</span>
-          {section === "all" && total !== undefined && <small>{total}</small>}
+          {counts?.[section] !== undefined && <small className={section === "updates" && counts.updates ? "team-updates-count" : undefined}>{counts[section]}</small>}
         </Button>)}
     </div>
     {!!departments.length && <div>
@@ -167,13 +132,10 @@ export function CatalogSidebar({ partner, detail, onHome, ...navigation }: Shell
       </Button>
     </div>
     <div className="team-sidebar-scroll">
-      {partner ? <>
-        <PartnerNavigation {...navigation} />
-        <DepartmentFilters {...navigation} />
-      </> : detail ? <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} onClick={onHome}>
+      {detail ? <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} onClick={onHome}>
         <strong>{copy.library}</strong>
       </Button> : <>
-        <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-expanded={expanded}
+        <Button className="team-section-toggle" size="lg" variant="ghost" icon={BookOpen} aria-current="page" aria-expanded={expanded}
           aria-controls={id} onClick={() => setExpanded(!expanded)}>
           <strong>{copy.library}</strong>
           {!expanded && (navigation.query.department || navigation.query.section !== "all") &&
@@ -203,11 +165,10 @@ export function CatalogHeader({ partner, detail, onHome, children, ...navigation
         <Upload size={ICON.md} aria-hidden /><span>{copy.upload}</span>
       </a>}
     </div>
-    {partner && !detail && <div className="team-mobile-nav"><PartnerNavigation {...navigation} /></div>}
-    {!partner && <div className="team-mobile-nav">
+    <div className="team-mobile-nav">
       {detail ? <Button variant="ghost" size="sm" onClick={onHome}>{copy.library}</Button> : <CompactNavigation {...navigation} />}
-      <Contributions /><HelpLinks />
-    </div>}
+      {!partner && <><Contributions /><HelpLinks /></>}
+    </div>
   </header>;
 }
 
@@ -216,7 +177,7 @@ function CompactNavigation(props: Navigation) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLButtonElement>(null);
   return <div className="team-compact">
-    <Button className="team-compact-trigger" ref={anchor} variant="ghost" aria-expanded={open} aria-haspopup="dialog" icon={BookOpen}
+    <Button className="team-compact-trigger" ref={anchor} variant="ghost" aria-current="page" aria-expanded={open} aria-haspopup="dialog" icon={BookOpen}
       trailingIcon={ChevronDown} onClick={() => setOpen(!open)}>
       <span>{copy.library}</span>
       {(props.query.department || props.query.section !== "all") && <small>{sectionName(props.query, props.departments, copy)}</small>}
@@ -279,9 +240,9 @@ function TagFilter({ options, value, onChange }: {
 
 const sorts = ["smart", "updated", "downloads", "name"] as const;
 
-export function CatalogFilters({ partner, search, setSearch, query, filter, grid, setGrid, tags, departments, active }: {
+export function CatalogFilters({ partner, search, setSearch, query, filter, grid, setGrid, tags, active }: {
   partner: boolean; search: string; setSearch(value: string): void; query: TeamCatalogQuery; filter(patch: Partial<TeamCatalogQuery>): void;
-  grid: boolean; setGrid(grid: boolean): void; tags: string[]; departments: Navigation["departments"]; active: boolean;
+  grid: boolean; setGrid(grid: boolean): void; tags: string[]; active: boolean;
 }) {
   const copy = useUiText().teamSkills.catalog;
   return <div className="team-filters">
@@ -295,14 +256,6 @@ export function CatalogFilters({ partner, search, setSearch, query, filter, grid
             }
           }} />
       </div>
-      {partner && (!!departments.length || query.department) && <div className="team-department-picker">
-        <Select aria-label={copy.applicable} value={query.department ?? ""} onChange={event => filter({ department: event.currentTarget.value || null })}>
-          <option value="">{copy.department}</option>
-          {departments.map(d => <option key={d.openId} value={d.openId}>{departmentName(d.name)} · {d.count}</option>)}
-          {query.department && !departments.some(d => d.openId === query.department) &&
-            <option value={query.department}>{copy.applicable} · 0</option>}
-        </Select>
-      </div>}
       <Select className="team-sort" aria-label={copy.sort} value={query.sort} onChange={event => filter({ sort: event.currentTarget.value as TeamCatalogQuery["sort"] })}>
         {sorts.filter(sort => !partner || sort !== "downloads").map(sort => <option key={sort} value={sort}>{copy[sort]}</option>)}
       </Select>

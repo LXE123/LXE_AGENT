@@ -9,11 +9,6 @@
 .team-directory { width: min(100%, 1224px); margin-inline: auto; padding: var(--space-16) var(--space-32) 64px; }
 .team-sidebar { flex: 0 0 228px; }
 .team-native[data-partner="true"] .team-sidebar { flex-basis: 220px; }
-.team-partner-nav { display: flex; gap: var(--space-4); }
-.team-sidebar .team-partner-nav { flex-direction: column; margin-inline: calc(-1 * var(--space-6)); }
-.team-partner-nav > * > span { font-size: var(--font-size-body-sm); margin-left: var(--space-4); }
-.team-sidebar .team-partner-nav > * > span { flex: 1; text-align: left; }
-.team-partner-nav [aria-pressed="true"] > span { font-weight: var(--font-weight-semibold); }
 .team-native[data-partner="true"] .team-brand .navigation-icon { width: var(--space-32); height: var(--space-32); }
 .team-native[data-partner="true"] .team-brand { padding-inline: var(--space-6); }
 .team-native[data-partner="true"] .team-topbar h1 { font-size: var(--font-size-title); }
@@ -36,21 +31,19 @@
 .team-section-toggle strong { font-size: var(--font-size-body-sm); font-weight: var(--font-weight-medium); color: var(--text); }
 .team-section-toggle > svg:last-child { margin-left: auto; }
 .team-section-toggle[aria-expanded="false"] > svg:last-child { transform: rotate(-90deg); }
-.team-sidebar .team-destinations { margin-left: var(--space-20); padding-left: var(--space-8); border-left: 1px solid var(--border); }
+.team-sidebar .team-destinations { margin-top: var(--space-4); margin-left: var(--space-20); padding-left: var(--space-8); border-left: 1px solid var(--border); }
 .team-destinations > div + div { border-top: 1px solid var(--border); padding-top: var(--space-4); margin-top: var(--space-4); }
 .team-destination { margin-block: 1px; }
 .team-destination > span { text-align: left; flex: 1; font-size: var(--font-size-body-sm); font-weight: var(--font-weight-regular); }
 .team-destination[aria-pressed="true"] > span { font-weight: var(--font-weight-medium); }
-.team-department-filters { margin: var(--space-12) calc(-1 * var(--space-6)) 0; padding-top: var(--space-12); border-top: 1px solid var(--border); }
-.team-department-label { display: flex; align-items: center; justify-content: space-between; margin: 0 var(--space-8) var(--space-4) var(--space-16); }
-.team-department-label strong { font-size: var(--font-size-small); font-weight: var(--font-weight-medium); color: var(--text-soft); }
-.team-destinations small, .team-department-filters small { margin-left: auto; font-size: var(--font-size-small); font-variant-numeric: tabular-nums; }
+.team-destinations small { margin-left: auto; font-size: var(--font-size-small); font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.team-destinations .team-updates-count { color: var(--accent); font-weight: var(--font-weight-medium); }
 .team-link { display: flex; gap: var(--space-12); align-items: center; color: var(--text-soft); text-decoration: none;
   padding: var(--space-10) var(--space-16); border-radius: var(--radius-md); white-space: nowrap; }
 .team-link:hover { color: var(--text); background: var(--fill); }
 .team-link svg:last-child { margin-left: auto; color: var(--text-muted); }
 .team-help { margin-top: auto; padding-top: var(--space-32); }
-.team-mobile-nav, .team-compact-brand, .team-package-toggle, .team-department-picker { display: none; }
+.team-mobile-nav, .team-compact-brand, .team-package-toggle { display: none; }
 .team-compact-trigger { max-width: 100%; }
 .team-section-toggle small, .team-compact-trigger small {
   overflow: hidden; text-overflow: ellipsis; max-width: 96px; font-size: var(--font-size-small);
@@ -146,11 +139,6 @@
 }
 @container team (width < 768px) {
   .team-sidebar { display: none; }
-  .team-department-picker { display: block; min-width: 0; max-width: 10rem; flex: 1 1 8rem; }
-  .team-department-picker > * { width: 100%; }
-  .team-toolbar:has(.team-department-picker) { flex-wrap: wrap; }
-  .team-toolbar:has(.team-department-picker) .team-search { flex: 1 0 100%; }
-  .team-toolbar:has(.team-department-picker) .team-views { margin-left: auto; }
   .team-compact-brand, .team-package-toggle { display: block; }
   .team-package-toggle > * { width: 100%; }
   .team-package[data-expanded="false"] > :not(.team-package-toggle) { display: none; }

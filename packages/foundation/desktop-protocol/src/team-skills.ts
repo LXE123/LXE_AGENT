@@ -90,7 +90,12 @@ export type TeamCatalogItem = {
   tags: string[]; departments: TeamDepartment[]; icon: string; iconColor: string;
   downloadUsers: number; size: number; updatedAt: string; hasInputForm?: boolean;
 };
+export type TeamCatalogNavigation = {
+  counts: Record<TeamCatalogQuery["section"], number>;
+  departments: (TeamDepartment & { count: number })[];
+};
 export type TeamCatalogPage = {
+  navigation?: TeamCatalogNavigation;
   items: TeamCatalogItem[]; departments: (TeamDepartment & { count: number })[];
   tags: string[]; total: number; page: number; installed: Record<string, string>;
 };

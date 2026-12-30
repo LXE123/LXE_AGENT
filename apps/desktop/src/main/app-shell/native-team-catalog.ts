@@ -10,6 +10,26 @@ import { AccountCloudClient, type CloudAccount, type CloudFetch } from "../cloud
 import type { FeishuAccount } from "../feishu-account";
 import { CloudHttpError } from "../cloud/cloud-errors";
 
+type Release = Pick<TeamCatalogItem, "id" | "version">;
+type CatalogResponse = Omit<TeamCatalogPage, "installed" | "navigation"> & { releaseIndex?: Release[] | null };
+
+function catalogIndex(data: CatalogResponse) {
+  const releases = data.releaseIndex ?? (data.items.length === data.total ? data.items : undefined);
+  if (!releases) return;
+  check(Array.isArray(releases) && releases.length === data.total);
+  const versions = new Map<string, string>();
+  for (const entry of releases) {
+    check(validTeamSkillId(entry?.id) && validTeamVersion(entry.version) && !versions.has(entry.id));
+    versions.set(entry.id, entry.version);
+  }
+  check(data.items.every(row => versions.get(row.id) === row.version));
+  const departments = data.departments.map(row => {
+    check(count(row.count));
+    return { ...department(row), count: row.count };
+  });
+  return { versions, departments };
+}
+
 type Host = {
   versions(ids: string[]): Promise<Record<string, string>>;
   install(ticket: TeamInstallTicket, replaceLocalName?: string): Promise<TeamInstallResult>;
@@ -128,10 +148,16 @@ export class NativeTeamCatalog {
     // never receives the installation list, and changing departments can reuse this scan.
     const localDepartments = localSection && this.session().partner;
     const departmentFilter = localDepartments ? null : filter;
-    const load = async (page: number) => {
-      const data = await this.request(epoch, { action: "list", q, tags, department: departmentFilter, sort, page }, signal) as TeamCatalogPage;
+    const partner = this.session().partner;
+    let index: ReturnType<typeof catalogIndex>;
+    const load = async (page: number, navigationOnly = false) => {
+      const selection = navigationOnly ? { q: "", tags: [], department: null } : { q, tags, department: departmentFilter };
+      const data = await this.request(epoch, { action: "list", ...selection, sort, page }, signal) as CatalogResponse;
       check(data && Array.isArray(data.items) && data.items.length <= 24 && strings(data.tags)
         && count(data.total) && count(data.page) && data.page > 0 && Array.isArray(data.departments));
+      if (partner && page === 1 && !selection.q && !selection.tags.length && !selection.department) {
+        index = catalogIndex(data);
+      }
       return { ...data, items: data.items.map(card) };
     };
     const key = JSON.stringify([epoch, q, sort, departmentFilter, [...tags].sort()]);
@@ -161,7 +187,9 @@ export class NativeTeamCatalog {
         this.scan = { key, directory, expires: Date.now() + TEAM_CATALOG_REUSE_MS };
       }
     }
-    const ids = directory.items.map(item => item.id);
+    // A filtered refresh also refreshes the independent, catalog-wide navigation.
+    if (partner && query.refresh && (q || tags.length || departmentFilter || (!localSection && page !== 1))) await load(1, true);
+    const ids = [...new Set([...directory.items.map(item => item.id), ...index?.versions.keys() ?? []])];
     const installed: Record<string, string> = {};
     for (let offset = 0; offset < ids.length; offset += 100) {
       const batch = ids.slice(offset, offset + 100);
@@ -172,7 +200,20 @@ export class NativeTeamCatalog {
       for (const id of batch) if (validTeamVersion(local[id])) installed[id] = local[id]!;
     }
     this.check(epoch);
-    if (!localSection) return { ...directory, installed };
+    if (index) {
+      const counts = { all: index.versions.size, installed: 0, updates: 0 };
+      for (const [id, version] of index.versions) {
+        const local = installed[id];
+        if (!local) continue;
+        counts.installed++;
+        if (local.localeCompare(version, "en", { numeric: true }) < 0) counts.updates++;
+      }
+      directory = { ...directory, navigation: { counts, departments: index.departments } };
+    }
+    if (!localSection) {
+      const visible = directory.items.flatMap(({ id }) => installed[id] ? [[id, installed[id]]] : []);
+      return { ...directory, installed: Object.fromEntries(visible) };
+    }
     let items = directory.items.filter(item => {
       const local = installed[item.id];
       return local && (section === "installed" || local.localeCompare(item.version, "en", { numeric: true }) < 0);

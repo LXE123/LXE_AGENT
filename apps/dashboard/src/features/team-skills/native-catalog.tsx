@@ -33,6 +33,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState(initial);
   const [page, setPage] = useState<TeamCatalogPage>();
+  const [index, setIndex] = useState<TeamCatalogPage["navigation"]>();
   const lastLoaded = useRef(0);
   const back = useRef<HTMLButtonElement>(null);
   const previousFocus = useRef<HTMLButtonElement | null>(null);
@@ -86,9 +87,12 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
     setLoading(true);
     setError("");
     void desktop.teamCatalogList(epoch, query).then(next => {
-      if (active) { lastLoaded.current = Date.now(); setPage(next); }
+      if (!active) return;
+      lastLoaded.current = Date.now();
+      if (next.navigation || query.refresh) setIndex(next.navigation);
+      setPage(next);
     }).catch(cause => {
-      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setSelected(undefined); setUpdateId(undefined); }
+      if (active) { setError(catalogMessage(cause, copy)); setPage(undefined); setIndex(undefined); setSelected(undefined); setUpdateId(undefined); }
     }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [epoch, query, desktop, copy]);
@@ -110,6 +114,14 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
           if (action === "uninstall" || query.section === "updates") setSelected(undefined);
           setQuery(previous => ({ ...previous, refresh: false }));
         }
+        setIndex(current => {
+          if (!current) return current;
+          const counts = { ...current.counts };
+          if (!installed && action === "install") counts.installed++;
+          if (installed && action === "uninstall") counts.installed = Math.max(0, counts.installed - 1);
+          if (isUpdate(installed, item.version)) counts.updates = Math.max(0, counts.updates - 1);
+          return { ...current, counts };
+        });
         setPage(current => {
           if (!current) return current;
           const versions = { ...current.installed };
@@ -147,8 +159,8 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
   }
   const closeDetail = () => { setSelected(undefined); setActionError(""); };
   const navigation = {
-    partner, query, departments: page?.departments ?? [], onSelect: navigate, detail: !!detail,
-    total: !loading && !filters && query.section === "all" ? page?.total : undefined,
+    partner, query, departments: index?.departments ?? page?.departments ?? [], onSelect: navigate, detail: !!detail,
+    counts: index?.counts ?? (!loading && !filters && query.section === "all" ? { all: page?.total } : undefined),
     onHome: () => detail ? closeDetail() : scroll.current?.scrollTo({ top: 0, behavior: "smooth" }),
   };
 
@@ -167,7 +179,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
         {detail ? <Button className="team-back" ref={back} variant="ghost" icon={ArrowLeft}
           onKeyDown={event => { if (event.key === "Escape" && !pending) closeDetail(); }}
           onClick={closeDetail}>{copy.back}</Button> : <>
-          <h1>{partner && query.section !== "all" ? copy[query.section] : copy.library}</h1>
+          <h1>{copy.library}</h1>
           {page && <span className="team-total" role="status">{copy.total(page.total)}</span>}
           <IconButton className="team-refresh" label={copy.refresh} icon={RefreshCw} loading={loading} disabled={!!pending} onClick={reload} />
         </>}
@@ -175,7 +187,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
       <div className="team-scroll" ref={scroll} hidden={!!detail}>
         <div className="team-directory">
           <CatalogFilters partner={partner} search={search} setSearch={setSearch} query={query} filter={filter}
-            grid={grid} setGrid={setGrid} tags={page?.tags ?? []} departments={navigation.departments} active={visible && !detail} />
+            grid={grid} setGrid={setGrid} tags={page?.tags ?? []} active={visible && !detail} />
           {!detail && actionNotice}
           {error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{error}</Notice>
             : !page ? <LoadingState /> : !page.items.length ? <div className="team-none">
@@ -215,7 +227,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
                         <div className="team-footer">
                           {partner && (item.tags.length > 0 || item.departments.length > 0) && <div className="team-badges team-card-tags">
                             <CardDepartment key={String(visible && !detail)} departments={item.departments} selected={query.department}
-                              onChange={department => navigate(query.section, department)} />
+                              onChange={department => navigate("all", department)} />
                             {item.tags.map(tag => <TagButton key={tag} location="card" tag={tag} value={query.tags}
                               onChange={tags => filter({ tags })} />)}
                           </div>}
@@ -243,7 +255,7 @@ export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visi
         onUninstall={() => void run(detail, "uninstall")}
         onClose={closeDetail}
         onRetry={reload} onTag={tag => { setSelected(undefined); filter(partner ? { tags: [tag] } : { tags: [tag], department: null, section: "all" }); }}
-        onDepartment={id => navigate(partner ? query.section : "all", id)} onDownload={version => void run(detail, "archive", version)} />}
+        onDepartment={id => navigate("all", id)} onDownload={version => void run(detail, "archive", version)} />}
     </div>
     {visible && update && <ConfirmDialog title={(update.displayName || update.name) + " · v" + page?.installed[update.id] + " → v" + update.version}
       description={copy.overwrite} confirmLabel={copy.confirmUpdate} cancelLabel={copy.cancel}

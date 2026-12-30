@@ -94,6 +94,32 @@ test("desktop queries only the account endpoint, returns a bounded projection pl
   } })).toEqual({ ...page, installed: { [id]: version } });
 });
 
+test("partner sidebar counts the full release index locally without fetching more cards or exposing off-page installations", async () => {
+  const releaseIndex = Array.from({ length: 125 }, (_, i) => ({
+    id: id.slice(0, -3) + String(i).padStart(3, "0"), version: "1.0.2",
+  }));
+  const rows = releaseIndex.slice(0, 24).map(release => ({ ...item, ...release }));
+  const calls: unknown[] = [];
+  const { catalog, changeRoute } = fixture(async (_, init) => {
+    calls.push(JSON.parse(String(init?.body)));
+    return Response.json({ ...page, items: rows, total: releaseIndex.length, releaseIndex });
+  });
+  changeRoute("native");
+  const batches: number[] = [];
+  const host = { versions: async (ids: string[]) => {
+    batches.push(ids.length);
+    return Object.fromEntries(ids.map(key => [key, key === releaseIndex.at(-1)!.id ? "1.0.1" : "1.0.2"]));
+  } };
+  const result = await catalog.list(1, query, host);
+  expect(result.navigation?.counts).toEqual({ all: 125, installed: 125, updates: 1 });
+  expect(Object.keys(result.installed)).toHaveLength(24);
+  expect(result).not.toHaveProperty("releaseIndex");
+  expect(batches).toEqual([100, 25]);
+  expect(calls).toEqual([{ action: "list", q: "", department: null, page: 1, tags: [], sort: "smart" }]);
+  releaseIndex[124] = releaseIndex[0]!;
+  await expect(catalog.list(1, query, host)).rejects.toThrow("Invalid team catalog data");
+});
+
 test("catalog projects only a boolean input form indicator for the current release", async () => {
   let flag: unknown = true;
   const { catalog } = fixture(async () => Response.json({ ...page,

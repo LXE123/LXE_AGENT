@@ -104,7 +104,7 @@
   color: var(--text-soft);
   font-weight: var(--font-weight-medium);
 }
-.ui-button[data-variant="ghost"]:where(:hover:not(:disabled)) { background: var(--fill); color: var(--text); }
+.ui-button[data-variant="ghost"]:where([aria-current="page"][aria-expanded], :hover:not(:disabled)) { background: var(--fill); color: var(--text); }
 
 /* Selected: toggled on, or the menu it opens is showing (popover menus sit right after their trigger).
    Panel toggles also set aria-expanded, but an open panel is their resting state, so they stay plain. */
@@ -125,7 +125,7 @@
   background: var(--accent-soft);
   color: var(--accent);
 }
-.ui-button[data-variant="tag"][data-tone="accent"]:where(:hover:not(:disabled), [aria-pressed="true"], [aria-expanded="true"], [data-selected="true"]) {
+.ui-button[data-variant="tag"][data-tone="accent"]:where(:hover:not(:disabled), [aria-pressed="true"], [aria-expanded="true"]) {
   background: var(--accent);
   color: var(--text-on-accent);
 }

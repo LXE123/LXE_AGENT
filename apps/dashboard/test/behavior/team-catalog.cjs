@@ -7,7 +7,13 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     if (!dir) return;
     await settle();
     require("node:fs").mkdirSync(dir, { recursive: true });
-    require("node:fs").writeFileSync(require("node:path").join(dir, name + ".png"), (await win.webContents.capturePage()).toPNG());
+    // An offscreen resize can leave Chromium between compositor surfaces for a frame.
+    const frame = await win.webContents.capturePage().catch(async error => {
+      if (error.message !== "UnknownVizError") throw error;
+      await settle();
+      return win.webContents.capturePage();
+    });
+    require("node:fs").writeFileSync(require("node:path").join(dir, name + ".png"), frame.toPNG());
   }
   const input = ".team-search input";
   const ready = () => waitFor("document.querySelector('.team-native:not([hidden]) .team-about:enabled')", "catalog loaded");
@@ -45,7 +51,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
           const departments = ["采购部", "运营部", "设计部", "物流部", "法务部"].map((name, i) => ({
             openId: "od-catalog-" + i, name: "LXR_" + name,
           }));
-          const assignments = [[0, 1], [0], [4, 1], [1], [2, 1], [3], [0, 3], []];
+          const assignments = [[0, 1], [0], [4, 1, 3], [1], [2, 1], [3], [0, 3, 4], []];
           const matches = examples.map(([displayName, icon, iconColor, tags, description], i) => ({
             ...items[i], name: i ? "example-" + i : "1688-bestsellers", departmentGroup: undefined,
             departments: assignments[i].map(index => departments[index]), downloadUsers: 0, displayName, icon, iconColor, tags,
@@ -54,7 +60,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
           })).filter(item => (query.section === "all" || (installed[item.id] && (query.section === "installed" || installed[item.id] !== item.version)))
             && query.tags.every(tag => item.tags.includes(tag)));
           const cards = matches.filter(item => !query.department || item.departments.some(d => d.openId === query.department));
-          return { items: cards, installed, page: 1, total: cards.length,
+          const navigation = !query.department && !query.tags.length && !query.q && query.section === "all" ? {
+            departments: departments.map(d => ({ ...d, count: matches.filter(item => item.departments.includes(d)).length })),
+            counts: { all: examples.length, installed: 2, updates: 1 },
+          } : undefined;
+          return { items: cards, installed, page: 1, total: cards.length, navigation,
             tags: [...new Set(examples.flatMap(row => row[3]))], departments: departments.map(d => ({
               ...d, count: matches.filter(item => item.departments.includes(d)).length,
             })).filter(d => d.count || d.openId === query.department) };
@@ -267,6 +277,11 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("!!document.querySelector('.team-results li:nth-child(2) .team-input-form')"), false);
     assert.equal(await js("document.querySelector('.team-results').textContent.includes('人下载')"), false);
     assert.equal(await js("catalog.details.length"), before);
+    assert.deepEqual(await js("[...document.querySelectorAll('.team-sidebar .team-destination')].map(el => el.textContent)"),
+      ["全部技能8", "已安装2", "可更新1", "采购部3", "运营部4", "设计部1", "物流部3", "法务部2"]);
+    assert.equal(await js("document.querySelector('.team-sidebar .team-section-toggle').getAttribute('aria-expanded')"), "true");
+    const badges = () => js("[...document.querySelectorAll('.team-results li')].map(row => [...row.querySelectorAll('.team-dept-badge')].map(b => b.textContent))");
+    assert.deepEqual(await badges(), [["采购部", "运营部"], ["采购部"], ["多部门"], ["运营部"], ["设计部", "运营部"], ["物流部"], ["多部门"], []]);
     await screenshot("partner-grid");
     await click(".team-card-tags .team-tag");
     await ready();
@@ -276,24 +291,30 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await click(".team-card-tags .team-tag");
     await ready();
     assert.deepEqual(await js("catalog.lists.at(-1).query.tags"), []);
-    await click(".team-sidebar .team-partner-nav button:nth-child(2)");
+    await click(".team-sidebar .team-destinations button:nth-child(2)");
     await ready();
-    assert.equal(await js("document.querySelector('.team-topbar h1').textContent"), "已安装");
+    assert.equal(await js("document.querySelector('.team-topbar h1').textContent"), "技能库");
+    assert.equal(await js("document.querySelector('.team-sidebar [aria-pressed=true]').textContent"), "已安装2");
     assert.deepEqual(await js("catalog.lists.at(-1).query.tags"), []);
-    await click(".team-sidebar .team-partner-nav button:last-child");
+    await click(".team-sidebar .team-destinations button:nth-child(3)");
     await ready();
     assert.equal(await js("catalog.lists.at(-1).query.section"), "updates");
     assert.equal(await js("document.querySelectorAll('.team-about').length"), 1);
     win.setSize(446, 760);
-    await waitFor("document.querySelector('.team-mobile-nav .team-partner-nav').offsetWidth > 0", "compact partner navigation");
-    await click(".team-mobile-nav .team-partner-nav button");
-    await ready();
-    assert.equal(await js("document.querySelector('.team-scroll').scrollWidth <= document.querySelector('.team-scroll').clientWidth"), true);
-    await screenshot("partner-compact");
-    await js("(() => { const s = document.querySelector('.team-department-picker select'); s.value = 'od-catalog-2'; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    await waitFor("document.querySelector('.team-compact-trigger').offsetWidth > 0", "compact partner navigation");
+    assert.equal(await js("document.querySelector('.team-compact-trigger small').textContent"), "可更新");
+    await click(".team-compact-trigger");
+    await waitFor("document.querySelector('.team-department-menu:popover-open')", "compact navigation open");
+    await screenshot("partner-compact-menu");
+    await click(".team-department-menu .team-destinations button[title=LXR_设计部]");
     await ready();
     assert.equal(await js("document.querySelector('.team-about').textContent"), "商品场景图");
-    await js("(() => { const s = document.querySelector('.team-department-picker select'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })); })()");
+    assert.equal(await js("catalog.lists.at(-1).query.section"), "all");
+    assert.equal(await js("document.querySelector('.team-compact-trigger small').textContent"), "设计部");
+    assert.equal(await js("document.querySelector('.team-scroll').scrollWidth <= document.querySelector('.team-scroll').clientWidth"), true);
+    await screenshot("partner-compact");
+    await click(".team-compact-trigger");
+    await click(".team-department-menu .team-destinations button:first-child");
     await ready();
     win.setSize(1440, 900);
     await js("document.documentElement.dataset.theme='dark'");
@@ -305,26 +326,33 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("catalog.details.length"), before);
     await screenshot("partner-dark");
   });
-  await step("partner department filters combine with tags and local views and work from the detail", async () => {
-    assert.equal(await js("document.querySelector('.team-department-filters .team-destination').textContent"), "采购部3");
-    await click(".team-card-tags .team-dept-badge");
+  await step("partner navigation shares the collapsible library tree and switches between departments and local sections", async () => {
+    await click(".team-results li:nth-child(7) .team-dept-badge");
     await waitFor("document.querySelector('.team-department-menu:popover-open')", "all applicable departments");
-    await click(".team-department-menu button:nth-child(2)");
+    await click(".team-department-menu button:nth-child(1)");
+    await ready();
+    assert.equal(await js("catalog.lists.at(-1).query.department"), "od-catalog-0");
+    await click(".team-card-tags .team-dept-badge[title=LXR_运营部]");
     await ready();
     assert.equal(await js("catalog.lists.at(-1).query.department"), "od-catalog-1");
     assert.equal(await js("document.querySelectorAll('.team-about').length"), 4);
-    assert.equal(await js("document.querySelectorAll('.team-dept-badge:is([data-selected=true], [aria-pressed=true])').length"), 4);
+    assert.deepEqual(await js("[...document.querySelectorAll('.team-results li')].map(row => [...row.querySelectorAll('.team-dept-badge')].map(b => b.textContent))"),
+      [["采购部"], ["多部门"], [], ["设计部"]]);
     await screenshot("partner-filtered");
+    await click(".team-section-toggle");
+    assert.equal(await js("document.querySelector('.team-section-toggle small').textContent"), "运营部");
+    assert.equal(await js("document.querySelector('.team-sidebar .team-destinations').offsetHeight"), 0);
+    await screenshot("partner-collapsed");
+    await click(".team-section-toggle");
     await click(".team-card-tags .team-tag");
     await ready();
     assert.equal(await js("document.querySelectorAll('.team-about').length"), 1);
-    await click(".team-sidebar .team-partner-nav button:nth-child(2)");
+    assert.equal(await js("document.querySelector('.team-sidebar .team-destination[aria-pressed=true]').textContent"), "运营部4");
+    await click(".team-sidebar .team-destinations button:nth-child(2)");
     await ready();
-    assert.equal(await js("catalog.lists.at(-1).query.department"), "od-catalog-1");
-    assert.equal(await js("document.querySelector('.team-department-filters [aria-pressed=true]').textContent"), "运营部2");
-    await click(".team-sidebar .team-partner-nav button:first-child");
-    await ready();
-    await click(".team-department-label button");
+    assert.equal(await js("catalog.lists.at(-1).query.department"), null);
+    assert.equal(await js("document.querySelector('.team-sidebar .team-destination[aria-pressed=true]').textContent"), "已安装2");
+    await click(".team-sidebar .team-destinations button:first-child");
     await ready();
     await click(".team-results li:nth-child(2) .team-dept-badge");
     await ready();
@@ -334,7 +362,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     await click(".team-properties button[title=LXR_运营部]");
     await ready();
     assert.equal(await js("catalog.lists.at(-1).query.department"), "od-catalog-1");
-    await click(".team-department-filters .team-destination[aria-pressed=true]");
+    await click(".team-sidebar .team-destinations button:first-child");
     await ready();
     assert.equal(await js("document.querySelectorAll('.team-about').length"), 8);
   });
@@ -344,6 +372,7 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("document.querySelector('.team-detail-actions button:enabled').textContent"), "安装");
     assert.equal(await js("!!document.querySelector('.team-detail h1 .team-input-form')"), true);
     assert.equal(await js("document.querySelector('.team-properties .team-badges').textContent"), "1688选品热销榜");
+    assert.equal(await js("document.querySelector('.team-sidebar .team-destinations')"), null);
     await screenshot("partner-detail");
     assert.equal(await js("!!document.querySelector('.team-download, .team-version-download, .team-detail .team-share')"), false);
     assert.equal(await js("/版本记录|下载人数|分享/.test(document.querySelector('.team-detail').textContent)"), false);
