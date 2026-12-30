@@ -61,8 +61,12 @@ export class FeishuGroups {
     return new Map(entries.map(group).map(item => [item.chat_id, item]));
   }
 
+  granted(chatId: string): Group | undefined {
+    return chatId ? this.grants().get(chatId) : undefined;
+  }
+
   allows(chatId: string): boolean {
-    return Boolean(chatId && this.grants().has(chatId));
+    return this.granted(chatId) !== undefined;
   }
 
   async list() {
@@ -74,6 +78,22 @@ export class FeishuGroups {
       error = safeFeishuMessage(cause instanceof Error ? cause.message : cause);
     }
     const saved = this.grants();
+    // Reconcile names only for grants that still exist after the network call.
+    let renamed = false;
+    for (const [id, grant] of saved) {
+      const current = joined.get(id);
+      if (current && current.name !== grant.name) {
+        grant.name = current.name;
+        renamed = true;
+      }
+    }
+    if (renamed) {
+      try {
+        this.save(saved);
+      } catch (cause) {
+        error = safeFeishuMessage(cause instanceof Error ? cause.message : cause);
+      }
+    }
     const groups = [...new Map([...saved, ...joined]).values()].map(item => ({
       ...item, enabled: saved.has(item.chat_id), joined: joined.has(item.chat_id),
     }));
@@ -87,6 +107,10 @@ export class FeishuGroups {
     const saved = this.grants();
     if (item) saved.set(chatId, item);
     else saved.delete(chatId);
+    this.save(saved);
+  }
+
+  private save(saved: Map<string, Group>): void {
     mkdirSync(dirname(this.path), { recursive: true });
     const temporary = this.path + "." + randomUUID() + ".tmp";
     try {

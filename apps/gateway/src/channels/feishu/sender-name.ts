@@ -1,5 +1,6 @@
 import { createLogger } from "@lxe/core";
 import type { JsonObject } from "@lxe/protocol";
+import { sourceDisplayName } from "./display-name";
 import type { FeishuMessageSnapshot } from "./inbound";
 import type { FeishuMediaApi } from "./media";
 import { feishuErrorFields, FeishuApiResponseError, parseFeishuEnvelope } from "./response";
@@ -20,10 +21,7 @@ function displayName(data: JsonObject, snapshot: Sender): string {
     if (!sender || typeof sender !== "object" || Array.isArray(sender)
       || sender.sender_type !== "user" || sender.id_type !== "open_id"
       || sender.id !== snapshot.sender_open_id || typeof sender.sender_name !== "string") continue;
-    // Keep untrusted display text on one line inside the source label.
-    const name = sender.sender_name.replace(/[\u202a-\u202e\u2066-\u2069]/gu, "")
-      .replace(/[\p{Cc}\s\[\]]+/gu, " ").trim();
-    return Array.from(name).slice(0, 80).join("");
+    return sourceDisplayName(sender.sender_name);
   }
   return "";
 }

@@ -77,11 +77,15 @@ function teamGroup(context: { source?: JsonObject; is_group: boolean }): boolean
 
 export function sourceLabel(context: Pick<SessionContext, "platform" | "is_group" | "conversation_id">
   & Partial<Pick<SessionContext, "source" | "sender_nick">>): string {
-  const member = teamGroup(context) && context.sender_nick ? " 发送人=" + context.sender_nick : "";
   const platform = PLATFORM_LABELS[context.platform] ?? context.platform;
-  return context.is_group
-    ? `[来自${platform}群聊 chat_id=${context.conversation_id}${member}：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`
-    : `[来自${platform}私聊]`;
+  if (!context.is_group) return `[来自${platform}私聊]`;
+  const team = teamGroup(context);
+  const extra = context.source?.extra;
+  const name = team && extra && typeof extra === "object" && !Array.isArray(extra)
+    && typeof extra.chat_name === "string" ? extra.chat_name.trim() : "";
+  const group = name ? `「${name}」` : ` chat_id=${context.conversation_id}`;
+  const member = team && context.sender_nick ? " 发送人=" + context.sender_nick : "";
+  return `[来自${platform}群聊${group}${member}：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`;
 }
 
 function labelledInput(context: SessionContext): { text: string; blocks: JsonObject[] } {

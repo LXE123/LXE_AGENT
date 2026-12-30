@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { feishuTeamGroupKey } from "../../state/session-bindings";
 import type { AgentDiagnostic, InboundEvent, JsonObject } from "@lxe/protocol";
+import { sourceDisplayName } from "./display-name";
 import { createFeishuDiagnostic } from "./response";
 import type { FeishuAccessDecision } from "./owner";
 
@@ -881,6 +882,7 @@ export class FeishuInboundNormalizer {
     const sourceExtra = this.nonEmpty({
       bot_app_id: appId,
       ...(access?.team ? { feishu_role: "team" } : {}),
+      chat_name: sourceDisplayName(access?.groupName ?? ""),
       bot_id: botOpenId,
       bot_name: this.bot.name,
       message_type: snapshot.message_type,

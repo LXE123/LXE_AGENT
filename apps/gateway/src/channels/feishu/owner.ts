@@ -31,7 +31,7 @@ export interface FeishuOwnerStatus {
 }
 
 export type FeishuAccessDecision =
-  | { allowed: true; team?: true }
+  | { allowed: true; team?: true; groupName?: string }
   | { allowed: false; reason: "pairing_completed" | "owner_unpaired" | "not_owner" | "group_not_authorized" | "unsupported_sender"; reply: string };
 
 const text = (value: unknown): string => String(value ?? "").trim();
@@ -136,8 +136,9 @@ export class FeishuOwnerAccess {
         return { allowed: false, reason: "unsupported_sender", reply: "" };
       }
       if (snapshot.chat_type === "group") {
-        return team.allows(snapshot.chat_id)
-          ? { allowed: true, team: true }
+        const grant = team.granted(snapshot.chat_id);
+        return grant
+          ? { allowed: true, team: true, groupName: grant.name }
           : { allowed: false, reason: "group_not_authorized", reply: "" };
       }
     }

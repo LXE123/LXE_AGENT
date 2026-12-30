@@ -16,6 +16,7 @@ afterEach(async () => { for (const close of cleanup.splice(0)) await close(); })
 
 function bot(appId: string, secret = "s", messageGet?: FeishuMediaApi["request"]) {
   const calls: string[] = [];
+  const groupNames = { oc_group: "One", oc_two: "Two" };
   let callbacks!: FeishuSdkCallbacks;
   const settings: FeishuBotOptions = {
     role: appId === "cli_b" ? "team" : "personal",
@@ -41,8 +42,8 @@ function bot(appId: string, secret = "s", messageGet?: FeishuMediaApi["request"]
             calls.push(path);
             if (messageGet && _method === "GET" && path.startsWith("/im/v1/messages/")) return messageGet(_method, path, options);
             if (path === "/im/v1/chats") return { code: 0, data: options?.query?.page_token === "next"
-              ? { items: [{ chat_id: "oc_two", name: "Two" }], has_more: false }
-              : { items: [{ chat_id: "oc_group", name: "One" }], has_more: true, page_token: "next" } };
+              ? { items: [{ chat_id: "oc_two", name: groupNames.oc_two }], has_more: false }
+              : { items: [{ chat_id: "oc_group", name: groupNames.oc_group }], has_more: true, page_token: "next" } };
             return { code: 0 };
           },
           upload: async () => { calls.push("upload"); return "key"; },
@@ -58,7 +59,7 @@ function bot(appId: string, secret = "s", messageGet?: FeishuMediaApi["request"]
       };
     },
   };
-  return { calls, settings, get callbacks() { return callbacks; },
+  return { calls, settings, groupNames, get callbacks() { return callbacks; },
     send: (id: string, text: string, sender: string, group: boolean | string = false, mention = true) => callbacks.onMessage({
       app_id: appId, sender: { sender_type: "user", sender_id: { open_id: sender } },
       message: {
@@ -180,7 +181,11 @@ test("team @mentions prefer Feishu names with a stable fallback and do not chang
   await b.send("again", "second", "ou_1", true);
   expect(reads).toEqual([["GET", "/im/v1/messages/allowed", { user_id_type: "open_id", with_sender_name: true }]]);
   const named = jobs[2]!;
-  expect(named.user_input).toContain("发送人=林小雨：");
+  expect(named.user_input).toContain("[来自飞书群聊「One」 发送人=林小雨：");
+  expect(named.user_input).not.toContain("chat_id=");
+  expect(named.source.chat_id).toBe("oc_group");
+  expect(jobs[0]!.user_input).toContain("[来自飞书群聊 chat_id=oc_group：");
+  expect(jobs[1]!.user_input).toBe("[来自飞书私聊]\nhello");
   expect(named.user_input).not.toContain("ou_1");
   expect(named.user_id).toBe("ou_1");
   expect(named.source.user_name).toBe("林小雨");
@@ -190,6 +195,43 @@ test("team @mentions prefer Feishu names with a stable fallback and do not chang
   expect(jobs[4]!.session_id).toBe(named.session_id);
   expect(jobs[4]!.user_input).toMatch(/发送人=成员[0-9a-f]{8}：/);
   expect(team.owner.isOwner("ou_1")).toBeFalse();
+});
+
+test("team group labels reuse granted names, fall back to chat IDs and keep same-name chats separate", async () => {
+  const b = bot("cli_b");
+  const { composition, channel, jobs, routes } = fixture(b);
+  await composition.start();
+  const groups = channel.get()!.groups!;
+  b.groupNames.oc_group = " \n ]「 」";
+  b.groupNames.oc_two = "运营部";
+  await groups.update("oc_group", true);
+  await groups.update("oc_two", true);
+  b.calls.length = 0;
+  await b.send("first", "test", "alice", "oc_group");
+  expect(jobs[0]!.user_input).toContain("[来自飞书群聊 chat_id=oc_group 发送人=成员");
+  expect(b.calls.some(path => path.startsWith("/im/v1/chats"))).toBeFalse();
+
+  b.groupNames.oc_group = "运营部";
+  await groups.list();
+  b.calls.length = 0;
+  await b.send("renamed", "test", "alice", "oc_group");
+  await b.send("other", "test", "alice", "oc_two");
+  expect(b.calls.some(path => path.startsWith("/im/v1/chats"))).toBeFalse();
+  for (const [index, chatId] of ["oc_group", "oc_two"].entries()) {
+    const job = jobs[index + 1]!;
+    expect(job.user_input).toContain("[来自飞书群聊「运营部」 发送人=成员");
+    expect(job.user_input).not.toContain("chat_id=");
+    expect(job.source.chat_id).toBe(chatId);
+    expect(routes.get(job.response_route_id)?.conversation_id).toBe(chatId);
+  }
+  expect(jobs[1]!.session_id).toBe(jobs[0]!.session_id);
+  expect(jobs[2]!.session_id).not.toBe(jobs[0]!.session_id);
+
+  b.groupNames.oc_group = " 运营」]\n[「一组\u202e ";
+  await groups.list();
+  await b.send("safe", "test", "alice", "oc_group");
+  expect(jobs[3]!.user_input).toContain("[来自飞书群聊「运营 一组」 发送人=成员");
+  expect(jobs[3]!.session_id).toBe(jobs[0]!.session_id);
 });
 
 test("team group grants are explicit, persisted, independent of pairing and scoped to each group", async () => {
