@@ -7,6 +7,7 @@ import {
   type TeamDepartment, type TeamInstallResult, type TeamInstallTicket,
 } from "@lxe/desktop-protocol/team-skills";
 import { AccountCloudClient, type CloudAccount, type CloudFetch } from "../cloud/account-cloud-client";
+import type { FeishuAccount } from "../feishu-account";
 import { CloudHttpError } from "../cloud/cloud-errors";
 
 type Host = {
@@ -14,7 +15,7 @@ type Host = {
   install(ticket: TeamInstallTicket, replaceLocalName?: string): Promise<TeamInstallResult>;
   confirmOverwrite(name: string): Promise<boolean>;
 };
-type Account = CloudAccount & { onDidChange(callback: () => void): () => void };
+type Account = CloudAccount & Pick<FeishuAccount, "onDidChange" | "onProfileDidChange" | "teamSkillCatalog" | "refreshProfile">;
 
 function check(ok: unknown): asserts ok {
   if (!ok) throw new Error("Invalid team catalog data");
@@ -46,24 +47,42 @@ export class NativeTeamCatalog {
   };
   private controller = new AbortController();
 
-  constructor(private readonly account: Account, private readonly fetch: CloudFetch) {
+  constructor(private readonly account: Account, private readonly fetch: CloudFetch, private readonly previewNative = false) {
     this.client = new AccountCloudClient(account, fetch);
   }
 
   session(): TeamCatalogSession {
-    const mode = this.account.sessionMode();
-    return { mode: mode === "account" && this.account.isExpired() ? "expired" : mode, epoch: this.epoch };
+    const epoch = this.epoch;
+    if (this.account.sessionMode() === "device") return { mode: "web", epoch };
+    if (this.account.isExpired()) return { mode: "expired", epoch };
+    const route = this.account.teamSkillCatalog();
+    if (route === "native") return { mode: "account", epoch, partner: true };
+    if (route === "web") return { mode: this.previewNative ? "account" : "web", epoch };
+    return { mode: "unavailable", epoch };
+  }
+
+  async resolveSession(): Promise<TeamCatalogSession> {
+    // Pre-upgrade profiles lack a route. Never mount a previous Miaoda login while resolving it.
+    if (this.session().mode === "unavailable") await this.account.refreshProfile();
+    return this.session();
   }
 
   watch(listener: (session: TeamCatalogSession) => void) {
-    const unsubscribe = this.account.onDidChange(() => {
+    let previous = this.session();
+    const update = (identityChanged: boolean) => {
+      const next = this.session();
+      // Miaoda has an independent login. Preserve it between two web sessions.
+      if (next.mode === previous.mode && next.partner === previous.partner && (!identityChanged || next.mode === "web")) return;
       this.epoch++;
       this.scan = undefined;
       this.controller.abort();
       this.controller = new AbortController();
-      listener(this.session());
-    });
-    return () => { unsubscribe(); this.scan = undefined; this.controller.abort(); };
+      previous = this.session();
+      listener(previous);
+    };
+    const unsubscribe = this.account.onDidChange(() => update(true));
+    const unsubscribeProfile = this.account.onProfileDidChange(() => update(false));
+    return () => { unsubscribe(); unsubscribeProfile(); this.scan = undefined; this.controller.abort(); };
   }
 
   check(epoch: number) {
@@ -192,6 +211,7 @@ export class NativeTeamCatalog {
   async archive(epoch: number, id: string, version: string, choose: (name: string) => Promise<string | undefined>, name?: string) {
     this.check(epoch);
     check(validTeamSkillId(id) && validTeamVersion(version));
+    if (this.session().partner) throw new Error("Team catalog HTTP 403");
     const stem = typeof name === "string" && /^[\p{L}\p{N}_-]{1,100}$/u.test(name) ? name : id;
     const destination = await choose(stem + "-v" + version + ".zip");
     if (!destination) return false;

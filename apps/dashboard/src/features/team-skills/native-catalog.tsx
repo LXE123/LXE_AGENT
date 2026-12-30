@@ -27,7 +27,7 @@ function groups(items: TeamCatalogItem[], enabled: boolean) {
   return result;
 }
 
-export function NativeCatalog({ epoch, visible }: { epoch: number; visible: boolean }) {
+export function NativeCatalog({ epoch, visible, partner }: { epoch: number; visible: boolean; partner: boolean }) {
   const copy = useUiText().teamSkills.catalog;
   const desktop = window.lxe!.desktop;
   const [search, setSearch] = useState("");
@@ -144,7 +144,7 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
   }
   const closeDetail = () => { setSelected(undefined); setActionError(""); };
   const navigation = {
-    query, departments: page?.departments ?? [], onSelect: navigate, detail: !!detail,
+    partner, query, departments: page?.departments ?? [], onSelect: navigate, detail: !!detail,
     total: !loading && !filters && query.section === "all" ? page?.total : undefined,
     onHome: () => detail ? closeDetail() : scroll.current?.scrollTo({ top: 0, behavior: "smooth" }),
   };
@@ -171,7 +171,7 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
       </CatalogHeader>
       <div className="team-scroll" ref={scroll} hidden={!!detail}>
         <div className="team-directory">
-          <CatalogFilters search={search} setSearch={setSearch} query={query} filter={filter}
+          <CatalogFilters partner={partner} search={search} setSearch={setSearch} query={query} filter={filter}
             grid={grid} setGrid={setGrid} tags={page?.tags ?? []} active={visible && !detail} />
           {!detail && actionNotice}
           {error ? <Notice tone="danger" action={<Button onClick={reload}>{copy.retry}</Button>}>{error}</Notice>
@@ -203,7 +203,7 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
                           setActionError("");
                         }}>{name}</button>
                         <div className="team-meta">
-                          <span>{copy.downloadUsers(item.downloadUsers)}</span>
+                          {!partner && <span>{copy.downloadUsers(item.downloadUsers)}</span>}
                           {Number.isFinite(updated) && <time dateTime={item.updatedAt} title={new Date(updated).toLocaleString(document.documentElement.lang || undefined)}>
                             {copy.updatedAgo(Math.max(0, Math.floor((Date.now() - updated) / 86400000)), new Date(updated).toLocaleDateString(document.documentElement.lang || undefined))}
                           </time>}
@@ -229,7 +229,7 @@ export function NativeCatalog({ epoch, visible }: { epoch: number; visible: bool
             </>}
         </div>
       </div>
-      {detail && page && <TeamDetails key={detail.id + detail.version} epoch={epoch} item={detail} info={info}
+      {detail && page && <TeamDetails partner={partner} key={detail.id + detail.version} epoch={epoch} item={detail} info={info}
         visible={visible} installed={page.installed[detail.id]} busy={!!pending} actions={actions(detail, true)} notice={actionNotice}
         onUninstall={() => void run(detail, "uninstall")}
         onClose={closeDetail}

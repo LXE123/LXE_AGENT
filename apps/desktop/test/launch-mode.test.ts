@@ -3,7 +3,7 @@ import {
   isAllowedDesktopNavigation,
   isExternallyOpenableUrl,
   resolveDesktopLaunchMode,
-  usesNativeTeamCatalog,
+  previewNativeTeamCatalog,
   usesPackagedRuntime,
   usesProductionRenderer,
 } from "../src/main/app-shell/launch-mode";
@@ -30,11 +30,11 @@ describe("desktop launch mode", () => {
     expect(resolveDesktopLaunchMode({ packaged: false, previewFlag: " 1 " })).toBe("development");
   });
 
-  test("defaults to Miaoda and only allows explicit native catalog opt-in from source", () => {
+  test("only allows the primary organization native catalog preview from source", () => {
     for (const mode of ["development", "preview", "packaged"] as const) {
-      expect(usesNativeTeamCatalog(mode)).toBeFalse();
-      expect(usesNativeTeamCatalog(mode, "true")).toBeFalse();
-      expect(usesNativeTeamCatalog(mode, "1")).toBe(mode !== "packaged");
+      expect(previewNativeTeamCatalog(mode)).toBeFalse();
+      expect(previewNativeTeamCatalog(mode, "true")).toBeFalse();
+      expect(previewNativeTeamCatalog(mode, "1")).toBe(mode !== "packaged");
     }
   });
 

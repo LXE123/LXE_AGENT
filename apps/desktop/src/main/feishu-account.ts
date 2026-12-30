@@ -13,10 +13,10 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const WEB_DESTINATIONS: readonly DesktopCloudDestination[] = ["agent_dashboard", "erp_dashboard", "admin_dashboard"];
 const randomToken = () => randomBytes(32).toString("base64url");
 
-type StoredProfile = Omit<DesktopAccountProfile, "avatar_id"> & { avatar_url?: string };
+type StoredProfile = Omit<DesktopAccountProfile, "avatar_id"> & { avatar_url?: string; team_skill_catalog?: "web" | "native" };
 const avatarId = (url: string) => createHash("sha256").update(url).digest("base64url");
 
-function displayProfile({ avatar_url, ...profile }: StoredProfile): DesktopAccountProfile {
+function displayProfile({ avatar_url, team_skill_catalog: _catalog, ...profile }: StoredProfile): DesktopAccountProfile {
   if (avatar_url && !profile.expired && !profile.offline) return { ...profile, avatar_id: avatarId(avatar_url) };
   return profile;
 }
@@ -31,12 +31,13 @@ function avatarSource(value: unknown): string | undefined {
 
 function parseProfile(value: unknown): StoredProfile | null {
   if (!value || typeof value !== "object") return null;
-  const { name, avatar_url, departments, department_sync_status, role, web_destinations } = value as Record<string, unknown>;
+  const { name, avatar_url, departments, department_sync_status, role, web_destinations, team_skill_catalog } = value as Record<string, unknown>;
   const avatar = avatarSource(avatar_url);
   if (typeof name !== "string" || !Array.isArray(departments) || !departments.every(d => typeof d === "string")
     || (department_sync_status !== "ok" && department_sync_status !== "failed")) return null;
   return {
     name, departments, department_sync_status,
+    ...(team_skill_catalog === "web" || team_skill_catalog === "native" ? { team_skill_catalog } : {}),
     ...(avatar ? { avatar_url: avatar } : {}),
     ...(role === "admin" || role === "member" ? { role } : {}),
     ...(Array.isArray(web_destinations) ? { web_destinations: WEB_DESTINATIONS.filter(d => web_destinations.includes(d)) } : {}),
@@ -131,6 +132,7 @@ export class FeishuAccount {
   }
 
   sessionMode(): "account" | "device" { return this.credential.exists() ? "account" : "device"; }
+  teamSkillCatalog() { return this.credential.readState()?.profile?.team_skill_catalog; }
   activeToken(): string | null { return this.credential.read(); }
   isExpired(): boolean {
     try {
@@ -263,7 +265,8 @@ export class FeishuAccount {
     }
     if (profile.offline) return displayProfile(profile);
     this.credential.save(state.token, profile);
-    if (latest.profile?.role !== profile.role
+    if (latest.profile?.team_skill_catalog !== profile.team_skill_catalog
+      || latest.profile?.role !== profile.role
       || latest.profile?.avatar_url !== profile.avatar_url
       || latest.profile?.web_destinations?.join() !== profile.web_destinations?.join()) {
       for (const listener of this.profileListeners) listener();

@@ -30,6 +30,8 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
           departmentGroup: { openId: i < 5 ? dep.openId : other.openId, count: i < 5 ? 5 : 19 },
           size: 1024, downloadUsers: 24-i,
         }));
+        if (epoch >= 3) return { items: items.map(({ departmentGroup, ...item }) => ({ ...item, departments: [], downloadUsers: 0 })),
+          installed: {}, page: 1, total: items.length, tags, departments: [] };
         return { items, installed: { "skill-0": "1.0.0" }, page: 1, total: 24, tags,
           departments: [{ ...dep, count: 5 }, { ...other, count: 20 }] };
       },
@@ -204,5 +206,29 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, settle }) 
     assert.equal(await js("catalog.lists.at(-1).epoch"), 2);
     assert.equal(await js("document.querySelector('.team-filters input').value"), "");
     assert.equal(await js("document.querySelector('.team-results').dataset.grid"), "true");
+  });
+  await step("partner catalog offers preview and install without web management, download counts or archives", async () => {
+    await js("window.lxe.desktop.notifyCatalog({ epoch: 3, mode: 'account', partner: true })");
+    await waitFor("catalog.lists.at(-1).epoch === 3", "partner directory");
+    await ready();
+    assert.equal(await js("!!document.querySelector('.team-native a, .team-meta span, .team-native option[value=downloads]')"), false);
+    await click(".team-about");
+    await waitFor("document.querySelector('.team-package .team-tree')", "partner file list");
+    assert.equal(await js("document.querySelector('.team-detail-actions button:enabled').textContent"), "安装");
+    assert.equal(await js("!!document.querySelector('.team-download, .team-version-download, .team-detail .team-share')"), false);
+    assert.equal(await js("/版本记录|下载人数|分享|适用部门/.test(document.querySelector('.team-detail').textContent)"), false);
+    await click(".team-package > .team-tree > li > button");
+    await waitFor("document.querySelector('dialog[open] .team-readme')", "partner readme preview");
+  });
+  await step("expired or unresolved sessions never fall back to the web guest", async () => {
+    await js("window.lxe.desktop.notifyCatalog({ epoch: 4, mode: 'expired' })");
+    await waitFor("!document.querySelector('.team-native, dialog[open]')", "previous content removed");
+    await js("window.lxe.desktop.notifyCatalog({ epoch: 5, mode: 'unavailable' })");
+    await waitFor("document.body.innerText.includes('暂时无法确认所属组织')", "unresolved route shows a retry prompt");
+    assert.equal(await js("!!document.querySelector('.team-native, .team-skills-page, webview')"), false);
+    await js("window.lxe.desktop.teamCatalogSession = async () => ({ epoch: 6, mode: 'account', partner: true }); void 0");
+    await js("[...document.querySelectorAll('button')].find(b => b.textContent === '重试').click()");
+    await ready();
+    assert.equal(await js("catalog.lists.at(-1).epoch"), 6);
   });
 };

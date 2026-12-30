@@ -25,6 +25,26 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+test("a legacy credential picks up only a recognized catalog route and keeps it private across restart", async () => {
+  credential.save(token, profile);
+  let route = "native";
+  const account = new FeishuAccount(credential, async () => {}, async () => Response.json({ ...profile, team_skill_catalog: route }));
+  expect(account.teamSkillCatalog()).toBeUndefined();
+  let changes = 0;
+  account.onProfileDidChange(() => { changes++; });
+  expect(await account.current()).toEqual({ ...profile, offline: false });
+  expect(new FeishuAccount(new AccountCredential(file, storage), async () => {}).teamSkillCatalog()).toBe("native");
+  await account.refreshProfile();
+  expect(changes).toBe(1);
+  route = "unknown";
+  await account.refreshProfile();
+  expect(account.teamSkillCatalog()).toBeUndefined();
+  route = "web";
+  await account.refreshProfile();
+  expect(account.teamSkillCatalog()).toBe("web");
+  expect(changes).toBe(3);
+});
+
 test("system browser hands off to the initiating loopback listener, restart restores, logout revokes", async () => {
   let challenge = "";
   let opens = 0;

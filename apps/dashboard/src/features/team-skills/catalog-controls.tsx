@@ -83,9 +83,9 @@ function HelpLinks() {
   </>;
 }
 
-type ShellProps = Navigation & { detail: boolean; onHome(): void };
+type ShellProps = Navigation & { partner: boolean; detail: boolean; onHome(): void };
 
-export function CatalogSidebar({ detail, onHome, ...navigation }: ShellProps) {
+export function CatalogSidebar({ partner, detail, onHome, ...navigation }: ShellProps) {
   const text = useUiText().teamSkills;
   const copy = text.catalog;
   const [expanded, setExpanded] = useState(true);
@@ -109,13 +109,15 @@ export function CatalogSidebar({ detail, onHome, ...navigation }: ShellProps) {
         </Button>
         <div id={id} hidden={!expanded}><Destinations {...navigation} /></div>
       </>}
-      <Contributions />
-      <div className="team-help"><HelpLinks /></div>
+      {!partner && <>
+        <Contributions />
+        <div className="team-help"><HelpLinks /></div>
+      </>}
     </div>
   </aside>;
 }
 
-export function CatalogHeader({ detail, onHome, children, ...navigation }: ShellProps & { children: ReactNode }) {
+export function CatalogHeader({ partner, detail, onHome, children, ...navigation }: ShellProps & { children: ReactNode }) {
   const copy = useUiText().teamSkills.catalog;
   return <header className="team-header">
     <div className="team-topbar">
@@ -123,14 +125,14 @@ export function CatalogHeader({ detail, onHome, children, ...navigation }: Shell
         <Button variant="plain" aria-label={copy.library} onClick={onHome}>{navigationIcons["team-skills"]}</Button>
       </div>
       {children}
-      <a className="ui-button team-upload" data-variant={detail ? "secondary" : "primary"} data-size="md"
+      {!partner && <a className="ui-button team-upload" data-variant={detail ? "secondary" : "primary"} data-size="md"
         aria-label={copy.upload} href={TEAM_SKILLS_URL + "/contributions/new"} target="_blank" rel="noopener noreferrer">
         <Upload size={ICON.md} aria-hidden /><span>{copy.upload}</span>
-      </a>
+      </a>}
     </div>
     <div className="team-mobile-nav">
       {detail ? <Button variant="ghost" size="sm" onClick={onHome}>{copy.library}</Button> : <CompactNavigation {...navigation} />}
-      <Contributions /><HelpLinks />
+      {!partner && <><Contributions /><HelpLinks /></>}
     </div>
   </header>;
 }
@@ -191,8 +193,8 @@ function TagFilter({ options, value, onChange }: {
 
 const sorts = ["smart", "updated", "downloads", "name"] as const;
 
-export function CatalogFilters({ search, setSearch, query, filter, grid, setGrid, tags, active }: {
-  search: string; setSearch(value: string): void; query: TeamCatalogQuery; filter(patch: Partial<TeamCatalogQuery>): void;
+export function CatalogFilters({ partner, search, setSearch, query, filter, grid, setGrid, tags, active }: {
+  partner: boolean; search: string; setSearch(value: string): void; query: TeamCatalogQuery; filter(patch: Partial<TeamCatalogQuery>): void;
   grid: boolean; setGrid(grid: boolean): void; tags: string[]; active: boolean;
 }) {
   const copy = useUiText().teamSkills.catalog;
@@ -208,7 +210,7 @@ export function CatalogFilters({ search, setSearch, query, filter, grid, setGrid
           }} />
       </div>
       <Select className="team-sort" aria-label={copy.sort} value={query.sort} onChange={event => filter({ sort: event.currentTarget.value as TeamCatalogQuery["sort"] })}>
-        {sorts.map(sort => <option key={sort} value={sort}>{copy[sort]}</option>)}
+        {sorts.filter(sort => !partner || sort !== "downloads").map(sort => <option key={sort} value={sort}>{copy[sort]}</option>)}
       </Select>
       <div className="team-views">
         <IconButton icon={LayoutGrid} label={copy.grid} aria-pressed={grid} onClick={() => setGrid(true)} />

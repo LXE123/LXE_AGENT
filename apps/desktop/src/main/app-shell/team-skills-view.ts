@@ -146,10 +146,9 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
   }
   const profile = session.fromPartition(partition);
   const catalog = host?.catalog;
-  dashboard.ipc.handle(IPC_CHANNELS.teamCatalogSession, (event): TeamCatalogSession => {
+  dashboard.ipc.handle(IPC_CHANNELS.teamCatalogSession, async (event): Promise<TeamCatalogSession> => {
     trusted(event);
-    // Miaoda owns its login. Agent account changes must not reset the web guest.
-    return catalog?.session() ?? { mode: "web", epoch: 0 };
+    return catalog?.resolveSession() ?? { mode: "web", epoch: 0 };
   });
   if (catalog) {
     const unsubscribe = catalog.watch(state => {
@@ -192,10 +191,12 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
     });
   }
 
-  dashboard.ipc.handle(IPC_CHANNELS.teamRecommendations, (event, batch?: number, departmentIndex?: number) => {
+  dashboard.ipc.handle(IPC_CHANNELS.teamRecommendations, async (event, batch?: number, departmentIndex?: number) => {
     trusted(event);
-    if (catalog && catalog.session().mode !== "device") return { status: "unavailable" };
-    return readTeamRecommendations(profile, () => !!host?.cloudState && canRecommendLinkFox(host.cloudState()), batch, departmentIndex);
+    const current = await catalog?.resolveSession();
+    if (current && current.mode !== "web") return { status: "unavailable" };
+    const result = await readTeamRecommendations(profile, () => !!host?.cloudState && canRecommendLinkFox(host.cloudState()), batch, departmentIndex);
+    return current?.epoch === catalog?.session().epoch ? result : { status: "unavailable" };
   });
   dashboard.ipc.handle(IPC_CHANNELS.teamSkillsView, async (event, action: unknown, destination?: unknown) => {
     trusted(event);
@@ -204,7 +205,7 @@ export function registerTeamSkillsGuest(dashboard: WebContents, browsers?: Manua
       return null;
     }
     if (action !== "show" && action !== "retry") throw new Error("Unknown team skills view action");
-    if (catalog && catalog.session().mode !== "device") throw new Error("Use the account catalog");
+    if (catalog && catalog.session().mode !== "web") throw new Error("Use the account catalog");
     const url = teamDestinationUrl(destination);
     if (destination !== undefined && !url) throw new Error("Unknown team skills destination");
     page.setVisible(true);

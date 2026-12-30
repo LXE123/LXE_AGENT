@@ -112,6 +112,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
     const fixture = { status: "ready", picks, nextBatch: 1, departments: ["亚马逊部", "Shopee部", "速卖通部", "Coupang部"].map(name =>
       ({ name, picks: picks.filter(item => item.department === name) })) };
     await js(`window.homeData = ${JSON.stringify(fixture)};
+      window.lxe.desktop.onTeamCatalogSession = callback => {
+        window.changeCatalog = callback;
+        return () => { delete window.changeCatalog; };
+      };
       window.lxe.desktop.teamRecommendations = async (batch, index) => batch === 1 && index === -1
         ? { ...window.homeData, picks: [window.homeData.picks[0], {...window.homeData.picks[2], id:"46970b8d-5689-4781-897c-faf06baccf39", scene:"库存盘点", title:"仓库盘点"}], nextBatch: 0 }
         : window.homeData; void 0`);
@@ -234,6 +238,10 @@ module.exports = async ({ win, js, step, load, waitFor, click, key, settle, stat
       await js("window.resumeClock(); delete window.resumeClock");
     }
     await waitFor(count(3), "expired pin triggers a fresh first batch without another click");
+    await js("window.homeData = { status: 'unavailable' }; window.changeCatalog({ mode: 'account', partner: true, epoch: 3 })");
+    await waitFor("!document.querySelector('.home-recommendations')", "partner does not inherit web recommendations");
+    await js("window.homeData = window.savedData; window.changeCatalog({ mode: 'web', epoch: 4 })");
+    await waitFor(count(3), "web session reloads the recommendations");
     await click(".home-picks .home-pick-action");
     await waitFor("history.state.section === 'team-skills'", "team details route");
     assert.equal(await js("history.state.view"), "skill:" + picks[0].id);

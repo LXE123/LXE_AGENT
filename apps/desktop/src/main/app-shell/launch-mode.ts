@@ -16,7 +16,7 @@ export const usesProductionRenderer = (mode: DesktopLaunchMode): boolean =>
 export const usesPackagedRuntime = (mode: DesktopLaunchMode): boolean =>
   mode === "packaged";
 
-export const usesNativeTeamCatalog = (mode: DesktopLaunchMode, flag?: string): boolean =>
+export const previewNativeTeamCatalog = (mode: DesktopLaunchMode, flag?: string): boolean =>
   mode !== "packaged" && flag === "1";
 
 /**

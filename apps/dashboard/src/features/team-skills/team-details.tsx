@@ -144,8 +144,8 @@ export function ReleaseNotes({ detail, installed, download, busy }: {
   </article>)}</div>;
 }
 
-export function TeamDetails({ epoch, item, info, installed, visible, busy, actions, notice, onUninstall, onClose, onTag, onDepartment, onDownload, onRetry }: {
-  epoch: number; item: TeamCatalogItem; info: ReturnType<typeof useTeamDetail>; installed?: string; visible: boolean; busy: boolean;
+export function TeamDetails({ partner, epoch, item, info, installed, visible, busy, actions, notice, onUninstall, onClose, onTag, onDepartment, onDownload, onRetry }: {
+  partner: boolean; epoch: number; item: TeamCatalogItem; info: ReturnType<typeof useTeamDetail>; installed?: string; visible: boolean; busy: boolean;
   actions: ReactNode; notice: ReactNode; onUninstall(): void; onClose(): void; onTag(tag: string): void; onDepartment(id: string): void;
   onDownload(version: string): void; onRetry(): void;
 }) {
@@ -171,8 +171,10 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
           <p>{item.description}</p>
           <div className="team-actions team-detail-actions">
             {actions}
-            <Button className="team-download" icon={Download} disabled={busy || !data} onClick={() => onDownload(item.version)}>{copy.zip}</Button>
-            <CopyButton label={copy.share} value={share} share />
+            {!partner && <>
+              <Button className="team-download" icon={Download} disabled={busy || !data} onClick={() => onDownload(item.version)}>{copy.zip}</Button>
+              <CopyButton label={copy.share} value={share} share />
+            </>}
           </div>
         </header>
         <section className="team-properties">
@@ -180,12 +182,12 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
           <dl>
             <dt>{copy.labels}</dt><dd className="team-badges">{item.tags.length ? item.tags.map(tag =>
               <Button key={tag} className="team-dept-badge" size="sm" onClick={() => onTag(tag)}><span>{tag}</span></Button>) : copy.notTagged}</dd>
-            <dt>{copy.applicable}</dt><dd className="team-badges">{item.departments.length ? item.departments.map(d =>
-              <Button key={d.openId} className="team-dept-badge" size="sm" onClick={() => onDepartment(d.openId)}><span>{departmentName(d.name)}</span></Button>) : copy.unspecified}</dd>
+            {!partner && <><dt>{copy.applicable}</dt><dd className="team-badges">{item.departments.length ? item.departments.map(d =>
+              <Button key={d.openId} className="team-dept-badge" size="sm" onClick={() => onDepartment(d.openId)}><span>{departmentName(d.name)}</span></Button>) : copy.unspecified}</dd></>}
             <dt>{copy.date}</dt><dd>{new Date(item.updatedAt).toLocaleString(document.documentElement.lang || undefined, {
               dateStyle: "medium", timeStyle: "short",
             })}</dd>
-            <dt>{copy.downloadLabel}</dt><dd>{copy.downloadUsers(item.downloadUsers)}</dd>
+            {!partner && <><dt>{copy.downloadLabel}</dt><dd>{copy.downloadUsers(item.downloadUsers)}</dd></>}
             {installed && <><dt>{copy.local}</dt><dd className="team-actions">
               v{installed}<Button size="sm" variant="danger-soft" disabled={busy || !data} onClick={onUninstall}>{copy.remove}</Button>
             </dd></>}
@@ -197,10 +199,10 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
               <h2>{copy.description}</h2>
               <Source path="SKILL.md" content={data.readme} />
             </section>
-            {(data.files.length > 0 || data.history.length > 0) && <aside className="team-package" data-expanded={expanded}>
+            {(data.files.length > 0 || (!partner && data.history.length > 0)) && <aside className="team-package" data-expanded={expanded}>
               <div className="team-package-toggle">
                 <Button aria-expanded={expanded} trailingIcon={ChevronDown} onClick={() => setExpanded(!expanded)}>
-                  {copy.packageAndHistory}
+                  {partner ? copy.packageFiles : copy.packageAndHistory}
                 </Button>
               </div>
               {data.files.length > 0 && <>
@@ -209,7 +211,7 @@ export function TeamDetails({ epoch, item, info, installed, visible, busy, actio
                   (item.size / 1024).toLocaleString(undefined, { maximumFractionDigits: 1 }) + " KB")}</p>
                 <Tree files={data.files} select={select} selected={path ?? ""} />
               </>}
-              {data.history.length > 0 && <>
+              {!partner && data.history.length > 0 && <>
                 <h2>{copy.releases}</h2>
                 <ReleaseNotes detail={data} installed={installed} download={onDownload} busy={busy} />
               </>}

@@ -90,7 +90,7 @@ import {
   isAllowedDesktopNavigation,
   isExternallyOpenableUrl,
   resolveDesktopLaunchMode,
-  usesNativeTeamCatalog,
+  previewNativeTeamCatalog,
   usesPackagedRuntime,
   usesProductionRenderer,
 } from "./main/app-shell/launch-mode";
@@ -781,9 +781,7 @@ async function bootstrap(): Promise<void> {
   if (desktopPlatform !== "darwin") window.setMenuBarVisibility(false);
   const catalogWindow = window;
   registerTeamSkillsGuest(catalogWindow.webContents, manualTools?.browsers, {
-    ...(usesNativeTeamCatalog(launchMode, process.env.LXE_NATIVE_TEAM_CATALOG)
-      ? { catalog: new NativeTeamCatalog(account, cloudFetch) }
-      : {}),
+    catalog: new NativeTeamCatalog(account, cloudFetch, previewNativeTeamCatalog(launchMode, process.env.LXE_NATIVE_TEAM_CATALOG)),
     chooseArchive: async fileName => {
       const result = await dialog.showSaveDialog(catalogWindow, {
         defaultPath: join(app.getPath("downloads"), fileName), filters: [{ name: "ZIP", extensions: ["zip"] }],
