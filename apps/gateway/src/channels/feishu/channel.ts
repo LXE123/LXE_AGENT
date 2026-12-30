@@ -3,12 +3,15 @@ import { dirname, join } from "node:path";
 import { createLogger } from "@lxe/core";
 import type { AgentJob, JsonObject } from "@lxe/protocol";
 import { botAppId, type OutboundRequest } from "../../state/models";
-import { feishuSessionKey, type SessionBindingStore } from "../../state/session-bindings";
+import { feishuSessionKey, feishuTeamPrefix, SessionSource, type SessionBindingStore } from "../../state/session-bindings";
 import type { ChannelAdapter, InboundSink } from "../registry";
 import { FeishuAdapter, type FeishuAdapterOptions } from "./adapter";
+import { FeishuGroups } from "./groups";
 import { FeishuOwnerAccess, FeishuOwnerFile } from "./owner";
 
-export type FeishuBotOptions = Omit<FeishuAdapterOptions, "store" | "hasInflight" | "owner" | "projectRoot">;
+export type FeishuBotOptions = Omit<FeishuAdapterOptions, "store" | "hasInflight" | "owner" | "projectRoot"> & {
+  role?: "personal" | "team";
+};
 
 interface Options {
   bindings: SessionBindingStore;
@@ -17,8 +20,9 @@ interface Options {
   hasInflight(sessionId: string): boolean;
 }
 
-class PersonalBot {
+class ConfiguredBot {
   readonly adapter: FeishuAdapter;
+  readonly groups?: FeishuGroups;
   readonly owner: FeishuOwnerAccess;
   private startupError: Error | undefined;
   private generation = 0;
@@ -28,11 +32,15 @@ class PersonalBot {
   constructor(readonly settings: FeishuBotOptions, private readonly options: Options) {
     const appId = settings.config.appId;
     const dir = dirname(options.bindings.path);
-    this.ownerFile = new FeishuOwnerFile(join(dir, `feishu-owner-${appId}.json`));
-    this.owner = new FeishuOwnerAccess({ file: this.ownerFile, appId });
+    const team = settings.role === "team";
+    if (team) this.groups = new FeishuGroups(join(dir, `feishu-team-groups-${appId}.json`), () => this.adapter.listJoinedGroups());
+    this.ownerFile = new FeishuOwnerFile(join(dir, team ? `feishu-team-admin-${appId}.json` : `feishu-owner-${appId}.json`));
+    this.owner = new FeishuOwnerAccess({ file: this.ownerFile, appId, ...(this.groups && { groups: this.groups }) });
     this.adapter = new FeishuAdapter({
       ...settings, owner: this.owner, store: options.store, projectRoot: options.projectRoot,
       hasInflight: () => {
+        if (team) return Object.values(options.bindings.loadAll()).some(entry =>
+          entry.session_key.startsWith(feishuTeamPrefix(appId)) && options.hasInflight(entry.session_id));
         const entry = options.bindings.get(feishuSessionKey(appId));
         return Boolean(entry && options.hasInflight(entry.session_id));
       },
@@ -52,7 +60,7 @@ class PersonalBot {
     const generation = ++this.generation;
     this.startupError = undefined;
     try {
-      this.migrateLegacyOwner();
+      if (!this.groups) this.migrateLegacyOwner();
       await this.adapter.start();
     } catch (error) {
       if (generation !== this.generation) return;
@@ -85,7 +93,7 @@ class PersonalBot {
 /** One registry entry, one SDK connection per app. A route without an app must never borrow another bot. */
 export class FeishuChannel implements ChannelAdapter {
   readonly platform = "feishu";
-  private readonly bots = new Map<string, PersonalBot>();
+  private readonly bots = new Map<string, ConfiguredBot>();
   private sink?: InboundSink;
   private running = false;
   private pending = Promise.resolve();
@@ -97,15 +105,18 @@ export class FeishuChannel implements ChannelAdapter {
 
   private validate(settings: readonly FeishuBotOptions[]): void {
     const seen = new Set<string>();
-    for (const { config } of settings) {
+    const roles = new Set<string>();
+    for (const { config, role = "personal" } of settings) {
+      if (!["personal", "team"].includes(role) || roles.has(role)) throw new Error("Invalid or duplicate Feishu role");
+      roles.add(role);
       const key = config.appId.toLowerCase();
       if (!/^cli_[a-z0-9_-]+$/.test(key) || seen.has(key)) throw new Error("Invalid or duplicate Feishu App ID");
       seen.add(key);
     }
   }
 
-  private add(settings: FeishuBotOptions): PersonalBot {
-    const bot = new PersonalBot(settings, this.options);
+  private add(settings: FeishuBotOptions): ConfiguredBot {
+    const bot = new ConfiguredBot(settings, this.options);
     const appId = settings.config.appId;
     this.bots.set(appId, bot);
     bot.adapter.setInboundSink(async event => {
@@ -116,10 +127,25 @@ export class FeishuChannel implements ChannelAdapter {
     return bot;
   }
 
-  get(appId?: string): PersonalBot | undefined {
+  get(appId?: string): ConfiguredBot | undefined {
     if (appId !== undefined) return this.bots.get(appId);
     if (this.bots.size > 1) throw new Error("请选择飞书机器人");
     return this.bots.values().next().value;
+  }
+
+  canControlTeamGroup(source: JsonObject): boolean {
+    const bot = this.bots.get(botAppId(source));
+    const chat = SessionSource.from(source);
+    return Boolean(bot?.groups?.allows(chat.chat_id) && bot.owner.isOwner(chat.user_id));
+  }
+
+  /** Queued turns can outlive an authorization, a pairing or an entire bot. */
+  canDispatch(job: AgentJob): boolean {
+    const bot = this.bots.get(botAppId(job.source));
+    const source = SessionSource.from(job.source);
+    if (!bot || Boolean(bot.groups) !== (source.extra.feishu_role === "team")) return false;
+    if (bot.groups && source.chat_type === "group") return bot.groups.allows(source.chat_id);
+    return bot.owner.isOwner(source.user_id);
   }
 
   streamForJob(job: AgentJob) {
@@ -133,6 +159,13 @@ export class FeishuChannel implements ChannelAdapter {
     const appId = route?.extra_data.bot_app_id;
     const bot = typeof appId === "string" && this.bots.get(appId);
     if (!route || route.platform !== this.platform || !bot) throw new Error("Feishu reply route has no configured bot");
+    if (Boolean(bot.groups) !== (route.extra_data.feishu_role === "team")) throw new Error("Feishu bot role changed");
+    if (bot.groups) {
+      const allowed = route.conversation_type === "2"
+        ? bot.groups.allows(route.conversation_id ?? "")
+        : route.conversation_type === "1" && bot.owner.isOwner(route.owner_user_id);
+      if (!allowed) throw new Error("Feishu authorization revoked");
+    }
     return bot.adapter.handleOutbound(request, route);
   }
 
@@ -159,7 +192,9 @@ export class FeishuChannel implements ChannelAdapter {
       const next = new Map(settings.map(item => [item.config.appId, item]));
       const stopping: Promise<void>[] = [];
       for (const [appId, bot] of this.bots) {
-        if (next.get(appId)?.config.appSecret === bot.settings.config.appSecret) continue;
+        const replacement = next.get(appId);
+        if (replacement?.config.appSecret === bot.settings.config.appSecret
+          && (replacement?.role === "team") === Boolean(bot.groups)) continue;
         this.bots.delete(appId);
         stopping.push(bot.stop());
       }

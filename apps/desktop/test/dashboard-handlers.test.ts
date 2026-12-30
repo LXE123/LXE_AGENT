@@ -119,6 +119,19 @@ test("a model default that cannot be saved fails a global change but not a conve
   expect(await call("models.update", { provider: "p", model: "m", remember_default: false })(context)).toEqual(model);
 });
 
+test("only the selected team bot can list and update group grants", async () => {
+  const grants: string[] = [];
+  const groups = {
+    list: async () => ({ groups: [], error: "" }),
+    update: async (chat: string, enabled: boolean) => { if (enabled) grants.push(chat); },
+  };
+  const parts = { feishu: { get: (app: string) => app === "team" ? { groups } : {} } };
+  await expect(call("channels.feishu.groups", { app_id: "personal" })({ parts })).rejects.toThrow("团队助手");
+  expect(await call("channels.feishu.groups", { app_id: "team" })({ parts })).toEqual({ groups: [], error: "" });
+  expect(await call("channels.feishu.groups.update", { app_id: "team", chat_id: "oc_1", enabled: true })({ parts })).toEqual({ ok: true });
+  expect(grants).toEqual(["oc_1"]);
+});
+
 test("Feishu owner pairing reports unavailable without the channel and starts a code with it", async () => {
   expect(await call("channels.feishu.owner", {})({ parts: {} })).toEqual({
     available: false, paired: false, owner_open_id_masked: "", paired_at: "", pairing: null,

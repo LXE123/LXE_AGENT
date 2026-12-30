@@ -516,7 +516,11 @@ describe("desktop agent protocol", () => {
       expect(parseDashboardRpcCall({ operation, input })).toEqual({ operation, input });
       expect(() => parseDashboardRpcCall({ operation, input: { app_secret: "ignored" } })).toThrow("unsupported fields");
     }
+    expect(() => parseDashboardRpcCall({ operation: "channels.feishu.groups.update",
+      input: { app_id: "team", chat_id: "oc_1", enabled: "false" } })).toThrow();
     const mainOwnedInput: Record<string, unknown> = {
+      "channels.feishu.groups": { app_id: "team" },
+      "channels.feishu.groups.update": { app_id: "team", chat_id: "oc_1", enabled: true },
       "sessions.send": { text: "hello" },
       "sessions.file.open": { session_id: "session-1", artifact_id: "artifact-1" },
       "sessions.file.reveal": { session_id: "session-1", artifact_id: "artifact-1" },
@@ -531,6 +535,7 @@ describe("desktop agent protocol", () => {
       "sessions.send", "sessions.stop", "sessions.activity", "sessions.file.open",
       "sessions.file.reveal", "sessions.attachment.open", "sessions.attachment.preview", "sessions.image_view.preview",
       "channels.feishu.owner", "channels.feishu.owner.pair", "channels.feishu.reconnect",
+      "channels.feishu.groups", "channels.feishu.groups.update",
     ]) {
       expect(() => parseAgentWireMessage(JSON.stringify({
         jsonrpc: "2.0",

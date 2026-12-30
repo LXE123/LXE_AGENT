@@ -110,7 +110,13 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
       const routedJob = { ...job };
       if (stream) routedJob.response_stream = stream;
       else delete routedJob.response_stream;
-      const promise = options.runtime.runTurn(routedJob, handle).then(
+      const dispatch = async () => {
+        if (feishu && job.source.platform === "feishu" && !feishu.canDispatch(job)) {
+          throw new Error("Feishu authorization revoked before dispatch");
+        }
+        return options.runtime.runTurn(routedJob, handle);
+      };
+      const promise = dispatch().then(
         (outcome) => {
           scheduler.handleRuntimeEvent({
             kind: "runtime.turn.completed",
@@ -182,6 +188,7 @@ export function createDirectGatewayComposition(options: DirectGatewayComposition
   channels.register(new DesktopConversationChannel((request) => conversations.handleOutbound(request)));
   const emitter = channels.keys().length > 0 ? new GatewayEmitter({ registry: channels, routes: options.storage }) : undefined;
   const router = new SessionRouter({
+    canControlTeamGroup: context => feishu?.canControlTeamGroup(context.source) ?? false,
     bindings,
     storage: options.storage,
     defaultWorkspace: options.defaultWorkspace,

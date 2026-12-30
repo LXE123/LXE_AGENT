@@ -5,13 +5,19 @@
   min-width: 0;
 }
 
-.desktop-feishu-bots > .desktop-feishu-heading { justify-content: space-between; }
+.desktop-feishu-groups .desktop-feishu-heading { justify-content: space-between; }
+
+.desktop-feishu-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+  padding-block: var(--space-4);
+}
 
 .desktop-feishu-list {
   display: grid;
   gap: var(--space-4);
-  max-height: 14rem;
-  overflow-y: auto;
   padding: var(--space-4);
   margin: calc(-1 * var(--space-4));
 }

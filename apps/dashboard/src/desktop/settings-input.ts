@@ -13,7 +13,7 @@ export function feishuSettingsState(
 ) {
   const dirty = hasSettingsDraft(form, baseline, "feishu");
   const appId = form.feishuAppId.trim();
-  const saved = selectedFeishuBot(integration, form.feishuTarget);
+  const saved = selectedFeishuBot(integration, form.feishuRole);
   const bots = feishuBotList(integration);
   const duplicate = bots.some(bot => bot.app_id !== form.feishuTarget && bot.app_id.toLowerCase() === appId.toLowerCase());
   const switchingApp = Boolean(saved.app_id) && appId !== saved.app_id;
@@ -77,14 +77,14 @@ export function desktopSettingsInput(
       } };
     case "feishu":
       return { workspace_root, feishu: {
-        action: "save", target_app_id: form.feishuTarget, app_id: form.feishuAppId, ...(form.feishuAppSecret && { app_secret: form.feishuAppSecret }),
+        action: "save", role: form.feishuRole, target_app_id: form.feishuTarget, app_id: form.feishuAppId, ...(form.feishuAppSecret && { app_secret: form.feishuAppSecret }),
       } };
   }
 }
 
-export function clearIntegrationInput(setup: DesktopSetupState, name: DesktopIntegrationName, targetAppId?: string): DesktopSetupInput {
+export function clearIntegrationInput(setup: DesktopSetupState, name: DesktopIntegrationName, targetAppId?: string, role: DesktopSettingsFormValue["feishuRole"] = "personal"): DesktopSetupInput {
   if (name === "feishu" && targetAppId) {
-    return { workspace_root: setup.workspace_root, feishu: { action: "clear", target_app_id: targetAppId } };
+    return { workspace_root: setup.workspace_root, feishu: { action: "clear", role, target_app_id: targetAppId } };
   }
   return { workspace_root: setup.workspace_root, [name]: { action: "clear" } };
 }

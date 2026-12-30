@@ -145,10 +145,10 @@ export function useDesktopSettings() {
   const cancelSection = (section: DesktopSettingsFormSection) => {
     if (saving) return;
     clearFeedback();
-    if (section === "feishu") updateForm(feishuEditor(form.feishuTarget || setup.feishu.app_id));
+    if (section === "feishu") updateForm(feishuEditor(form.feishuTarget, form.feishuRole));
     else setForm(current => current && resetSettingsSection(current, setup, section));
   };
-  const baseline = { ...desktopSettingsForm(setup), ...feishuEditor(form.feishuTarget) };
+  const baseline = { ...desktopSettingsForm(setup), ...feishuEditor(form.feishuTarget, form.feishuRole) };
   const keyDraft = hasLocalCredentialDraft(form);
   const { cloudEnrollment, cloudPassword, cloudBindingDialogOpen } = enrollment.state;
   const enrollmentDraft = !cloudBindingDialogOpen && (cloudEnrollment !== null || cloudPassword.length > 0);
@@ -271,7 +271,7 @@ export function useDesktopSettings() {
     } else if (pending.kind === "diagnostic") {
       persistSection("logging");
     } else if (pending.kind === "clear-integration") {
-      void persist(pending.integration, () => desktop.saveSetup(clearIntegrationInput(setup, pending.integration, form.feishuTarget)));
+      void persist(pending.integration, () => desktop.saveSetup(clearIntegrationInput(setup, pending.integration, form.feishuTarget, form.feishuRole)));
     } else {
       const info = setup.local_model_providers.find(item => item.provider === pending.provider);
       if (!info) return;

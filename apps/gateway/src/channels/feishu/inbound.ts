@@ -87,6 +87,8 @@ export type FeishuInboundRejectReason =
   | "missing_sender_open_id"
   | "pairing_completed"
   | "owner_unpaired"
+  | "group_not_authorized"
+  | "unsupported_sender"
   | "not_owner"
   | "empty_content";
 
@@ -871,6 +873,7 @@ export class FeishuInboundNormalizer {
     const appId = text(snapshot.app_id) || text(this.options.appId);
     const sourceExtra = this.nonEmpty({
       bot_app_id: appId,
+      ...(access?.team ? { feishu_role: "team" } : {}),
       bot_id: botOpenId,
       bot_name: this.bot.name,
       message_type: snapshot.message_type,

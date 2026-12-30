@@ -494,7 +494,8 @@ export class DesktopGateway {
 
   private feishuBots() {
     const environment = { ...process.env, ...this.options.config.environment(), LXE_DATA_ROOT: this.options.paths.dataRoot };
-    return this.options.config.feishuCredentials().map(({ app_id, app_secret }) => ({
+    return this.options.config.feishuCredentials().map(({ role, app_id, app_secret }) => ({
+      role,
       config: loadFeishuConfig({ ...environment, FEISHU_APP_ID: app_id, FEISHU_APP_SECRET: app_secret,
         LXE_FEISHU_GATEWAY_ENABLED: "1" }),
       imageProcessor: this.imageProcessor,

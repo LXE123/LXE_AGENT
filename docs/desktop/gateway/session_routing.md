@@ -10,19 +10,27 @@ Session Router 是平台事件进入调度器前的控制面。它解析稳定 s
 - [`session-bindings.ts`](/apps/gateway/src/state/session-bindings.ts)：稳定 source-to-session 映射。
 - [`session-state.ts`](/apps/gateway/src/state/session-state.ts)：进程内 steering 状态。
 - [`channel.ts`](/apps/gateway/src/channels/feishu/channel.ts) 管理各机器人的连接和回传。
-- [`owner.ts`](/apps/gateway/src/channels/feishu/owner.ts)：飞书所有者配对与准入。
+- [owner.ts](/apps/gateway/src/channels/feishu/owner.ts) 负责账号配对和消息准入，[groups.ts](/apps/gateway/src/channels/feishu/groups.ts) 管理团队助手的群授权。
 
 ## 飞书入口边界
 
-一台电脑可以同时连接多个飞书机器人。每个机器人都是个人助手，只响应自己绑定的一个飞书账号。不同机器人各有一段对话历史。同一机器人的私聊和群内 @ 共用上下文。所有机器人仍共用这台电脑的 Agent、工具权限和用量归属，绑定时要确保使用者可以操作这台电脑。
+一台电脑最多同时连接一个个人助手和一个团队助手，也可以只配置其中一个。两者使用不同的飞书应用，各自建立长连接。
 
-**添加机器人**。进入「设置 → 飞书集成」，填写 App ID 和 App Secret，点击「保存并连接机器人」。App ID 以 `cli_` 开头，后接 16 位十六进制字符。再接入一个应用时，点「添加机器人」。直接修改所选机器人的 App ID 会替换它，需要填写新密钥。
+| 入口 | 谁可以使用 | 会话范围 |
+| --- | --- | --- |
+| 个人助手 | 配对的所有者，可私聊或在群里 @ | 私聊和群聊共用个人会话 |
+| 团队助手私聊 | 配对的管理员 | 每位管理员独立，换人后不会接续上一位的私聊 |
+| 团队助手群聊 | 在授权群内 @ 这个助手的所有用户，包括后来入群的成员 | 每群一段历史，群内所有人和话题共享 |
 
-桌面配置从 v12 起保存应用列表，密钥单独加密保存在 `secrets.bin`。源码开发时首个应用可以使用环境变量 `FEISHU_APP_SECRET`。新增机器人必须提供自己的密钥。移除首个应用后，剩余应用不会继承它的环境变量密钥。
+**只向可信群开放。** 两个助手共用这台电脑的 Agent、工具权限、业务账号和用量归属。会话划分只区分对话历史，无法隔离本机文件、登录状态和工具操作。群回复对全群可见。
 
-**绑定账号**。选中机器人，等长连接就绪后，在「账号绑定」里点击「生成配对码」。用你的飞书账号私聊这个机器人，发送 6 位配对码，10 分钟内有效。Gateway 把发送人的 open_id 和应用 ID 存在 `db/feishu-owner-<App ID>.json`。每个机器人单独生成和验证配对码。重新绑定期间，旧账号在新码被使用前照常可用。
+**接入机器人**。进入「设置 → 飞书集成」，选择助手，填写 App ID 和 App Secret，点击「保存并连接机器人」。App ID 以 `cli_` 开头，后接 16 位十六进制字符。替换应用时需要填写新密钥。桌面配置 v12 分开保存两个应用 ID，密钥加密保存在 `secrets.bin`。开发环境中的 `FEISHU_APP_SECRET` 仅用于个人助手。
 
-**移除和重新添加**。移除会断开连接并删除该机器人的凭据，保留绑定和历史记录。重新添加相同 App ID 会恢复它们。重新绑定同一机器人的所有者也会沿用原会话。
+**绑定账号**。等长连接就绪后，在「账号绑定」或「管理员绑定」里点击「生成配对码」。用要绑定的飞书账号私聊对应机器人，发送 6 位配对码，10 分钟内有效。管理员由本机配对确定，群主或飞书应用管理员不会自动获得权限。新配对成功前，旧账号仍可用。Gateway 在 `db/feishu-owner-<App ID>.json` 和 `db/feishu-team-admin-<App ID>.json` 分别保存个人与团队配对记录。
+
+**授权群聊**。先把团队助手加入群，再在桌面「授权群聊」中刷新并打开对应群的开关。群授权默认关闭，独立于管理员配对。桌面用团队机器人身份分页查询 `GET /open-apis/im/v1/chats`，开启前重新核对群 ID，无需读取成员列表。授权记录保存在 `db/feishu-team-groups-<App ID>.json`。列表查询失败时仍能撤销原有授权。Gateway 在任务派发前和回复投递时复核团队权限。关闭授权不终止已经开始执行的本机操作。
+
+**移除和重新添加**。移除会断开连接并删除该助手的凭据，保留绑定、群授权和历史记录。相同角色重新添加同一 App ID 会恢复这些记录。个人助手重新绑定所有者后沿用原会话。
 
 **从单机器人升级**。Gateway 只把旧 `db/feishu-owner.json` 和 `agent:main:feishu:personal` 绑定迁给文件里登记的 App ID，沿用原 session id。无法确认归属时，其他机器人不会接手这段历史。
 
@@ -34,15 +42,19 @@ Feishu adapter 在进入 Router 前按顺序检查：
 2. 不是重复或超过 5 分钟的旧消息。
 3. 群聊消息明确 @ 当前 Bot；私聊无需 @。
 4. 发送人 open_id 存在。
-5. 所有者准入：配对码消息完成绑定；还没有所有者时拒绝并提示去设置里绑定；发送人不是所有者时拒绝并回复「这是个人助手」。
+5. 个人助手核对所有者。团队助手只接受用户消息，群聊核对群授权，私聊核对管理员。配对码只在私聊内验证，配对成功的消息不会进入模型。
 
 这些检查都在转换消息内容之前完成，被拒绝的消息不会下载附件，也不会去查引用消息。被拒绝的消息不会创建 session、response route 或 pending job；需要回复的拒绝直接回复原消息。
 
 ## Session source 与 binding
 
-`SessionSource` 只保留平台、chat id、chat type、发送人、消息 id 和 bot 信息（`extra`），随 job 传给 Agent。飞书用 `extra.bot_app_id` 构造 `agent:main:feishu:personal:<App ID>`。不同机器人的排队、插话、`/stop` 和 `/clear` 互相独立。回复仍按每条消息自己的 response route 回到它来的那个聊天。
+`SessionSource` 随 job 传给 Agent。Gateway 根据接收消息的应用与角色构造会话键。
 
-因为同一机器人的所有聊天共用一个 session，Router 在每条消息开头标明来源，例如 `[来自飞书私聊]`，或 `[来自飞书群聊 chat_id=…：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`。附件消息的第一个文本块也带上同样的标记。
+- 个人助手用 `agent:main:feishu:personal:<App ID>`。
+- 团队群用 `agent:main:feishu:team:<App ID>:group:<chat_id>`。
+- 管理员私聊用 `agent:main:feishu:team:<App ID>:admin:<open_id>`。
+
+Router 在消息开头标记来源，例如 `[来自飞书私聊]`。群聊包含群 ID 和公开回复提示，团队群另带群内稳定的发送人代号，方便模型区分发言人。代号由会话键和发送人 ID 计算，仅用于展示。权限判断使用事件中的真实标识。附件消息的首个文本块带有相同标记。
 
 `SessionBindingStore` 使用原子 UTF-8 JSON 保存 session key 到 session id 的映射，每条只有 key、session id 和创建/更新时间；消息来自哪个聊天不记在这里，跟着每条消息走。旧版本写入的 `origin`、`platform`、`chat_type` 字段读取时忽略，下次保存时去掉：
 
@@ -57,7 +69,7 @@ Desktop 将 binding 文件设为实际数据目录下的 `db/sessions.json`，�
 
 每条可回复入站事件都会保存独立 `response_route_id`。route 包含 platform、source message、conversation、thread、sender 和平台 delivery handle 等信息，使 Runtime 只需要携带 route id。
 
-飞书 route 在 `extra_data.bot_app_id` 记录接收消息的应用。回传只使用对应的机器人，缺少标识或该应用已移除时报告投递失败。
+飞书 route 在 `extra_data.bot_app_id` 记录接收消息的应用，团队助手额外写入 `feishu_role`。回传只使用对应的机器人，缺少标识、角色不符或应用已移除时报告投递失败。
 
 Router 在 enqueue 前 upsert route；CardKit 创建后可 patch `platform_message_id` 或其它 delivery metadata。Emitter 必须重新读取 route，不能依赖过期内存对象。route delivery 失败只影响该次发送，不回滚已经完成的 turn 或其它 route。
 
@@ -74,6 +86,8 @@ Router 在 enqueue 前 upsert route；CardKit 创建后可 patch `platform_messa
 
 ## 控制命令
 
+团队群内的普通消息依次排队，禁止自动插话和 `/steer`。只有配对管理员在授权群内 @ 助手，才能用 `/stop`、`/clear` 操作该群的会话。管理员私聊里的命令只影响私聊。
+
 ### `/stop`
 
 停止命令清除该 session 的 pending queue，以 `user_stop` 原因取消 active run。停止说明由 Runtime 独立写入历史，不拼到下一条用户消息，详见 [取消与失败](../../harness/runtime/turn_execution.md#cancel-与失败)。
@@ -84,7 +98,7 @@ Router 在 enqueue 前 upsert route；CardKit 创建后可 patch `platform_messa
 
 ### Steering
 
-飞书的 `/steer` 是 session 级开关。启用后，纯文本插话在当前回复和本批工具调用结束后生效。飞书附件仍作为普通 job 排队。正在执行的回复只在它自己的聊天里作答，所以来自另一个聊天的消息总是排队，不会插进去。若 run 已进入 closing 或不存在，消息回退到队首，不能丢失。
+个人助手和团队管理员私聊的 `/steer` 是 session 级开关。启用后，纯文本插话在当前回复和本批工具调用结束后生效。飞书附件仍作为普通 job 排队。正在执行的回复只在它自己的聊天里作答，所以来自另一个聊天的消息总是排队，不会插进去。若 run 已进入 closing 或不存在，消息回退到队首，不能丢失。
 
 ## Skill 与 connector 权限
 

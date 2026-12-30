@@ -1,3 +1,4 @@
+import { joinedGroups } from "./groups";
 import type { AgentDiagnostic, JsonObject, JsonValue } from "@lxe/protocol";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
@@ -38,7 +39,7 @@ export interface FeishuAdapterOptions {
   config: FeishuConfig;
   store: FeishuRouteStatePort;
   imageProcessor: InboundImageProcessorPort;
-  /** Only the paired owner reaches the Agent; without it every sender is accepted (tests only). */
+  /** Checks pairing and team group grants before resource access. Omitted only in adapter tests. */
   owner?: FeishuOwnerAccess;
   sdkFactory?: FeishuSdkFactory;
   hasInflight?: () => boolean | Promise<boolean>;
@@ -154,6 +155,14 @@ export class FeishuAdapter implements ChannelAdapter {
       return this.media.sendFile(route, path);
     }
     throw new Error(`unsupported Feishu outbound action: ${request.action}`);
+  }
+
+  async listJoinedGroups() {
+    const sdk = this.sdk;
+    if (!sdk || !this.desiredStarted) throw new Error("Feishu connection unavailable");
+    const groups = await joinedGroups(sdk.api);
+    if (sdk !== this.sdk || !this.desiredStarted) throw new Error("Feishu connection changed");
+    return groups;
   }
 
   async health(): Promise<JsonObject> {

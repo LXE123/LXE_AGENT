@@ -40,7 +40,7 @@ function PairingCode({ code, expires_at }: NonNullable<FeishuOwnerPayload["pairi
   );
 }
 
-export function FeishuOwnerPanel({ appId }: { appId: string }) {
+export function FeishuOwnerPanel({ appId, team }: { appId: string; team: boolean }) {
   const t = useUiText().desktop.feishu.owner;
   const status = useFeishuOwnerQuery(appId);
   const action = useFeishuOwnerAction(appId);
@@ -50,7 +50,7 @@ export function FeishuOwnerPanel({ appId }: { appId: string }) {
   return (
     <section className="desktop-feishu-owner" aria-labelledby="feishu-owner">
       <div className="desktop-feishu-heading">
-        <h4 id="feishu-owner">{t.title}</h4>
+        <h4 id="feishu-owner">{team ? t.admin : t.title}</h4>
         <span aria-live="polite">
           {owner?.available ? (
             <Badge size="md" tone={owner.paired ? "success" : owner.pairing ? "accent" : "neutral"}>
@@ -59,6 +59,7 @@ export function FeishuOwnerPanel({ appId }: { appId: string }) {
           ) : null}
         </span>
       </div>
+      {team && <p>{t.adminHint}</p>}
       {failed ? (
         <Notice tone="danger" title={t.failed} action={
           <Button loading={action.isPending} onClick={() => action.mutate("channels.feishu.reconnect")}>

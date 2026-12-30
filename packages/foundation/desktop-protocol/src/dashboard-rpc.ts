@@ -416,7 +416,12 @@ export type ChannelHealthList = {
   total: number;
 };
 
-/** The Feishu channel answers only the owner who sent this desktop's pairing code in a private chat. */
+export type FeishuGroupsPayload = {
+  groups: { chat_id: string; name: string; enabled: boolean; joined: boolean }[];
+  error: string;
+};
+
+/** Personal owner or team administrator, paired by private message. */
 export type FeishuOwnerPayload = {
   bot_name?: string;
   /** Pairing is available once the Feishu connection is ready to receive messages. */
@@ -653,6 +658,8 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   "mcp.servers.list": { input: DashboardRpcEmptyInput; result: McpServerListPayload };
   "mcp.servers.update": { input: { name: string; enabled: boolean }; result: McpServerPayload };
   "channels.health": { input: DashboardRpcEmptyInput; result: ChannelHealthList };
+  "channels.feishu.groups": { input: { app_id: string }; result: FeishuGroupsPayload };
+  "channels.feishu.groups.update": { input: { app_id: string; chat_id: string; enabled: boolean }; result: { ok: true } };
   "channels.feishu.owner": { input: { app_id?: string }; result: FeishuOwnerPayload };
   "channels.feishu.owner.pair": { input: { app_id?: string }; result: FeishuOwnerPayload };
   "channels.feishu.reconnect": { input: { app_id?: string }; result: FeishuOwnerPayload };
@@ -694,6 +701,7 @@ export type DashboardRpcResult<O extends DashboardRpcOperation> =
 export type AgentDashboardRpcOperation = Exclude<
   DashboardRpcOperation,
   AutomationOperation | "commands.list" | "channels.health" | "channels.feishu.owner" | "channels.feishu.owner.pair"
+    | "channels.feishu.groups" | "channels.feishu.groups.update"
     | "channels.feishu.reconnect" | "sessions.send" | "sessions.stop" | "sessions.activity"
     | "sessions.status.list" | "sessions.status.ack"
     | "sessions.file.open" | "sessions.file.reveal" | "sessions.attachment.open" | "sessions.attachment.preview" | "sessions.image_view.preview"
@@ -1072,6 +1080,16 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
     case "channels.health":
     case "models.list":
       return { operation, input: emptyInput(input, operation) } as DashboardRpcCall;
+    case "channels.feishu.groups":
+      exactKeys(input, ["app_id"], `${operation}.input`);
+      return { operation, input: { app_id: textValue(input.app_id, `${operation}.app_id`)! } };
+    case "channels.feishu.groups.update":
+      exactKeys(input, ["app_id", "chat_id", "enabled"], `${operation}.input`);
+      return { operation, input: {
+        app_id: textValue(input.app_id, `${operation}.app_id`)!,
+        chat_id: textValue(input.chat_id, `${operation}.chat_id`)!,
+        enabled: booleanValue(input.enabled, `${operation}.enabled`),
+      } };
     case "channels.feishu.owner":
     case "channels.feishu.owner.pair":
     case "channels.feishu.reconnect":
@@ -1154,6 +1172,8 @@ export function parseAgentDashboardRpcCall(value: unknown): AgentDashboardRpcCal
   const call = parseDashboardRpcCall(value);
   if (call.operation === "automations.list" || call.operation === "automations.save" || call.operation === "automations.status" || call.operation === "automations.delete" || call.operation === "automations.run" || call.operation === "automations.runs" || call.operation === "automations.preview" || call.operation === "automations.editing" || call.operation === "commands.list"
     || call.operation === "channels.health"
+    || call.operation === "channels.feishu.groups"
+    || call.operation === "channels.feishu.groups.update"
     || call.operation === "channels.feishu.owner"
     || call.operation === "channels.feishu.owner.pair"
     || call.operation === "channels.feishu.reconnect"

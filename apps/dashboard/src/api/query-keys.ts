@@ -23,6 +23,7 @@ export const dashboardQueryKeys = {
   },
   channelHealth: {
     all: ["channel-health"] as const,
+    feishuGroups: (appId: string) => ["channel-health", "feishu-groups", appId] as const,
     feishuOwner: (appId: string) => ["channel-health", "feishu-owner", appId] as const,
   },
   models: {

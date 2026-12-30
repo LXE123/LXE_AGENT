@@ -31,7 +31,8 @@ export interface SessionSourceData {
 
 export const feishuSessionKey = (appId: string): string => `agent:main:feishu:personal:${appId}`;
 
-/** Each Feishu app has one personal conversation across DMs and group mentions. */
+export const feishuTeamPrefix = (appId: string): string => `agent:main:feishu:team:${appId}:`;
+
 export class SessionSource {
   private constructor(
     readonly platform: string,
@@ -61,6 +62,13 @@ export class SessionSource {
   get sessionKey(): string {
     if (!this.platform) throw new Error("session source platform required");
     const appId = clean(this.extra.bot_app_id);
+    if (this.platform === "feishu" && this.extra.feishu_role === "team") {
+      if (!appId || !this.user_id) throw new Error("Missing team bot or sender identity");
+      const prefix = feishuTeamPrefix(appId);
+      if (this.chat_type === "group" && this.chat_id) return prefix + "group:" + this.chat_id;
+      if (this.chat_type === "dm") return prefix + "admin:" + this.user_id;
+      throw new Error("Invalid team chat identity");
+    }
     if (this.platform === "feishu" && appId) return feishuSessionKey(appId);
     return `agent:main:${this.platform}:personal`;
   }

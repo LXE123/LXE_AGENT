@@ -71,7 +71,7 @@ export interface DesktopConfig {
     yacang: { managed: boolean; mobile: string };
     shangman: { managed: boolean; tenant_id: string; username: string; revision: string };
     mabang: { managed: boolean; account: string };
-    feishu: { managed: boolean; app_id: string; additional_app_ids?: string[]; allow_environment?: boolean };
+    feishu: { managed: boolean; app_id: string; team_app_id?: string; allow_environment?: boolean };
   };
   logging: {
     profile: DesktopLogProfile;
@@ -95,7 +95,7 @@ export interface DesktopSecrets {
   shangman_processed_password: string;
   mabang_password: string;
   feishu_app_secret: string;
-  feishu_additional_secrets: Record<string, string>;
+  feishu_team_app_secret: string;
   data_server_api_key: string;
   cloud_identity_candidate: string;
   cloud_permission_snapshot: DesktopCloudPermissionSnapshot | null;
@@ -172,7 +172,7 @@ const DEFAULT_SECRETS: DesktopSecrets = {
   shangman_processed_password: "",
   mabang_password: "",
   feishu_app_secret: "",
-  feishu_additional_secrets: {},
+  feishu_team_app_secret: "",
   data_server_api_key: "",
   cloud_identity_candidate: "",
   cloud_permission_snapshot: null,
@@ -343,11 +343,12 @@ export const parseSettings = (
     "managed", "company", "username", "app_version", "app_path", "webdriver_path",
   ], "settings.integrations.ziniao");
   assertOnlyFields(mabang, ["managed", "account"], "settings.integrations.mabang");
-  assertOnlyFields(feishu, ["managed", "app_id", "additional_app_ids", "allow_environment"], "settings.integrations.feishu");
-  const ids = feishu.additional_app_ids;
-  if (ids !== undefined && (!Array.isArray(ids) || ids.some(id => typeof id !== "string" || !id.trim())
-    || !text(feishu.app_id) || new Set([feishu.app_id, ...ids].map(id => text(id).toLowerCase())).size !== ids.length + 1)) {
-    throw new Error("Invalid or duplicate settings.integrations.feishu.additional_app_ids");
+  assertOnlyFields(feishu, ["managed", "app_id", "team_app_id", "allow_environment"], "settings.integrations.feishu");
+  if ("team_app_id" in feishu) {
+    assertFieldTypes(feishu, { team_app_id: "string" }, "settings.integrations.feishu");
+    if (text(feishu.team_app_id) && text(feishu.team_app_id).toLowerCase() === text(feishu.app_id).toLowerCase()) {
+      throw new Error("Duplicate Feishu App ID");
+    }
   }
   assertFieldTypes(ziniao, {
     managed: "boolean", company: "string", username: "string", app_version: "string",
@@ -480,7 +481,7 @@ export const parseConfig = (
         managed: Boolean(rawFeishu.managed) || Boolean(legacyFeishuAppId),
         app_id: text(rawFeishu.app_id) || legacyFeishuAppId,
         ...(typeof rawFeishu.allow_environment === "boolean" ? { allow_environment: rawFeishu.allow_environment } : {}),
-        ...(Array.isArray(rawFeishu.additional_app_ids) ? { additional_app_ids: rawFeishu.additional_app_ids.map(text) } : {}),
+        ...(text(rawFeishu.team_app_id) ? { team_app_id: text(rawFeishu.team_app_id) } : {}),
       },
     },
     logging: {
@@ -529,8 +530,7 @@ export const parseSecrets = (raw: unknown): DesktopSecrets => {
     shangman_processed_password: text(value.shangman_processed_password),
     mabang_password: text(value.mabang_password),
     feishu_app_secret: text(value.feishu_app_secret),
-    feishu_additional_secrets: Object.fromEntries(Object.entries(objectValue(value.feishu_additional_secrets))
-      .filter(([, secret]) => typeof secret === "string").map(([id, secret]) => [id, text(secret)])),
+    feishu_team_app_secret: text(value.feishu_team_app_secret),
     data_server_api_key: text(value.data_server_api_key),
     cloud_identity_candidate: text(value.cloud_identity_candidate),
     cloud_permission_snapshot: parseStoredDevicePermission(

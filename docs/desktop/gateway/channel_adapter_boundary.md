@@ -17,7 +17,7 @@ Channel adapter 隔离平台 SDK 与 Agent 核心。Gateway 只接受统一 `Inb
 
 `ChannelRegistry` 拒绝重复 platform，按注册顺序启动、逆序停止。启动失败时会回滚已经登记的 adapter；即使失败发生在 adapter 部分绑定资源之后，也会调用其 stop。stop 与 start 竞态通过 generation 阻止晚到启动复活。
 
-[`FeishuChannel`](/apps/gateway/src/channels/feishu/channel.ts) 在注册表中占用一个 `feishu` 入口，按 App ID 管理多个 `FeishuAdapter`。每个应用独立建立 SDK 长连接、配对和消息去重。保存配置时只增删或重连有变化的机器人。没有配置机器人时，飞书不出现在健康快照里。
+[`FeishuChannel`](/apps/gateway/src/channels/feishu/channel.ts) 在注册表中占用一个 `feishu` 入口，按 App ID 管理个人助手和团队助手的 `FeishuAdapter`，每种角色至多一个。每个应用独立建立 SDK 长连接、配对和消息去重。保存配置时只增删或重连有变化的机器人。没有配置机器人时，飞书不出现在健康快照里。
 
 Gateway 每次派发任务时从当前渠道读取 `responseStream`，写入 `AgentJob.response_stream`。飞书通过 `streamForJob` 定位应用，读取 `FEISHU_TOOL_USE_MODE`，桌面会话请求完整工具结果。独立 CLI 自行请求摘要。工具展示级别不改变工具权限或执行结果。
 
@@ -29,7 +29,7 @@ Gateway 每次派发任务时从当前渠道读取 `responseStream`，写入 `Ag
 Lark event callback
   -> immutable message snapshot
   -> app/timestamp/dedup/group mention validation
-  -> sender and owner verification
+  -> personal owner, team admin DM or authorized group verification
   -> rich message conversion
   -> ordinary message resource download
   -> InboundEvent

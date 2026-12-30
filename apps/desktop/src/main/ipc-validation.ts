@@ -141,8 +141,10 @@ export function validateSetupInput(value: unknown): DesktopSetupInput {
   const feishuSecret = feishu?.action === "save"
     ? boundedText(feishu.app_secret, "Feishu App Secret", 16_384)
     : "";
-  const target = feishu?.target_app_id === undefined ? {}
-    : { target_app_id: boundedText(feishu.target_app_id, "Feishu target App ID", 1_024) };
+  const role = feishu?.role;
+  if (role !== undefined && role !== "personal" && role !== "team") throw new Error("Invalid Feishu role");
+  const target: { role?: "personal" | "team"; target_app_id?: string } = role ? { role } : {};
+  if (feishu?.target_app_id !== undefined) target.target_app_id = boundedText(feishu.target_app_id, "Feishu target App ID", 1_024);
   const feishuInput = feishu?.action === "save" ? {
     action: "save" as const,
     ...target,

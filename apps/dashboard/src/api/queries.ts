@@ -411,6 +411,21 @@ export function useFeishuOwnerQuery(appId: string, enabled = true) {
   });
 }
 
+export function useFeishuGroups(appId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = dashboardQueryKeys.channelHealth.feishuGroups(appId);
+  const list = useQuery({
+    queryKey, retry: false, refetchOnWindowFocus: false, refetchOnMount: "always",
+    queryFn: () => callDashboard({ operation: "channels.feishu.groups", input: { app_id: appId } }),
+  });
+  const update = useMutation({
+    mutationFn: (change: { chat_id: string; enabled: boolean }) =>
+      callDashboard({ operation: "channels.feishu.groups.update", input: { app_id: appId, ...change } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey }),
+  });
+  return { list, update };
+}
+
 export function useFeishuOwnerAction(appId: string) {
   const queryClient = useQueryClient();
   return useMutation({

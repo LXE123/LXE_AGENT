@@ -17,6 +17,7 @@ function bot(appId: string, secret = "s") {
   const calls: string[] = [];
   let callbacks!: FeishuSdkCallbacks;
   const settings: FeishuBotOptions = {
+    role: appId === "cli_b" ? "team" : "personal",
     config: loadFeishuConfig({ FEISHU_APP_ID: appId, FEISHU_APP_SECRET: secret,
       FEISHU_TOOL_USE_MODE: appId === "cli_a" ? "off" : "full" }),
     stopTimeoutMs: 5,
@@ -35,7 +36,13 @@ function bot(appId: string, secret = "s") {
           status: () => ({ state: "connected" }),
         },
         api: {
-          request: async (_method, path) => { calls.push(path); return { code: 0 }; },
+          request: async (_method, path, options): Promise<JsonObject> => {
+            calls.push(path);
+            if (path === "/im/v1/chats") return { code: 0, data: options?.query?.page_token === "next"
+              ? { items: [{ chat_id: "oc_two", name: "Two" }], has_more: false }
+              : { items: [{ chat_id: "oc_group", name: "One" }], has_more: true, page_token: "next" } };
+            return { code: 0 };
+          },
           upload: async () => { calls.push("upload"); return "key"; },
         },
         reactions: { add: async id => { calls.push("typing:" + id); return "reaction"; }, remove: async () => {} },
@@ -50,12 +57,12 @@ function bot(appId: string, secret = "s") {
     },
   };
   return { calls, settings, get callbacks() { return callbacks; },
-    send: (id: string, text: string, sender: string, group = false) => callbacks.onMessage({
+    send: (id: string, text: string, sender: string, group: boolean | string = false, mention = true) => callbacks.onMessage({
       app_id: appId, sender: { sender_type: "user", sender_id: { open_id: sender } },
       message: {
-        message_type: "text", message_id: id, chat_type: group ? "group" : "p2p", chat_id: group ? "oc_group" : "oc_dm",
+        message_type: "text", message_id: id, chat_type: group ? "group" : "p2p", chat_id: typeof group === "string" ? group : group ? "oc_group" : "oc_dm",
         content: JSON.stringify({ text: group ? "@_user_1 " + text : text }),
-        mentions: group ? [{ key: "@_user_1", id: { open_id: "ou_" + appId }, name: appId }] : [],
+        mentions: group && mention ? [{ key: "@_user_1", id: { open_id: "ou_" + appId }, name: appId }] : [],
       },
     }),
   };
@@ -65,7 +72,9 @@ function fixture(...bots: ReturnType<typeof bot>[]) {
   const root = mkdtempSync(join(tmpdir(), "lxe-feishu-bots-"));
   const jobs: AgentJob[] = [];
   const routes = new Map<string, ResponseRouteRecord>();
+  const failures: string[] = [];
   const composition = createDirectGatewayComposition({
+    onRunFailure: (_handle, error) => { failures.push(error.message); },
     projectRoot: root, bindingsPath: join(root, "sessions.json"), defaultWorkspace: () => testWorkspace,
     feishu: bots.map(bot => bot.settings),
     storage: {
@@ -75,7 +84,7 @@ function fixture(...bots: ReturnType<typeof bot>[]) {
         const id = String(data.response_route_id);
         routes.set(id, {
           response_route_id: id, platform: "feishu", platform_message_id: null,
-          owner_user_id: String(data.user_id), conversation_id: String(data.conversation_id), conversation_type: "1",
+          owner_user_id: String(data.user_id), conversation_id: String(data.conversation_id), conversation_type: String(data.conversation_type),
           sender_nick: null, created_at: null, updated_at: null,
           extra_data: { ...data.extra_data as JsonObject, source_message_id: data.message_id! },
         });
@@ -97,12 +106,12 @@ function fixture(...bots: ReturnType<typeof bot>[]) {
     payload: { markdown: "reply", operation: "start", path: join(root, "sessions.json") },
     event_id: "ev", turn_id: job.job_id, session_id: job.session_id,
   });
-  return { root, composition, channel, jobs, routes, deliver };
+  return { root, composition, channel, jobs, routes, deliver, failures };
 }
 
-test("bots independently pair and share only their own DM/group history, replies, files and controls", async () => {
-  const a = bot("cli_a"), b = bot("cli_b"), c = bot("cli_c");
-  const { composition, jobs, routes, deliver, channel } = fixture(a, b, c);
+test("personal history stays separate from admin DMs and group turns, deliveries and controls", async () => {
+  const a = bot("cli_a"), b = bot("cli_b");
+  const { composition, jobs, routes, deliver, channel } = fixture(a, b);
   await composition.start();
   expect(() => channel.get()).toThrow("请选择");
   const pair = (id: string) => channel.get(id)!.owner.startPairing().code;
@@ -111,7 +120,10 @@ test("bots independently pair and share only their own DM/group history, replies
   expect(channel.get("cli_b")!.owner.status().paired).toBeFalse();
   await b.send("pair", codeB, "bob");
   await b.send("not-owner", "test", "alice");
-  await c.send("not-paired", "test", "bob");
+  await b.send("no-grant", "test", "bob", true);
+  await a.send("not-owner", "test", "bob", true);
+  const groups = channel.get("cli_b")!.groups!;
+  await groups.update("oc_group", true);
   expect(jobs).toHaveLength(0);
   await Promise.all([a.send("same", "dm", "alice"), b.send("same", "dm", "bob")]);
   await a.send("a-group", "group", "alice", true);
@@ -121,7 +133,7 @@ test("bots independently pair and share only their own DM/group history, replies
   const second = jobs.find(job => job.user_id === "bob")!;
   expect(first.session_id).not.toBe(second.session_id);
   expect(jobs[2]!.session_id).toBe(first.session_id);
-  expect(jobs[3]!.session_id).toBe(second.session_id);
+  expect(jobs[3]!.session_id).not.toBe(second.session_id);
   expect(first.response_stream?.tool_use_mode).toBe("off");
   expect(second.response_stream?.tool_use_mode).toBe("full");
   a.calls.length = b.calls.length = 0;
@@ -137,6 +149,109 @@ test("bots independently pair and share only their own DM/group history, replies
   expect(jobs[5]!.session_id).toBe(second.session_id);
   delete routes.get(first.response_route_id)!.extra_data.bot_app_id;
   await expect(deliver(first)).rejects.toThrow("no configured bot");
+});
+
+test("team group grants are explicit, persisted, independent of pairing and scoped to each group", async () => {
+  const b = bot("cli_b");
+  const { composition, jobs, channel, deliver } = fixture(b);
+  await composition.start();
+  const groups = channel.get()!.groups!;
+  expect((await groups.list()).groups.map(g => [g.chat_id, g.enabled])).toEqual([["oc_group", false], ["oc_two", false]]);
+  await expect(groups.update("oc_unknown", true)).rejects.toThrow("不在该群");
+  await groups.update("oc_group", true);
+  await groups.update("oc_two", true);
+  await b.send("dm", "hello", "alice");
+  await b.send("missing-at", "hello", "alice", true, false);
+  await b.send("unlisted", "hello", "alice", "oc_other");
+  expect(jobs).toHaveLength(0);
+  await b.send("one", "first", "alice", true);
+  await b.send("two", "second", "bob", true);
+  await b.send("three", "third", "alice", "oc_two");
+  expect(jobs).toHaveLength(3);
+  expect(jobs[0]!.session_id).toBe(jobs[1]!.session_id);
+  expect(jobs[0]!.session_id).not.toBe(jobs[2]!.session_id);
+  expect(jobs[0]!.session_key).toBe("agent:main:feishu:team:cli_b:group:oc_group");
+  const sender = (job: AgentJob) => job.user_input.match(/成员[0-9a-f]{8}/)?.[0];
+  expect(sender(jobs[0]!)).toBeDefined();
+  expect(sender(jobs[0]!)).not.toBe(sender(jobs[1]!));
+  expect(sender(jobs[0]!)).not.toBe(sender(jobs[2]!));
+  await channel.configure([]);
+  await channel.configure([b.settings]);
+  const reloaded = channel.get()!;
+  expect(reloaded.groups!.allows("oc_group")).toBeTrue();
+  const code = reloaded.owner.startPairing().code;
+  await b.send("pair", code, "admin");
+  await b.send("other-dm", "test", "bob");
+  await b.send("clear", "/clear", "alice", true);
+  await b.send("steer", "/steer interrupt", "admin", true);
+  await b.send("four", "again", "alice", true);
+  expect(jobs).toHaveLength(4);
+  expect(jobs[3]!.session_id).toBe(jobs[0]!.session_id);
+  expect(sender(jobs[3]!)).toBe(sender(jobs[0]!));
+  await b.send("reset", "/clear", "admin", true);
+  await b.send("five", "after", "bob", true);
+  expect(jobs[4]!.session_id).not.toBe(jobs[0]!.session_id);
+  await reloaded.groups!.update("oc_group", false);
+  expect(channel.canDispatch(jobs[4]!)).toBeFalse();
+  await expect(deliver(jobs[4]!)).rejects.toThrow("revoked");
+  await b.send("blocked", "after", "admin", true);
+  await b.send("other", "after", "bob", "oc_two");
+  expect(jobs).toHaveLength(6);
+  expect(jobs[5]!.session_id).toBe(jobs[2]!.session_id);
+  await b.send("admin-dm", "private", "admin");
+  await b.send("new-pair", reloaded.owner.startPairing().code, "new-admin");
+  await b.send("old-admin", "blocked", "admin");
+  await b.send("new-admin", "private", "new-admin");
+  expect(jobs).toHaveLength(8);
+  expect(jobs[6]!.session_id).not.toBe(jobs[7]!.session_id);
+  expect(channel.canDispatch(jobs[6]!)).toBeFalse();
+  expect(channel.canDispatch(jobs[7]!)).toBeTrue();
+});
+
+test("group messages queue per chat and revocation blocks queued dispatch without blocking another group", async () => {
+  const b = bot("cli_b");
+  const { composition, channel, jobs, failures } = fixture(b);
+  await composition.start();
+  const scheduler = composition.parts.scheduler;
+  const groups = channel.get()!.groups!;
+  await groups.update("oc_group", true);
+  await groups.update("oc_two", true);
+  scheduler.setRuntimeReady(false);
+  await b.send("one", "A", "alice", true);
+  await b.send("two", "B", "bob", true);
+  await b.send("three", "C", "alice", "oc_two");
+  const pending = scheduler.runStatuses();
+  expect(pending.map(run => run.state)).toEqual(["queued", "queued", "queued"]);
+  expect(pending[0]!.session_id).toBe(pending[1]!.session_id);
+  expect(pending[2]!.session_id).not.toBe(pending[0]!.session_id);
+  await groups.update("oc_group", false);
+  scheduler.setRuntimeReady(true);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  expect(jobs.map(job => job.message_id)).toEqual(["three"]);
+  expect(failures).toEqual(Array(2).fill("Feishu authorization revoked before dispatch"));
+  expect(scheduler.runStatuses()).toEqual([]);
+});
+
+test("a replacement team app cannot inherit group, admin or personal access", async () => {
+  const b = bot("cli_b");
+  const { composition, channel, jobs } = fixture(b);
+  await composition.start();
+  const team = channel.get()!;
+  await team.groups!.update("oc_group", true);
+  await b.send("pair", team.owner.startPairing().code, "admin");
+  await b.send("a", "hello", "admin");
+  await channel.configure([{ ...b.settings, role: "personal" }]);
+  expect(channel.get()!.owner.status().paired).toBeFalse();
+  expect(channel.get()!.groups).toBeUndefined();
+  expect(channel.canDispatch(jobs[0]!)).toBeFalse();
+  const c = bot("cli_c");
+  await channel.configure([{ ...c.settings, role: "team" }]);
+  expect(channel.get()!.groups!.allows("oc_group")).toBeFalse();
+  expect(channel.get()!.owner.status().paired).toBeFalse();
+  await c.send("b", "hello", "admin", true);
+  expect(jobs).toHaveLength(1);
+  expect(() => channel.configure([b.settings, { ...b.settings, role: "personal" }])).toThrow("duplicate Feishu App ID");
+  expect(() => channel.configure([b.settings, { ...c.settings, role: "team" }])).toThrow("duplicate Feishu role");
 });
 
 test("an empty bot list keeps desktop ready and supports the first connection without restarting", async () => {

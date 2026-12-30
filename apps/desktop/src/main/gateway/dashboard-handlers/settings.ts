@@ -28,6 +28,12 @@ function rememberModelChoice<O extends "models.update" | "models.thinking.update
   };
 }
 
+function teamGroups({ feishu }: DashboardHandlerContext["parts"], appId: string) {
+  const groups = feishu?.get(appId)?.groups;
+  if (!groups) throw new Error("请选择已配置的飞书团队助手");
+  return groups;
+}
+
 const UNAVAILABLE_FEISHU_OWNER: FeishuOwnerPayload = {
   available: false, paired: false, owner_open_id_masked: "", paired_at: "", pairing: null,
 };
@@ -57,6 +63,13 @@ export const settingsHandlers: DashboardHandlers = {
   "channels.health": async (_call, { parts }) => {
     const items = publicDashboardChannelHealth(await parts.channels.healthSnapshot());
     return { items, total: Object.keys(items).length };
+  },
+
+  "channels.feishu.groups": async (call, { parts }) => teamGroups(parts, call.input.app_id).list(),
+
+  "channels.feishu.groups.update": async ({ input }, { parts }) => {
+    await teamGroups(parts, input.app_id).update(input.chat_id, input.enabled);
+    return { ok: true as const };
   },
 
   "channels.feishu.owner": (call, { parts }) => feishuOwnerPayload(parts, call.input.app_id),

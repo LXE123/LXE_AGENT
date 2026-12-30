@@ -1,4 +1,4 @@
-import { Bot, Check, Plus } from "lucide-react";
+import { User, Check, Users } from "lucide-react";
 import { useFeishuOwnerQuery } from "../../api/queries";
 import { Button } from "../../shared/ui/button";
 import { ICON } from "../../shared/icon-size";
@@ -7,26 +7,30 @@ import { Field, Input } from "../../shared/ui/field";
 import { Badge } from "../../shared/ui/badge";
 import { Notice } from "../../shared/ui/notice";
 import { useUiText } from "../../shared/i18n";
+import { FeishuGroups } from "../feishu-groups";
 import { FeishuOwnerPanel } from "../feishu-owner-panel";
 import type { DesktopSettings } from "../use-desktop-settings";
 import { SettingsSectionForm } from "../settings-section-form";
 import { DesktopSectionHeading } from "../settings-section-heading";
 import { IntegrationIssues } from "./integration-issues";
 
-function BotRow({ appId, configured, settings }: { appId: string; configured: boolean; settings: DesktopSettings }) {
+function BotRow({ role, settings }: { role: "personal" | "team"; settings: DesktopSettings }) {
   const t = useUiText().desktop;
+  const bot = settings.feishu.bots.find(item => item.role === role);
+  const appId = bot?.app_id ?? "";
+  const configured = Boolean(bot?.configured);
   const enabled = configured && settings.health.gateway === "ready";
   const status = useFeishuOwnerQuery(appId, enabled);
   const owner = enabled ? status.data : undefined;
-  const selected = settings.form.feishuTarget === appId;
+  const selected = settings.form.feishuRole === role;
   const failed = owner?.connection_state === "failed" || status.isError;
   return (
-    <Button className="desktop-feishu-bot" variant="ghost" size="lg" icon={Bot} aria-pressed={selected}
+    <Button className="desktop-feishu-bot" variant="ghost" size="lg" icon={role === "team" ? Users : User} aria-pressed={selected}
       disabled={settings.saving || settings.feishu.dirty}
-      onClick={() => settings.actions.updateForm(feishuEditor(appId))}>
+      onClick={() => settings.actions.updateForm(feishuEditor(appId, role))}>
       <span className="desktop-feishu-bot-name">
-        {owner?.bot_name && <strong>{owner.bot_name}</strong>}
-        <span>{appId}</span>
+        <strong>{t.feishu[role]}</strong>
+        {appId && <span>{owner?.bot_name || appId}</span>}
       </span>
       <Badge tone={failed ? "danger" : owner?.available ? "success" : "neutral"}>
         {!configured ? t.sectionStatus.incomplete : failed ? t.feishu.owner.failed : owner?.available
@@ -41,30 +45,25 @@ export function FeishuSection({ settings }: { settings: DesktopSettings }) {
   const t = useUiText().desktop;
   const { form, health, feishu, sectionHeadingRef: headingRef, actions } = settings;
   const { configured, managed, app_id } = feishu.saved;
+  const team = form.feishuRole === "team";
   const showOwner = configured && !feishu.dirty;
   return (
     <section className="desktop-settings-section">
       <DesktopSectionHeading
-        description={feishu.bots.length ? t.feishu.description : t.feishu.setupHint}
+        description={team ? t.feishu.teamHint : t.feishu.personalHint}
         headingRef={headingRef}
         title={t.sectionTitles.feishu}
       />
-      {feishu.bots.length > 0 && (
-        <div className="desktop-feishu-bots">
-          <div className="desktop-feishu-heading">
-            <h4>{t.feishu.bots}</h4>
-            <Button icon={Plus} disabled={settings.saving || feishu.dirty || !form.feishuTarget}
-              onClick={() => actions.updateForm(feishuEditor(""))}>{t.feishu.add}</Button>
-          </div>
-          <div className="desktop-feishu-list">
-            {feishu.bots.map(bot => <BotRow key={bot.app_id} appId={bot.app_id} configured={bot.configured} settings={settings} />)}
-          </div>
+      <div className="desktop-feishu-bots">
+        <div className="desktop-feishu-list">
+          <BotRow role="personal" settings={settings} />
+          <BotRow role="team" settings={settings} />
         </div>
-      )}
+      </div>
       <SettingsSectionForm settings={settings} section="feishu"
         saveLabels={{ submit: t.feishu.saveAndConnect, saving: t.feishu.connecting }}>
         <div className="desktop-feishu-heading">
-          <h4>{app_id ? t.feishu.credentials : t.feishu.add}</h4>
+          <h4>{t.feishu.credentials}</h4>
           {(feishu.dirty || configured || managed) && (
             <Badge tone={feishu.dirty || !configured ? "warning" : "neutral"} size="md">
               {feishu.dirty ? t.unsavedChanges : configured ? t.feishu.saved : t.sectionStatus.incomplete}
@@ -95,7 +94,10 @@ export function FeishuSection({ settings }: { settings: DesktopSettings }) {
           </Field>
         </div>
         {showOwner && (health.gateway === "ready"
-          ? <FeishuOwnerPanel key={app_id} appId={app_id} />
+          ? <>
+            <FeishuOwnerPanel key={app_id} appId={app_id} team={team} />
+            {team && <FeishuGroups key={"groups-" + app_id} appId={app_id} />}
+          </>
           : <Notice tone={feishu.retry ? "danger" : "neutral"}>{health.message || t.feishu.owner.unavailable}</Notice>)}
       </SettingsSectionForm>
     </section>

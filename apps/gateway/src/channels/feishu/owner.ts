@@ -2,12 +2,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { FeishuMessageSnapshot } from "./inbound";
-
-/**
- * The Feishu channel is one person's remote entry to this computer's Agent.
- * The owner is the Feishu account that proved control of this desktop by
- * sending the pairing code shown in Settings; everyone else is refused.
- */
+import type { FeishuGroups } from "./groups";
 
 export const FEISHU_PAIRING_TTL_MS = 10 * 60 * 1000;
 
@@ -36,8 +31,8 @@ export interface FeishuOwnerStatus {
 }
 
 export type FeishuAccessDecision =
-  | { allowed: true }
-  | { allowed: false; reason: "pairing_completed" | "owner_unpaired" | "not_owner"; reply: string };
+  | { allowed: true; team?: true }
+  | { allowed: false; reason: "pairing_completed" | "owner_unpaired" | "not_owner" | "group_not_authorized" | "unsupported_sender"; reply: string };
 
 const text = (value: unknown): string => String(value ?? "").trim();
 
@@ -97,6 +92,7 @@ export interface FeishuOwnerAccessOptions {
   now?: () => number;
   code?: () => string;
   ttlMs?: number;
+  groups?: FeishuGroups;
 }
 
 export class FeishuOwnerAccess {
@@ -128,18 +124,36 @@ export class FeishuOwnerAccess {
     return { code: this.pending.code, expires_at: new Date(this.pending.expiresAtMs).toISOString() };
   }
 
+  isOwner(sender: string): boolean {
+    return Boolean(sender && this.owner()?.open_id === sender);
+  }
+
   decide(snapshot: FeishuMessageSnapshot): FeishuAccessDecision {
     const sender = text(snapshot.sender_open_id);
+    const team = this.options.groups;
+    if (team) {
+      if (!sender || snapshot.sender_type !== "user" || !["p2p", "group"].includes(snapshot.chat_type)) {
+        return { allowed: false, reason: "unsupported_sender", reply: "" };
+      }
+      if (snapshot.chat_type === "group") {
+        return team.allows(snapshot.chat_id)
+          ? { allowed: true, team: true }
+          : { allowed: false, reason: "group_not_authorized", reply: "" };
+      }
+    }
     const pairing = this.activePairing();
     if (sender && pairing && snapshot.chat_type === "p2p" && messageText(snapshot) === pairing.code) {
       this.options.file.write({ app_id: text(this.options.appId), open_id: sender, paired_at: new Date(this.now()).toISOString() });
       this.pending = undefined;
-      return { allowed: false, reason: "pairing_completed", reply: FEISHU_OWNER_REPLIES.paired };
+      return { allowed: false, reason: "pairing_completed", reply: team ? "已绑定为团队助手管理员。你的私聊与各群会话相互独立。" : FEISHU_OWNER_REPLIES.paired };
     }
     const owner = this.owner();
+    if (team && owner?.open_id !== sender) {
+      return { allowed: false, reason: owner ? "not_owner" : "owner_unpaired", reply: "团队助手仅限管理员私聊，请在已授权的群里 @我。" };
+    }
     if (!owner) return { allowed: false, reason: "owner_unpaired", reply: FEISHU_OWNER_REPLIES.unpaired };
     if (owner.open_id !== sender) return { allowed: false, reason: "not_owner", reply: FEISHU_OWNER_REPLIES.notOwner };
-    return { allowed: true };
+    return team ? { allowed: true, team: true } : { allowed: true };
   }
 
   private owner(): FeishuOwnerRecord | undefined {

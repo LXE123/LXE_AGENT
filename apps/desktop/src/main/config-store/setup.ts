@@ -93,7 +93,7 @@ export class DesktopSetupService {
   feishuCredentials() {
     const { integrations } = this.repository.readConfig();
     return feishuBots(integrations.feishu, this.effectiveSecrets(integrations), this.validation)
-      .filter(bot => bot.configured).map(({ app_id, app_secret }) => ({ app_id, app_secret }));
+      .filter(bot => bot.configured).map(({ role, app_id, app_secret }) => ({ role, app_id, app_secret }));
   }
 
   state(): DesktopSetupState {
@@ -128,7 +128,7 @@ export class DesktopSetupService {
     const ziniaoIssues = ziniao.managed ? this.validation.ziniaoIssues(ziniao, secrets) : [];
     const mabangIssues = mabang.managed ? this.validation.mabangIssues(mabang, secrets) : [];
     const bots = feishuBots(feishu, secrets, this.validation);
-    const feishuIssues = bots[0]?.issues ?? [];
+    const feishuIssues = bots.find(bot => bot.role === "personal")?.issues ?? [];
     const ziniaoConfigured = ziniao.managed && ziniaoIssues.length === 0;
     const mabangConfigured = mabang.managed && mabangIssues.length === 0;
     const feishuConfigured = bots.some(bot => bot.configured);
@@ -191,7 +191,7 @@ export class DesktopSetupService {
         issues: feishuIssues,
         app_id: feishu.app_id,
         app_secret_configured: Boolean(secrets.feishu_app_secret),
-        bots: bots.map(({ app_id, configured, issues, app_secret_configured }) => ({ app_id, configured, issues, app_secret_configured })),
+        bots: bots.map(({ role, app_id, configured, issues, app_secret_configured }) => ({ role, app_id, configured, issues, app_secret_configured })),
       },
       logging: {
         ...config.logging,
