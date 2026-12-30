@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from copy import deepcopy
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from typing import Any
@@ -1575,11 +1576,131 @@ def test_quote_response_rejects_v1_confirmation_schema() -> None:
     assert captured.value.code == "erp_purchase_confirmation_schema_unsupported"
 
 
-def test_cli_marks_success_validation_failure_as_committed(monkeypatch, tmp_path) -> None:
+@pytest.mark.parametrize("preview", [False, True])
+def test_cli_uses_erp_business_date_across_new_year(tmp_path, monkeypatch, preview):
+    from test_mabang_purchase_contract_fill_cli import _write_contract_template_without_model
+
+    csv_dir, master = _fixture_inputs(tmp_path)
+    template = tmp_path / "contracts.xlsx"
+    _write_contract_template_without_model(template, "深圳正飞科技")
+    monkeypatch.setattr(cli.purchase_summary, "beijing_today", lambda: date(2027, 1, 1))
+    monkeypatch.setattr(cli.purchase_summary, "OUTPUT_DIR", tmp_path / "purchase")
+    monkeypatch.setattr(cli.restock_workbook, "OUTPUT_DIR", tmp_path / "restock")
+    monkeypatch.setattr(contract_cli, "OUTPUT_DIR", tmp_path / "contracts")
+
+    if preview:
+        def preview_request(payload):
+            return 200, {
+                **_preview_result(),
+                "request_id": payload["request_id"],
+                "calculated_at": "2026-12-31T23:59:59+08:00",
+                "business_date": "2026-12-31",
+            }
+
+        monkeypatch.setattr(erp, "preview_purchase_intent", preview_request)
+        monkeypatch.setattr(erp, "import_purchase_intent", lambda _: pytest.fail("unexpected write"))
+    else:
+        # An upgraded server fills the original date on a pre-upgrade response.
+        response = {**_erp_result(), "status": "idempotent", "business_date": "2026-12-31"}
+        response["contracts"][0]["contract_no"] = "ZF202612310001"
+        response["purchase_lines"][0]["contract_no"] = "ZF202612310001"
+        monkeypatch.setattr(erp, "import_purchase_intent", lambda _: (200, response))
+
+    result = cli.run({
+        "delivery_csv": [f"SP260710001={csv_dir / 'SP260710001_1.csv'}"],
+        "master_xlsx": str(master),
+        "contract_template_xlsx": str(template),
+        "gross_margin": "0.3",
+        "preview": preview,
+    })
+    assert result["success"], result
+    restock = Path(result["restock_xlsx_paths"][0])
+    assert restock.name.startswith("12.31-SP260710001-")
+    workbook = load_workbook(restock, data_only=True)
+    try:
+        sheet = workbook["备货单"]
+        assert sheet["A2"].value == "2026-12-31"
+        assert sheet["A3"].value == "2026-12-31"
+        headers = [cell.value for cell in sheet[1]]
+        assert sheet.cell(2, headers.index("均价") + 1).value == 3.5
+    finally:
+        workbook.close()
+    workbook = load_workbook(result["contract_xlsx_paths"][0], data_only=True)
+    try:
+        sheet = workbook["深圳正飞科技"]
+        assert "2026年12月31日" in sheet["E2"].value
+        assert "2027年1月3日" in sheet["E3"].value
+    finally:
+        workbook.close()
+
+
+def test_only_legacy_formal_response_can_omit_business_date(monkeypatch):
+    monkeypatch.setattr(cli.purchase_summary, "beijing_today", lambda: date(2027, 1, 1))
+    assert erp.validate_purchase_response(
+        status_code=200, response=_erp_result(), request_payload=_request_payload()
+    ) == date(2027, 1, 1)
+    preview = _preview_result()
+    del preview["business_date"]
+    with pytest.raises(erp.PurchaseBatchClientError) as caught:
+        erp.validate_purchase_preview_response(
+            status_code=200, response=preview, request_payload=_request_payload()
+        )
+    assert caught.value.detail["field"] == "business_date"
+
+
+@pytest.mark.parametrize("preview", [False, True])
+@pytest.mark.parametrize("invalid", ["", None, False, 20261231, "20261231", "2026-02-30", "not-a-date"])
+def test_purchase_rejects_present_invalid_business_date(preview, invalid):
+    response = _preview_result() if preview else _erp_result()
+    response["business_date"] = invalid
+    validate = erp.validate_purchase_preview_response if preview else erp.validate_purchase_response
+    with pytest.raises(erp.PurchaseBatchClientError) as caught:
+        validate(status_code=200, response=response, request_payload=_request_payload())
+    assert caught.value.code == "erp_purchase_result_incomplete"
+    assert caught.value.detail["field"] == "business_date"
+
+
+@pytest.mark.parametrize("preview", [False, True])
+@pytest.mark.parametrize("mode", ["unknown", "", None, ["per_model"]])
+def test_purchase_rejects_invalid_contract_price_mode(preview, mode):
+    response = _preview_result() if preview else _erp_result()
+    response["purchase_lines"][0]["contract_price_mode"] = mode
+    validate = erp.validate_purchase_preview_response if preview else erp.validate_purchase_response
+    with pytest.raises(erp.PurchaseBatchClientError) as caught:
+        validate(status_code=200, response=response, request_payload=_request_payload())
+    assert caught.value.code == "erp_purchase_result_incomplete"
+    assert caught.value.detail["field"] == "purchase_lines[0].contract_price_mode"
+
+
+def test_full_inventory_requires_null_contract_price_mode_if_present():
+    response = _erp_result()
+    response["contracts"] = []
+    line = response["purchase_lines"][0]
+    line.update(
+        purchase_quantity=0, carryover_applied_quantity=10, contract_id=None,
+        contract_no="", tax_unit_price=None, contract_price_mode=None,
+    )
+    line["inventory_sources"][0].update(available_quantity=10, suggested_applied_quantity=10)
+    line["applications"][0]["applied_quantity"] = 10
+    line["allocation_details"] = [dict(line["allocation_details"][0], quantity=10)]
+    erp.validate_purchase_response(status_code=200, response=response, request_payload=_request_payload())
+    line["contract_price_mode"] = "per_model"
+    with pytest.raises(erp.PurchaseBatchClientError) as caught:
+        erp.validate_purchase_response(status_code=200, response=response, request_payload=_request_payload())
+    assert caught.value.detail["field"] == "purchase_lines[0].contract_price_mode"
+
+
+@pytest.mark.parametrize("bad_field", ["purchase_quantity", "business_date", "contract_price_mode"])
+def test_cli_marks_success_validation_failure_as_committed(monkeypatch, tmp_path, bad_field) -> None:
     selected = tmp_path / "SP260710001.csv"
     _write_delivery_csv(selected)
     response = deepcopy(_erp_result())
-    response["purchase_lines"][0].pop("purchase_quantity")
+    if bad_field == "business_date":
+        response["business_date"] = ""
+    elif bad_field == "contract_price_mode":
+        response["purchase_lines"][0]["contract_price_mode"] = "unknown"
+    else:
+        response["purchase_lines"][0].pop("purchase_quantity")
     monkeypatch.setattr(
         erp,
         "build_purchase_intent",
@@ -1614,6 +1735,8 @@ def test_cli_marks_success_validation_failure_as_committed(monkeypatch, tmp_path
     assert result["status"] == "batch_committed_artifact_generation_failed"
     assert result["error"]["code"] == "batch_committed_artifact_generation_failed"
     assert result["artifact_error"]["code"] == "erp_purchase_result_incomplete"
+    field = "business_date" if bad_field == "business_date" else f"purchase_lines[0].{bad_field}"
+    assert result["artifact_error"]["detail"]["field"] == field
     assert result["batch_id"] == response["batch_id"]
 
 

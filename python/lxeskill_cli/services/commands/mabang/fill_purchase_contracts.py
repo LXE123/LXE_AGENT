@@ -992,7 +992,7 @@ def _fill_erp_purchase_contracts(
         output_dir=output_dir,
     )
     directory = Path(OUTPUT_DIR if output_dir is None else output_dir)
-    contract_date = today or date.today()
+    contract_date = today or purchase_summary.beijing_today()
     warnings: list[str] = []
     output_files: list[dict[str, Any]] = []
     for manufacturer, lines in grouped_lines.items():

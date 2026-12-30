@@ -80,7 +80,7 @@ def _fill_formal_contracts(
     purchase_summary_xlsx: str | Path,
     contract_template_xlsx: str | Path,
     output_dir: str | Path,
-    today: date,
+    today: date | None,
 ) -> dict[str, object]:
     grouped = cli.load_purchase_summary_lines(purchase_summary_xlsx)
     contracts = [
@@ -550,7 +550,8 @@ def test_fill_formal_contracts_uses_zhengfei_average_price(tmp_path):
     ]
 
 
-def test_zhengfei_model_prices_on_standard_contract_and_addendum(tmp_path):
+def test_zhengfei_model_prices_on_standard_contract_and_addendum(tmp_path, monkeypatch):
+    monkeypatch.setattr(purchase_summary, "beijing_today", lambda: date(2027, 1, 1))
     purchase_path = tmp_path / "purchase_summary.xlsx"
     supplier = "深圳正飞科技"
     _write_purchase_summary(
@@ -567,10 +568,11 @@ def test_zhengfei_model_prices_on_standard_contract_and_addendum(tmp_path):
         purchase_summary_xlsx=purchase_path,
         contract_template_xlsx=template_path,
         output_dir=tmp_path / "out",
-        today=date(2027, 1, 1),
+        today=None,
     )
 
     output_path = Path(payload["output_files"][0]["output_xlsx"])
+    assert "2027年1月1日" in _sheet_values(output_path, supplier, "E2:E2")[0][0]
     assert _sheet_values(output_path, supplier, "A5:F7") == [
         (1, "合同产品A", "条", 2, 2, 4),
         (2, "合同产品A", "条", 3, 4, 12),

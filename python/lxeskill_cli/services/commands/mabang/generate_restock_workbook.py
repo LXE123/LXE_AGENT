@@ -582,6 +582,15 @@ def local_zhengfei_average(day: date) -> bool:
     return day < date(2027, 1, 1)
 
 
+def valid_contract_price_mode(line: Mapping[str, Any], purchased: Decimal) -> bool:
+    if "contract_price_mode" not in line:
+        return True
+    mode = line["contract_price_mode"]
+    if purchased == 0:
+        return mode is None
+    return mode in ("weighted_average", "per_model")
+
+
 def uses_contract_average(line: Mapping[str, Any]) -> bool:
     # Older ERP responses and saved snapshots predate contract_price_mode.
     if "contract_price_mode" not in line:
@@ -1056,6 +1065,7 @@ def generate_restock_workbook(
     master_xlsx: str | Path,
     csv_dir: str | Path | None = None,
     output_dir: str | Path | None = None,
+    today: date | None = None,
 ) -> dict[str, Any]:
     summary, sku_sources, normalized_delivery_nos, csv_paths = summarize_delivery_quantities(
         delivery_nos,
@@ -1066,7 +1076,7 @@ def generate_restock_workbook(
         summary,
         sku_sources,
         products,
-        zhengfei_average_prices=None if local_zhengfei_average(beijing_today()) else {},
+        zhengfei_average_prices=None if local_zhengfei_average(today or beijing_today()) else {},
         sku_product_names=summarize_delivery_product_names(csv_paths),
     )
     output_xlsx = write_restock_workbook(

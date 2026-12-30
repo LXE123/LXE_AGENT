@@ -383,11 +383,17 @@ def _snapshot_row(
     average_price: Decimal | str = ""
     average_total: Decimal | str = ""
     tax_unit_price = line.get("tax_unit_price")
-    if purchase_summary.uses_contract_average(line):
-        purchase_quantity = _snapshot_decimal(
-            line.get("purchase_quantity"),
-            field=f"{field}.purchase_quantity",
+    purchase_quantity = _snapshot_decimal(
+        line.get("purchase_quantity"),
+        field=f"{field}.purchase_quantity",
+    )
+    if not purchase_summary.valid_contract_price_mode(line, purchase_quantity):
+        raise erp_purchase_batch.PurchaseBatchClientError(
+            "purchase_batch_artifact_snapshot_invalid",
+            f"ERP 采购快照的计价方式与本次采购量不匹配: {manufacturer}/{model}",
+            detail={"field": f"{field}.contract_price_mode"},
         )
+    if purchase_summary.uses_contract_average(line):
         if purchase_quantity > 0 and tax_unit_price in (None, ""):
             raise erp_purchase_batch.PurchaseBatchClientError(
                 "purchase_batch_artifact_snapshot_invalid",
@@ -1072,19 +1078,11 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
                 ),
             }
         if preview:
-            erp_purchase_batch.validate_purchase_preview_response(
+            business_date = erp_purchase_batch.validate_purchase_preview_response(
                 status_code=status_code,
                 response=erp_result,
                 request_payload=request_payload,
             )
-            try:
-                business_date = date.fromisoformat(str(erp_result["business_date"]))
-            except (KeyError, TypeError, ValueError) as exc:
-                raise erp_purchase_batch.PurchaseBatchClientError(
-                    "erp_purchase_result_incomplete",
-                    "ERP 采购预览 business_date 不是有效日期",
-                    detail={"field": "business_date"},
-                ) from exc
             generated = generate_purchase_batch_workbooks(
                 delivery_nos,
                 delivery_entries=entries,
@@ -1108,14 +1106,10 @@ def run(arguments: dict[str, Any]) -> dict[str, Any]:
             )
         formal: dict[str, Any] | None = None
         try:
-            erp_purchase_batch.validate_purchase_response(
+            business_date = erp_purchase_batch.validate_purchase_response(
                 status_code=status_code,
                 response=erp_result,
                 request_payload=request_payload,
-            )
-            business_date = (
-                date.fromisoformat(erp_result["business_date"])
-                if erp_result.get("business_date") else purchase_summary.beijing_today()
             )
             generated = generate_purchase_batch_workbooks(
                 delivery_nos,

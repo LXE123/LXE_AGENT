@@ -801,8 +801,7 @@ def test_generate_restock_workbook_rejects_same_model_with_different_price(tmp_p
         )
 
 
-def test_generate_restock_workbook_writes_zhengfei_average_price(tmp_path, monkeypatch):
-    monkeypatch.setattr(cli, "beijing_today", lambda: date(2026, 12, 31))
+def test_generate_restock_workbook_writes_zhengfei_average_price(tmp_path):
     csv_dir = tmp_path / "csv"
     csv_dir.mkdir()
     _write_delivery_csv(csv_dir / "SP260508022_1.csv", ["SKU-A × 1，SKU-B × 2，SKU-C × 4"])
@@ -821,6 +820,7 @@ def test_generate_restock_workbook_writes_zhengfei_average_price(tmp_path, monke
         master_xlsx=master_path,
         csv_dir=csv_dir,
         output_dir=tmp_path,
+        today=date(2026, 12, 31),
     )
 
     output_path = Path(payload["output_xlsx"])

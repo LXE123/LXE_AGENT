@@ -545,6 +545,19 @@ def test_full_carryover_zhengfei_line_regenerates_every_sp_without_average(
         assert rows[0]["总价（售价(均价)）"] is None
 
 
+def test_reprint_rejects_unknown_contract_price_mode_before_writing(monkeypatch, tmp_path):
+    template = tmp_path / "template.xlsx"
+    _write_template(template, ["厂家A"])
+    dirs = _output_dirs(monkeypatch, tmp_path)
+    snapshot = _snapshot()
+    snapshot["purchase_lines"][0]["contract_price_mode"] = "unknown"
+    _fake_snapshot(monkeypatch, snapshot)
+    result = cli.run({"batch_no": BATCH_NO, "contract_template_xlsx": str(template)})
+    assert result["error"]["code"] == "purchase_batch_artifact_snapshot_invalid"
+    assert result["error"]["detail"]["field"] == "purchase_lines[0].contract_price_mode"
+    assert not any(path for directory in dirs for path in directory.glob("*.xlsx"))
+
+
 def test_rejects_positive_zhengfei_purchase_without_contract_average(
     monkeypatch,
     tmp_path: Path,
