@@ -88,6 +88,7 @@ export class FeishuAdapter implements ChannelAdapter {
   private restart: FeishuIdleRestart | undefined;
   private desiredStarted = false;
   private ready = false;
+  private botName = "";
   private connectionState = "stopped";
   private lastConnectedAt = "";
   private lastDisconnectedAt = "";
@@ -131,10 +132,10 @@ export class FeishuAdapter implements ChannelAdapter {
     return task;
   }
 
-  async handleOutbound(request: OutboundRequest): Promise<void> {
+  async handleOutbound(request: OutboundRequest, savedRoute?: ResponseRouteRecord): Promise<void> {
     if (request.platform !== this.platform) throw new Error(`Feishu outbound platform mismatch: ${request.platform}`);
     if (!this.ready || !this.cardkit || !this.typing || !this.media) throw new Error("Feishu adapter is not ready");
-    const route = await this.loadRoute(request.response_route_id);
+    const route = await this.loadRoute(request.response_route_id, savedRoute);
     if (request.action === "stream_message") return this.cardkit.handle(request, route);
     if (request.action === "typing_indicator") {
       const operation = text(request.payload.operation);
@@ -159,6 +160,7 @@ export class FeishuAdapter implements ChannelAdapter {
     const connection = this.sdk?.connection.status() ?? { state: this.connectionState };
     return {
       ready: this.ready,
+      bot_name: this.botName,
       running: this.desiredStarted,
       connection_state: this.connectionState,
       connection,
@@ -223,6 +225,7 @@ export class FeishuAdapter implements ChannelAdapter {
     const lookupBotIdentity = async (): Promise<{ openId: string; name: string }> => {
       try {
         const identity = await sdk.probeBotIdentity();
+        this.botName = identity.name;
         this.logger.info("feishu_bot_identity_ready", {
           bot_open_id_available: Boolean(identity.openId),
           bot_name_available: Boolean(identity.name),
@@ -234,9 +237,11 @@ export class FeishuAdapter implements ChannelAdapter {
       }
     };
     const identity = await lookupBotIdentity();
+    if (!this.desiredStarted || this.sdk !== sdk) throw new Error("Feishu adapter startup aborted");
     const resourceResolver = sdk.resources && this.options.projectRoot
       ? createFeishuInboundResourceResolver({
           projectRoot: this.options.projectRoot,
+          appId: this.options.config.appId,
           api: sdk.resources,
           imageProcessor: this.options.imageProcessor,
         })
@@ -283,7 +288,8 @@ export class FeishuAdapter implements ChannelAdapter {
       botName: identity.name,
       appId: this.options.config.appId,
       resolveBotIdentity: lookupBotIdentity,
-      ...(this.options.owner ? { access: (snapshot) => this.options.owner!.decide(snapshot) } : {}),
+      ...(this.options.owner ? { access: (snapshot) => this.desiredStarted && this.sdk === sdk
+        ? this.options.owner!.decide(snapshot) : { allowed: false, reason: "not_owner", reply: "" } } : {}),
       ...(resourceResolver ? { resolveResources: resourceResolver } : {}),
       converterContext,
       loadQuote: async (parentId, chatId) => {
@@ -528,6 +534,7 @@ export class FeishuAdapter implements ChannelAdapter {
   }
 
   private async handleMessage(data: unknown): Promise<void> {
+    if (!this.desiredStarted) return;
     this.dumpRawEvent(data);
     const snapshot = snapshotMessageEvent(data);
     if (!snapshot) {
@@ -543,6 +550,7 @@ export class FeishuAdapter implements ChannelAdapter {
       const sink = this.inboundSink;
       if (!normalizer || !sink || !this.desiredStarted) return;
       const decision = await normalizer.normalize(snapshot);
+      if (!this.desiredStarted || normalizer !== this.normalizer) return;
       if (!decision.accepted) {
         const fields = { reason: decision.reason, ...decision.metadata };
         if (["missing_sender_open_id", "empty_content", "group_bot_identity_missing", "bot_app_id_mismatch"].includes(decision.reason)) {
@@ -612,10 +620,10 @@ export class FeishuAdapter implements ChannelAdapter {
     }
   }
 
-  private async loadRoute(responseRouteId: string): Promise<FeishuRouteContext> {
+  private async loadRoute(responseRouteId: string, savedRoute?: ResponseRouteRecord): Promise<FeishuRouteContext> {
     const safeId = String(responseRouteId ?? "").trim();
     if (!safeId) throw new Error("missing Feishu response route id");
-    const route = await this.options.store.getResponseRoute(safeId);
+    const route = savedRoute ?? await this.options.store.getResponseRoute(safeId);
     if (!route) throw new Error(`missing response route: ${safeId}`);
     return {
       response_route_id: route.response_route_id,

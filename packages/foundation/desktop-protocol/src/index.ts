@@ -601,6 +601,7 @@ export interface DesktopSetupState {
     issues: string[];
     app_id: string;
     app_secret_configured: boolean;
+    bots?: DesktopFeishuBot[];
   };
   logging: {
     profile: DesktopLogProfile;
@@ -637,9 +638,17 @@ export type DesktopMabangSetupInput =
   | { action: "clear" }
   | { action: "save"; account: string; password?: string };
 
+export interface DesktopFeishuBot {
+  app_id: string;
+  app_secret_configured: boolean;
+  configured: boolean;
+  issues: string[];
+}
+
+/** Empty target adds a bot. Omission supports the original single-bot editor only. */
 export type DesktopFeishuSetupInput =
-  | { action: "clear" }
-  | { action: "save"; app_id: string; app_secret?: string };
+  | { action: "clear"; target_app_id?: string }
+  | { action: "save"; target_app_id?: string; app_id: string; app_secret?: string };
 
 export interface DesktopSetupInput {
   workspace_root: string;

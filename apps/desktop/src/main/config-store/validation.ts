@@ -79,8 +79,8 @@ export class DesktopConfigValidation {
   }
 
   feishuIssues(
-    feishu: DesktopConfig["integrations"]["feishu"],
-    secrets: DesktopSecrets,
+    feishu: Pick<DesktopConfig["integrations"]["feishu"], "app_id">,
+    secrets: Pick<DesktopSecrets, "feishu_app_secret">,
   ): string[] {
     return [
       !feishu.app_id && "缺少 App ID",

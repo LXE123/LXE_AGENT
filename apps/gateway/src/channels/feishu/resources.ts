@@ -40,6 +40,7 @@ const collisionSafePath = (directory: string, requestedName: string): string => 
 
 export function createFeishuInboundResourceResolver(options: {
   projectRoot: string;
+  appId?: string;
   api: FeishuInboundResourceApi;
   signal?: AbortSignal;
   imageProcessor: InboundImageProcessorPort;
@@ -157,7 +158,8 @@ export function createFeishuInboundResourceResolver(options: {
     }
     for (const resource of resources) {
       const messageId = resource.message_id?.trim() || snapshot.message_id;
-      const directory = resolve(options.projectRoot, "artifacts", "feishu", "inbound", safePart(messageId, "message"));
+      const directory = resolve(options.projectRoot, "artifacts", "feishu", "inbound",
+        ...(options.appId ? [safePart(options.appId, "bot")] : []), safePart(messageId, "message"));
       await receive(resource, directory, new Set());
     }
     return {

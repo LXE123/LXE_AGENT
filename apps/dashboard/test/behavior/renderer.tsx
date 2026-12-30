@@ -425,7 +425,8 @@ const dashboard = {
       case "channels.feishu.owner":
       case "channels.feishu.reconnect":
       case "channels.feishu.owner.pair": {
-        const appId = (await desktop.getSetupState()).feishu.app_id;
+        const appId = call.input.app_id;
+        if (typeof appId !== "string" || !appId) throw new Error("Feishu action must target the selected app");
         if (call.operation === "channels.feishu.reconnect") feishuFailed = false;
         if (feishuFailed) return {
           available: false, connection_state: "failed", connection_error: "fixture connection rejected",

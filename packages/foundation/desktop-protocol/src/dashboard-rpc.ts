@@ -418,6 +418,7 @@ export type ChannelHealthList = {
 
 /** The Feishu channel answers only the owner who sent this desktop's pairing code in a private chat. */
 export type FeishuOwnerPayload = {
+  bot_name?: string;
   /** Pairing is available once the Feishu connection is ready to receive messages. */
   available: boolean;
   connection_state?: "starting" | "reconnecting" | "failed";
@@ -652,9 +653,9 @@ export interface DashboardRpcSpec extends AutomationRpcSpec {
   "mcp.servers.list": { input: DashboardRpcEmptyInput; result: McpServerListPayload };
   "mcp.servers.update": { input: { name: string; enabled: boolean }; result: McpServerPayload };
   "channels.health": { input: DashboardRpcEmptyInput; result: ChannelHealthList };
-  "channels.feishu.owner": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
-  "channels.feishu.owner.pair": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
-  "channels.feishu.reconnect": { input: DashboardRpcEmptyInput; result: FeishuOwnerPayload };
+  "channels.feishu.owner": { input: { app_id?: string }; result: FeishuOwnerPayload };
+  "channels.feishu.owner.pair": { input: { app_id?: string }; result: FeishuOwnerPayload };
+  "channels.feishu.reconnect": { input: { app_id?: string }; result: FeishuOwnerPayload };
   "stats.overview": { input: { days?: number }; result: StatsOverviewPayload };
   "stats.summary": { input: { days?: number }; result: ActivityPeriod & {
     total_tokens: number;
@@ -1069,11 +1070,13 @@ export function parseDashboardRpcCall(value: unknown): DashboardRpcCall {
     case "toolsets.list":
     case "mcp.servers.list":
     case "channels.health":
+    case "models.list":
+      return { operation, input: emptyInput(input, operation) } as DashboardRpcCall;
     case "channels.feishu.owner":
     case "channels.feishu.owner.pair":
     case "channels.feishu.reconnect":
-    case "models.list":
-      return { operation, input: emptyInput(input, operation) } as DashboardRpcCall;
+      exactKeys(input, ["app_id"], `${operation}.input`);
+      return { operation, input: input.app_id === undefined ? {} : { app_id: textValue(input.app_id, `${operation}.app_id`)! } };
     case "skills.user.content":
       exactKeys(input, ["id", "path"], `${operation}.input`);
       return { operation, input: { id: textValue(input.id, `${operation}.id`)!,

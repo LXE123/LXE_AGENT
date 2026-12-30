@@ -79,7 +79,13 @@ export const desktopIntegrationsZh = {
     passwordPlaceholder: "输入马帮密码"
   },
   feishu: {
-    description: "绑定后，机器人只回复你的消息。私聊和群里的 @ 消息共用一个会话。",
+    description: "每个机器人单独绑定账号，拥有独立会话。与同一机器人的私聊和群内 @ 共用上下文。",
+    bots: "个人机器人",
+    add: "添加机器人",
+    duplicate: "这个机器人已在列表中。",
+    connected: "已连接",
+    disconnected: "未连接",
+    replace: "保存后将替换所选机器人。要同时使用两个机器人，请取消编辑后选择「添加机器人」。",
     setupHint: "先保存机器人凭据，再用配对码绑定你的飞书账号。",
     credentials: "机器人凭据",
     saved: "已保存",
@@ -198,7 +204,13 @@ export const desktopIntegrationsEn: typeof desktopIntegrationsZh = {
     passwordPlaceholder: "Enter the Mabang password"
   },
   feishu: {
-    description: "Once paired, the bot responds only to you. Direct messages and group mentions share one conversation.",
+    description: "Each bot has its own paired account and conversation. Direct messages and group mentions share context within that bot.",
+    bots: "Personal bots",
+    add: "Add bot",
+    duplicate: "This bot is already in the list.",
+    connected: "Connected",
+    disconnected: "Disconnected",
+    replace: "Saving replaces the selected bot. To keep both bots, cancel these edits and choose Add bot.",
     setupHint: "Save your bot credentials, then use a pairing code to link your Feishu account.",
     credentials: "Bot credentials",
     saved: "Saved",

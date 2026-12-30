@@ -59,6 +59,8 @@ export class DesktopConfigStore {
     this.cloud.migrateManagedLlmOwner();
   }
 
+  feishuCredentials() { return this.setup.feishuCredentials(); }
+
   state(): DesktopSetupState {
     return this.setup.state();
   }

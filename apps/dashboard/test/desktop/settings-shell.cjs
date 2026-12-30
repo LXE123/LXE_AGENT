@@ -323,7 +323,14 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
         detectZiniaoApps: async () => { window.scanCount++; return ${JSON.stringify(apps)}; },
         saveSetup: async input => {
           window.savedSettings = input;
-          cleared.feishu.app_id = input.feishu.app_id;
+          const { target_app_id, app_id, action } = input.feishu;
+          const { app_id: first } = cleared.feishu;
+          const bot = id => ({ app_id: id, configured: true, issues: [], app_secret_configured: true });
+          const list = cleared.feishu.bots || [bot(first)];
+          const updated = action === "clear" ? list.filter(item => item.app_id !== target_app_id)
+            : target_app_id ? list.map(item => item.app_id === target_app_id ? bot(app_id) : item) : [...list, bot(app_id)];
+          cleared.feishu.bots = updated;
+          cleared.feishu.app_id = updated[0]?.app_id ?? "";
           return structuredClone(cleared);
         }
       });
@@ -356,6 +363,39 @@ module.exports = async ({ win, js, step, load, waitFor, click, focus, key }) => 
     await js("window.behavior.completeFeishuPairing()");
     await waitFor("document.querySelector('.desktop-feishu-bound-account strong')?.textContent === 'ou_fi…ure'", "paired status refresh");
     assert.equal(await js("Boolean(document.querySelector('.desktop-feishu-owner code'))"), false);
+    await click(".desktop-settings-dismiss");
+  });
+
+  await step("add and switch independent personal Feishu bots without mixing pairing codes", async () => {
+    await click(".sidebar-settings-button");
+    await selectSection("Feishu integration");
+    await click(".desktop-feishu-bots .ui-button");
+    assert.equal(await js("document.querySelector('[data-setting=app-id]').value"), "");
+    assert.equal(await js("Boolean(document.querySelector('.desktop-feishu-owner, .desktop-settings-danger'))"), false);
+    await focus("[data-setting=app-id]");
+    await win.webContents.insertText("cli_123456789abcdef0");
+    const submit = ".desktop-integration-fields button[type=submit]";
+    assert.equal(await js(`document.querySelector('${submit}').disabled`), true);
+    await focus("[data-setting=app-secret]");
+    await win.webContents.insertText("second-bot-secret");
+    await click(submit);
+    await waitFor("document.querySelectorAll('.desktop-feishu-bot').length === 2", "both personal bots");
+    assert.equal(await js("window.savedSettings.feishu.target_app_id"), "");
+    await waitFor("document.querySelector('.desktop-feishu-actions button')", "second bot ready");
+    await click(".desktop-feishu-actions button");
+    await waitFor("document.querySelector('.desktop-feishu-chat-link')?.href.endsWith('appId=cli_123456789abcdef0')", "second bot link");
+    await click(".desktop-feishu-bot:first-child");
+    await waitFor("document.querySelector('.desktop-feishu-bound-account strong')", "first bot still paired");
+    assert.equal(await js("Boolean(document.querySelector('.desktop-feishu-owner code'))"), false);
+    await click(".desktop-feishu-bot:last-child");
+    await waitFor("document.querySelector('.desktop-feishu-owner code')", "second code restored");
+    await click(".desktop-settings-danger summary");
+    await click(".desktop-clear-integration");
+    await waitFor("document.querySelector('.desktop-confirm-dialog:modal h2')?.textContent.includes('cli_123456789abcdef0')", "specific bot confirmation");
+    await click(".desktop-confirm-dialog button[data-variant=danger]");
+    await waitFor("document.querySelectorAll('.desktop-feishu-bot').length === 1", "one bot left");
+    assert.equal(await js("window.savedSettings.feishu.target_app_id"), "cli_123456789abcdef0");
+    assert.equal(await js("document.querySelector('[data-setting=app-id]').value"), "cli_fedcba9876543210");
     await click(".desktop-settings-dismiss");
   });
 

@@ -14,7 +14,7 @@ import { desktopSuccessNotice, type DesktopNoticeState } from "./notice-model";
 import { initialOnboardingDismissed, storeOnboardingDismissed } from "./onboarding-preference";
 import {
   withCredentialDraft, type CredentialDraft, type ModelProviderInfo,
-  desktopSettingsForm, resetSettingsSection, hasLocalCredentialDraft, hasSettingsDraft,
+  desktopSettingsForm, feishuEditor, resetSettingsSection, hasLocalCredentialDraft, hasSettingsDraft,
   type DesktopIntegrationName, type DesktopSettingsFormSection, type DesktopSettingsFormValue, type DesktopSettingsSection, type ErpIntegrationName,
 } from "./settings-model";
 
@@ -145,9 +145,10 @@ export function useDesktopSettings() {
   const cancelSection = (section: DesktopSettingsFormSection) => {
     if (saving) return;
     clearFeedback();
-    setForm(current => current && resetSettingsSection(current, setup, section));
+    if (section === "feishu") updateForm(feishuEditor(form.feishuTarget || setup.feishu.app_id));
+    else setForm(current => current && resetSettingsSection(current, setup, section));
   };
-  const baseline = desktopSettingsForm(setup);
+  const baseline = { ...desktopSettingsForm(setup), ...feishuEditor(form.feishuTarget) };
   const keyDraft = hasLocalCredentialDraft(form);
   const { cloudEnrollment, cloudPassword, cloudBindingDialogOpen } = enrollment.state;
   const enrollmentDraft = !cloudBindingDialogOpen && (cloudEnrollment !== null || cloudPassword.length > 0);
@@ -251,7 +252,8 @@ export function useDesktopSettings() {
     if (action === "save") persistSection(section);
   };
   const clearIntegration = (name: DesktopIntegrationName): void => {
-    setConfirmation({ kind: "clear-integration", integration: name, label: t.desktop.integrationNames[name] });
+    const label = name === "feishu" && feishu.bots.length > 1 ? form.feishuTarget : t.desktop.integrationNames[name];
+    setConfirmation({ kind: "clear-integration", integration: name, label });
   };
   const deleteLocalCredential = (info: ModelProviderInfo): void => {
     if (saving || form.credentialDrafts[info.provider]) return;
@@ -269,7 +271,7 @@ export function useDesktopSettings() {
     } else if (pending.kind === "diagnostic") {
       persistSection("logging");
     } else if (pending.kind === "clear-integration") {
-      void persist(pending.integration, () => desktop.saveSetup(clearIntegrationInput(setup, pending.integration)));
+      void persist(pending.integration, () => desktop.saveSetup(clearIntegrationInput(setup, pending.integration, form.feishuTarget)));
     } else {
       const info = setup.local_model_providers.find(item => item.provider === pending.provider);
       if (!info) return;

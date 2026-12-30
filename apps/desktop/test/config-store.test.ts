@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DesktopConfigStore } from "../src/main/config-store";
+import { validateSetupInput } from "../src/main/ipc-validation";
 import { cloneConfig } from "../src/main/config-store/model";
 
 const roots: string[] = [];
@@ -77,6 +78,50 @@ describe("DesktopConfigStore", () => {
     expect(() => cleared.save({ workspace_root, feishu: bot })).toThrow("App Secret");
     cleared.save({ workspace_root, feishu: { ...bot, app_secret: "replacement" } });
     expect(open().environment()).toMatchObject({ FEISHU_APP_ID: bot.app_id, FEISHU_APP_SECRET: "replacement" });
+  });
+
+  test("v11 Feishu settings upgrade to independent encrypted credentials; clearing one leaves the other bots intact", () => {
+    const root = createRoot();
+    const workspace_root = join(root, "workspace");
+    const open = () => new DesktopConfigStore(root, workspace_root, safeStorage, {
+      platform: "darwin", secretEnvironment: { FEISHU_APP_SECRET: "development-secret" },
+    });
+    const a = "cli_0123456789abcdef", b = "cli_fedcba9876543210", c = "cli_aaaaaaaaaaaaaaaa";
+    const config = cloneConfig();
+    config.workspace_root = workspace_root;
+    config.integrations.feishu = { managed: true, app_id: a };
+    const path = join(root, "config");
+    mkdirSync(path, { recursive: true });
+    writeFileSync(join(path, "settings.json"), JSON.stringify({ ...config, schema_version: 11 }));
+    writeFileSync(join(path, "secrets.bin"), safeStorage.encryptString(JSON.stringify({ feishu_app_secret: "first-secret" })));
+    const update = (feishu: unknown) => open().save(validateSetupInput({ workspace_root, feishu }));
+    const add = (app_id: string, app_secret = "") => update({ action: "save", target_app_id: "", app_id, app_secret });
+    expect(open().feishuCredentials()).toEqual([{ app_id: a, app_secret: "first-secret" }]);
+    expect(() => add(b)).toThrow("App Secret");
+    expect(() => add(a, "duplicate")).toThrow("已添加");
+    add(b, "second-secret");
+    const state = add(c, "third-secret");
+    expect(state.feishu.bots?.map(item => item.app_id)).toEqual([a, b, c]);
+    for (const value of [JSON.stringify(state), readFileSync(join(path, "settings.json"), "utf8")]) {
+      expect(value).not.toContain("-secret");
+    }
+    expect(() => update({ action: "clear" })).toThrow("请选择");
+    expect(() => update({ action: "save", target_app_id: c, app_id: a, app_secret: "bad" })).toThrow("已添加");
+    update({ action: "save", target_app_id: b, app_id: b, app_secret: "updated-secret" });
+    update({ action: "save", target_app_id: c, app_id: c });
+    update({ action: "clear", target_app_id: a });
+    expect(open().feishuCredentials()).toEqual([
+      { app_id: b, app_secret: "updated-secret" }, { app_id: c, app_secret: "third-secret" },
+    ]);
+    update({ action: "clear", target_app_id: c });
+    expect(open().feishuCredentials()).toEqual([{ app_id: b, app_secret: "updated-secret" }]);
+    expect(() => update({ action: "clear", target_app_id: a })).toThrow("变更");
+    const secrets = safeStorage.decryptString(readFileSync(join(path, "secrets.bin")));
+    for (const key of ["first-secret", "second-secret", "third-secret", "development-secret"]) expect(secrets).not.toContain(key);
+    expect(secrets).toContain("updated-secret");
+    writeFileSync(join(path, "secrets.bin"), safeStorage.encryptString("{}"));
+    expect(open().feishuCredentials()).toEqual([]);
+    expect(open().state().feishu).toMatchObject({ app_id: b, configured: false, app_secret_configured: false });
   });
 
   test("balance credentials follow the selected source and respect revocation and cloud switches", () => {
@@ -452,7 +497,7 @@ describe("DesktopConfigStore", () => {
     });
     expect(existsSync(join(root, ".env.local"))).toBeFalse();
     expect(JSON.parse(readFileSync(join(root, "config", "settings.json"), "utf8"))).toMatchObject({
-      schema_version: 11,
+      schema_version: 12,
       llm: {
         provider: "kimi_coding",
         profiles: { kimi_coding: { model: "k3", thinking_level: "max" } },
@@ -992,7 +1037,7 @@ test("schema 8 migration retains dynamic model profiles and leaves Shangman unco
   const store = new DesktopConfigStore(root, join(root, "workspace"), safeStorage);
   expect(store.state().shangman).toMatchObject({ managed: false, configured: false });
   const migrated = JSON.parse(readFileSync(join(root, "config", "settings.json"), "utf8"));
-  expect(migrated.schema_version).toBe(11);
+  expect(migrated.schema_version).toBe(12);
   expect(migrated.llm.profiles.openrouter).toEqual(old.llm.profiles.openrouter);
 });
 

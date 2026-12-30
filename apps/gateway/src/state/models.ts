@@ -52,6 +52,12 @@ export interface ResponseRoutePatch {
   };
 }
 
+export function botAppId(source: JsonObject): string {
+  const extra = source.extra;
+  return extra && typeof extra === "object" && !Array.isArray(extra) && typeof extra.bot_app_id === "string"
+    ? extra.bot_app_id.trim() : "";
+}
+
 export const responseRoutePayload = (context: SessionContext): JsonObject => ({
   platform: context.platform,
   user_input: context.user_input,
@@ -65,5 +71,8 @@ export const responseRoutePayload = (context: SessionContext): JsonObject => ({
   session_key: context.session_key,
   source: { ...context.source },
   raw_data: { ...context.raw_data },
-  extra_data: { platform: context.platform },
+  extra_data: {
+    platform: context.platform,
+    ...(botAppId(context.source) ? { bot_app_id: botAppId(context.source) } : {}),
+  },
 });

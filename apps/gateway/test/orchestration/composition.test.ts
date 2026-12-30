@@ -80,17 +80,17 @@ describe("direct Gateway composition", () => {
       projectRoot: root, defaultWorkspace: () => testWorkspace,
       bindingsPath: join(root, "db", "sessions.json"), storage: storage(), runtime,
     });
-    expect(withoutFeishu.parts.feishuOwner).toBeUndefined();
+    expect(withoutFeishu.parts.feishu).toBeUndefined();
 
     const composition = createDirectGatewayComposition({
       projectRoot: root, defaultWorkspace: () => testWorkspace,
       bindingsPath: join(root, "db", "sessions.json"), storage: storage(), runtime,
-      feishu: {
+      feishu: [{
         config: loadFeishuConfig({ FEISHU_APP_ID: "cli_test", FEISHU_APP_SECRET: "secret" }),
         imageProcessor: { process: async () => { throw new Error("unused"); } },
-      },
+      }],
     });
-    const owner = composition.parts.feishuOwner!;
+    const owner = composition.parts.feishu!.get("cli_test")!.owner;
     const { code } = owner.startPairing();
     const pairing = snapshotMessageEvent({
       event: {
@@ -99,7 +99,7 @@ describe("direct Gateway composition", () => {
       },
     })!;
     expect(owner.decide(pairing)).toMatchObject({ reason: "pairing_completed" });
-    expect(JSON.parse(readFileSync(join(root, "db", "feishu-owner.json"), "utf8"))).toMatchObject({
+    expect(JSON.parse(readFileSync(join(root, "db", "feishu-owner-cli_test.json"), "utf8"))).toMatchObject({
       app_id: "cli_test", open_id: "ou_owner_0001",
     });
   });

@@ -9,23 +9,28 @@ Session Router 是平台事件进入调度器前的控制面。它解析稳定 s
 - [`router.ts`](/apps/gateway/src/orchestration/router.ts)：消息路由和控制命令。
 - [`session-bindings.ts`](/apps/gateway/src/state/session-bindings.ts)：稳定 source-to-session 映射。
 - [`session-state.ts`](/apps/gateway/src/state/session-state.ts)：进程内 steering 状态。
+- [`channel.ts`](/apps/gateway/src/channels/feishu/channel.ts) 管理各机器人的连接和回传。
 - [`owner.ts`](/apps/gateway/src/channels/feishu/owner.ts)：飞书所有者配对与准入。
 
 ## 飞书入口边界
 
-飞书渠道是这台电脑上 Agent 的个人远程入口：只响应一个所有者，在哪个聊天里找它都是同一个助手。
+一台电脑可以同时连接多个飞书机器人。每个机器人都是个人助手，只响应自己绑定的一个飞书账号。不同机器人各有一段对话历史。同一机器人的私聊和群内 @ 共用上下文。所有机器人仍共用这台电脑的 Agent、工具权限和用量归属，绑定时要确保使用者可以操作这台电脑。
 
-在「设置 → 飞书集成」填写机器人的 App ID 和 App Secret，点击「保存并连接机器人」。App ID 以 `cli_` 开头，后接 16 位十六进制字符。更换 App ID 时必须填写新密钥。源码开发时可从环境变量 `FEISHU_APP_SECRET` 读取初始密钥，桌面保存的密钥优先。主动清除配置后必须重新输入密钥。
+**添加机器人**。进入「设置 → 飞书集成」，填写 App ID 和 App Secret，点击「保存并连接机器人」。App ID 以 `cli_` 开头，后接 16 位十六进制字符。再接入一个应用时，点「添加机器人」。直接修改所选机器人的 App ID 会替换它，需要填写新密钥。
 
-保存凭据、连上飞书和绑定账号是三个步骤。飞书长连接就绪后才能生成配对码。如果 SDK 停止重试，设置页会显示错误。排除原因后，点击「重新连接」即可重试飞书长连接，正在运行的 Agent 任务不受影响。
+桌面配置从 v12 起保存应用列表，密钥单独加密保存在 `secrets.bin`。源码开发时首个应用可以使用环境变量 `FEISHU_APP_SECRET`。新增机器人必须提供自己的密钥。移除首个应用后，剩余应用不会继承它的环境变量密钥。
 
-**所有者怎么确定。** 在「设置 → 飞书集成 → 账号绑定」中点击「生成配对码」。配对码为 6 位数字，10 分钟内有效。所有者在飞书里**私聊**机器人发送这个码，Gateway 就把这条消息的发送人 open_id 记为所有者，保存在 `db/feishu-owner.json`（和 `sessions.json` 同目录）。能拿到配对码的人，就是同时能操作这台电脑和这个飞书账号的人。open_id 只在一个飞书应用内有效，所以记录里同时保存 App ID，换了应用就需要重新配对。重新配对期间，原所有者在新码被使用前照常可用。更换机器人或重新绑定账号时，共用的个人会话会保留。
+**绑定账号**。选中机器人，等长连接就绪后，在「账号绑定」里点击「生成配对码」。用你的飞书账号私聊这个机器人，发送 6 位配对码，10 分钟内有效。Gateway 把发送人的 open_id 和应用 ID 存在 `db/feishu-owner-<App ID>.json`。每个机器人单独生成和验证配对码。重新绑定期间，旧账号在新码被使用前照常可用。
 
-**Bot 自己是谁。** 群消息的 @ 列表只写 open_id，不标明哪个是 Bot 自己，所以渠道启动时先调飞书的 `GET /open-apis/bot/v3/info` 查到 Bot 自己的 open_id。查询失败不影响启动，私聊照常可用；之后来群消息时如果还不知道，就当场再查一次，查到后记住不再查。同时到达的群消息共用一次查询；仍查不到时这条群消息丢弃（`group_bot_identity_missing`，记 warn 日志），下一条群消息再试。查询失败不能当成启动失败：渠道启动失败会让整个 Gateway 启动失败，桌面对话也会跟着不可用。
+**移除和重新添加**。移除会断开连接并删除该机器人的凭据，保留绑定和历史记录。重新添加相同 App ID 会恢复它们。重新绑定同一机器人的所有者也会沿用原会话。
+
+**从单机器人升级**。Gateway 只把旧 `db/feishu-owner.json` 和 `agent:main:feishu:personal` 绑定迁给文件里登记的 App ID，沿用原 session id。无法确认归属时，其他机器人不会接手这段历史。
+
+**群聊识别**。每个机器人启动时通过 `GET /open-apis/bot/v3/info` 查询自己的 open_id，用于判断群里的 @。如果查询失败，私聊照常可用。之后收到群消息时会补查，并发消息共用一次查询。仍查不到时丢弃该条群消息并记录 `group_bot_identity_missing`，下次再试。单个机器人启动失败不影响其他机器人。排除原因后可在设置中选中它并点击「重新连接」。
 
 Feishu adapter 在进入 Router 前按顺序检查：
 
-1. 事件声明的 App ID 与当前 `FEISHU_APP_ID` 一致；缺失时使用当前配置。
+1. 事件声明的 App ID 与接收它的机器人一致。缺失时使用这条连接的 App ID。
 2. 不是重复或超过 5 分钟的旧消息。
 3. 群聊消息明确 @ 当前 Bot；私聊无需 @。
 4. 发送人 open_id 存在。
@@ -35,9 +40,9 @@ Feishu adapter 在进入 Router 前按顺序检查：
 
 ## Session source 与 binding
 
-`SessionSource` 只保留平台、chat id、chat type、发送人、消息 id 和 bot 信息（`extra`），随 job 传给 Agent。session key 只由平台决定（`agent:main:feishu:personal`）：私聊、群聊和话题里的消息都进入同一个 session。回复仍按每条消息自己的 response route 回到它来的那个聊天。
+`SessionSource` 只保留平台、chat id、chat type、发送人、消息 id 和 bot 信息（`extra`），随 job 传给 Agent。飞书用 `extra.bot_app_id` 构造 `agent:main:feishu:personal:<App ID>`。不同机器人的排队、插话、`/stop` 和 `/clear` 互相独立。回复仍按每条消息自己的 response route 回到它来的那个聊天。
 
-因为所有聊天共用一个 session，Router 在每条消息开头标明来源，例如 `[来自飞书私聊]`，或 `[来自飞书群聊 chat_id=…：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`。附件消息的第一个文本块也带上同样的标记。
+因为同一机器人的所有聊天共用一个 session，Router 在每条消息开头标明来源，例如 `[来自飞书私聊]`，或 `[来自飞书群聊 chat_id=…：群成员都能看到回复，不要透露私聊或其他聊天中的内容]`。附件消息的第一个文本块也带上同样的标记。
 
 `SessionBindingStore` 使用原子 UTF-8 JSON 保存 session key 到 session id 的映射，每条只有 key、session id 和创建/更新时间；消息来自哪个聊天不记在这里，跟着每条消息走。旧版本写入的 `origin`、`platform`、`chat_type` 字段读取时忽略，下次保存时去掉：
 
@@ -51,6 +56,8 @@ Desktop 将 binding 文件设为实际数据目录下的 `db/sessions.json`，�
 ## Response route
 
 每条可回复入站事件都会保存独立 `response_route_id`。route 包含 platform、source message、conversation、thread、sender 和平台 delivery handle 等信息，使 Runtime 只需要携带 route id。
+
+飞书 route 在 `extra_data.bot_app_id` 记录接收消息的应用。回传只使用对应的机器人，缺少标识或该应用已移除时报告投递失败。
 
 Router 在 enqueue 前 upsert route；CardKit 创建后可 patch `platform_message_id` 或其它 delivery metadata。Emitter 必须重新读取 route，不能依赖过期内存对象。route delivery 失败只影响该次发送，不回滚已经完成的 turn 或其它 route。
 

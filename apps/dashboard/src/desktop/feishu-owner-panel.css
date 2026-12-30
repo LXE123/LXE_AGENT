@@ -1,3 +1,37 @@
+.desktop-feishu-bots {
+  display: grid;
+  gap: var(--space-8);
+  margin-bottom: var(--space-20);
+  min-width: 0;
+}
+
+.desktop-feishu-bots > .desktop-feishu-heading { justify-content: space-between; }
+
+.desktop-feishu-list {
+  display: grid;
+  gap: var(--space-4);
+  max-height: 14rem;
+  overflow-y: auto;
+  padding: var(--space-4);
+  margin: calc(-1 * var(--space-4));
+}
+
+.desktop-feishu-bot { width: 100%; min-width: 0; }
+.desktop-feishu-bot-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-4) var(--space-12);
+  overflow-wrap: anywhere;
+  white-space: normal;
+  text-align: start;
+}
+
+.desktop-feishu-bot-name strong { font-weight: var(--font-weight-medium); }
+.desktop-feishu-bot-name strong + span { font-size: var(--font-size-small); color: var(--text-soft); }
+
 .desktop-feishu-owner {
   display: grid;
   min-width: 0;

@@ -133,7 +133,7 @@ test("Feishu owner pairing reports unavailable without the channel and starts a 
   };
   let ready = true;
   const last_error = "pullConnectConfig failed: code=1000040345, msg=app_id or app_secret is invalid";
-  const parts = { feishuOwner, channels: { get: () => ({ health: async () => ({
+  const parts = { feishu: { get: () => ({ owner: feishuOwner, retry: async () => { ready = true; }, health: async () => ({
     ready, connection_state: ready ? "connected" : "failed", last_error: ready ? "" : last_error,
   }) }) } };
   expect(await call("channels.feishu.owner.pair", {})({ parts })).toEqual({
@@ -147,7 +147,7 @@ test("Feishu owner pairing reports unavailable without the channel and starts a 
   });
   await expect(call("channels.feishu.owner.pair", {})({ parts })).rejects.toThrow(last_error);
   const reconnected = await call("channels.feishu.reconnect", {})({
-    parts: { ...parts, retryFeishuConnection: async () => { ready = true; } },
+    parts,
   });
   expect(reconnected).toMatchObject({ available: true, pairing: { code: "123456" } });
   expect(reconnected).not.toHaveProperty("connection_error");

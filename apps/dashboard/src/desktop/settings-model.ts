@@ -98,6 +98,7 @@ export interface DesktopSettingsFormValue {
   shangmanPassword: string;
   mabangAccount: string;
   mabangPassword: string;
+  feishuTarget: string;
   feishuAppId: string;
   feishuAppSecret: string;
   logProfile: DesktopLogProfile;
@@ -122,6 +123,7 @@ export const desktopSettingsForm = (state: DesktopSetupState): DesktopSettingsFo
   shangmanPassword: "",
   mabangAccount: state.mabang.account,
   mabangPassword: "",
+  feishuTarget: state.feishu.app_id,
   feishuAppId: state.feishu.app_id,
   feishuAppSecret: "",
   logProfile: state.logging.profile,
@@ -211,10 +213,27 @@ export const desktopSettingsSectionStatus = (
       : text.sectionStatus.optional;
 };
 
+export function feishuBotList(saved: DesktopSetupState["feishu"]) {
+  return saved.bots ?? (saved.app_id ? [saved] : []);
+}
+
+export function selectedFeishuBot(saved: DesktopSetupState["feishu"], target: string): DesktopSetupState["feishu"] {
+  const bot = feishuBotList(saved).find(item => item.app_id === target);
+  if (bot) return { ...bot, managed: true };
+  if (!saved.app_id && !target) return saved;
+  return { app_id: target, managed: false, configured: false, app_secret_configured: false, issues: [] };
+}
+
+export const feishuEditor = (appId: string) => ({ feishuTarget: appId, feishuAppId: appId, feishuAppSecret: "" });
+
 // Cancel, save and clear all restore exactly one region from the persisted setup.
 export function resetSettingsSection(
   current: DesktopSettingsFormValue, next: DesktopSetupState, section: DesktopSettingsFormSection,
 ): DesktopSettingsFormValue {
+  if (section === "feishu") {
+    const id = current.feishuAppId.trim();
+    return { ...current, ...feishuEditor(feishuBotList(next.feishu).some(bot => bot.app_id === id) ? id : next.feishu.app_id) };
+  }
   const saved = desktopSettingsForm(next);
   return { ...current, ...Object.fromEntries(SECTION_FIELDS[section].map(field => [field, saved[field]])) };
 }

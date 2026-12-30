@@ -511,6 +511,11 @@ describe("desktop agent protocol", () => {
       method: "dashboard_call",
       params: { operation: "channels.health", input: {} },
     }))).toThrow("owned by Electron Main");
+    for (const operation of ["channels.feishu.owner", "channels.feishu.owner.pair", "channels.feishu.reconnect"] as const) {
+      const input = { app_id: "cli_0123456789abcdef" };
+      expect(parseDashboardRpcCall({ operation, input })).toEqual({ operation, input });
+      expect(() => parseDashboardRpcCall({ operation, input: { app_secret: "ignored" } })).toThrow("unsupported fields");
+    }
     const mainOwnedInput: Record<string, unknown> = {
       "sessions.send": { text: "hello" },
       "sessions.file.open": { session_id: "session-1", artifact_id: "artifact-1" },

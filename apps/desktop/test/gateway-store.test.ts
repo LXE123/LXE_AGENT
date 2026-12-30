@@ -88,8 +88,10 @@ describe("NodeGatewayStore workspace migration", () => {
       user_id: "user-1",
       platform: "feishu",
       conversation_id: "chat-1",
-      source: {},
+      extra_data: { bot_app_id: "cli_test" },
+      source: { message_id: "om_in" },
     });
+    await store.patchResponseRoute("route-1", { patch: { typing_reaction_id: "r" } });
     await expect(store.ensureSession({
       session_id: "legacy-session",
       source: {},
@@ -116,6 +118,7 @@ describe("NodeGatewayStore workspace migration", () => {
     }));
     expect(await reopened.getResponseRoute("route-1")).toEqual(expect.objectContaining({
       owner_user_id: "user-1",
+      extra_data: { bot_app_id: "cli_test", source_message_id: "om_in", typing_reaction_id: "r" },
       conversation_id: "chat-1",
     }));
     reopened.stop();

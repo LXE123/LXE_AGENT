@@ -19,7 +19,7 @@ describe("SessionSource", () => {
       platform: " feishu ", chat_id: " chat-1 ", chat_type: chatType,
       user_id: "open", extra: { bot_app_id: "bot" },
     });
-    expect(source.sessionKey).toBe("agent:main:feishu:personal");
+    expect(source.sessionKey).toBe("agent:main:feishu:personal:bot");
     expect(source.toJSON()).toMatchObject({ chat_type: normalized, extra: { bot_app_id: "bot" } });
   });
 

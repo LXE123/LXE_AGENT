@@ -32,22 +32,25 @@ const UNAVAILABLE_FEISHU_OWNER: FeishuOwnerPayload = {
   available: false, paired: false, owner_open_id_masked: "", paired_at: "", pairing: null,
 };
 
-async function feishuOwnerPayload({ feishuOwner, channels }: DashboardHandlerContext["parts"], startPairing = false): Promise<FeishuOwnerPayload> {
-  if (!feishuOwner) {
+async function feishuOwnerPayload({ feishu }: DashboardHandlerContext["parts"], appId?: string, startPairing = false): Promise<FeishuOwnerPayload> {
+  const bot = feishu?.get(appId);
+  if (!bot) {
     if (startPairing) throw new Error("飞书渠道未配置，无法绑定所有者");
     return UNAVAILABLE_FEISHU_OWNER;
   }
-  const health = await channels.get("feishu").health?.();
+  const health = await bot.health();
+  const identity = typeof health.bot_name === "string" && health.bot_name ? { bot_name: health.bot_name } : {};
+  const feishuOwner = bot.owner;
   if (health?.ready !== true) {
     const error = health?.connection_state === "failed" && typeof health.last_error === "string" ? health.last_error : "";
     if (startPairing) throw new Error(error || "飞书长连接尚未就绪，无法生成配对码");
     const state = health?.connection_state;
     const connection_state = state === "failed" ? "failed"
       : state === "reconnecting" || state === "restarting" ? "reconnecting" : "starting";
-    return { ...feishuOwner.status(), available: false, pairing: null, connection_state, ...(error ? { connection_error: error } : {}) };
+    return { ...identity, ...feishuOwner.status(), available: false, pairing: null, connection_state, ...(error ? { connection_error: error } : {}) };
   }
   if (startPairing) feishuOwner.startPairing();
-  return { ...feishuOwner.status(), available: true };
+  return { ...identity, ...feishuOwner.status(), available: true };
 }
 
 export const settingsHandlers: DashboardHandlers = {
@@ -56,14 +59,15 @@ export const settingsHandlers: DashboardHandlers = {
     return { items, total: Object.keys(items).length };
   },
 
-  "channels.feishu.owner": (_call, { parts }) => feishuOwnerPayload(parts),
+  "channels.feishu.owner": (call, { parts }) => feishuOwnerPayload(parts, call.input.app_id),
 
-  "channels.feishu.owner.pair": (_call, { parts }) => feishuOwnerPayload(parts, true),
+  "channels.feishu.owner.pair": (call, { parts }) => feishuOwnerPayload(parts, call.input.app_id, true),
 
-  "channels.feishu.reconnect": async (_call, { parts }) => {
-    if (!parts.retryFeishuConnection) throw new Error("飞书渠道未配置，无法重新连接");
-    await parts.retryFeishuConnection();
-    return feishuOwnerPayload(parts);
+  "channels.feishu.reconnect": async (call, { parts }) => {
+    const bot = parts.feishu?.get(call.input.app_id);
+    if (!bot) throw new Error("飞书渠道未配置，无法重新连接");
+    await bot.retry();
+    return feishuOwnerPayload(parts, call.input.app_id);
   },
 
   "models.update": rememberModelChoice<"models.update">(),
