@@ -24,6 +24,22 @@ test("pinned installer stages before shutdown and promotes before registration",
  expect(adapter.installUtil(util)).not.toContain('ExecWait');
  expect(()=>adapter.installUtil(util.replace('Function GetInQuotes','Function changed'))).toThrow('template changed');
 });
+test("refreshes the program and existing shortcut icons only after committing the installation",()=>{
+ const result=adapter.installSection(section,"installer-helper.nsh");
+ const links=result.indexOf("!insertmacro addDesktopLink");
+ expect(links).toBeGreaterThan(0);
+ expect(result.indexOf("!insertmacro customInstall")).toBeGreaterThan(links);
+ const source=readFileSync("apps/desktop/resources/installer.nsh","utf8");
+ const install=source.split("!macro customInstall")[1]!.split("!macroend")[0]!;
+ expect(install).toContain("Call LxeCommitApplication");
+ expect(install.indexOf("SHUpdateImageW")).toBeGreaterThan(install.indexOf("Call LxeCommitApplication"));
+ expect(source).toContain('${If} ${FileExists} "${path}"');
+ for(const target of ["$appExe","$newDesktopLink","$newStartMenuLink"]){
+  expect(install).toContain(`!insertmacro LxeNotifyIconChange "${target}"`);
+ }
+ expect(install).not.toContain("CreateShortCut");
+});
+
 test("manual installations retain the directory page and update skips it without replacing /D",()=>{
  const result=adapter.assisted(readFileSync(join(templates,"assistedInstaller.nsh"),"utf8"));
  expect(result).toContain("Function LxeDirectoryPagePre");
@@ -36,7 +52,7 @@ test("manual installations retain the directory page and update skips it without
 
 test("initMultiUser selects the update scope from the target's INI or a unique registered folder",()=>{
  const source=readFileSync(join(templates,"assistedInstaller.nsh"),"utf8");
- const result=adapter.assisted(source);
+ const result: string=adapter.assisted(source);
  const init=result.slice(result.indexOf("!macro initMultiUser"));
  const options=init.indexOf('${GetOptions} $R0 "/currentuser" $R1');
  const selection=init.indexOf('${if} $hasPerUserInstallation == "1"');

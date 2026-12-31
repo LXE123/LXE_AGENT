@@ -22,7 +22,7 @@ asarUnpack:
   - dist/pty-host.cjs
   - dist/pty-runtime/**/*
 win:
-  icon: icon-win.png
+  icon: icon-win.ico
   target:
     - target: nsis
       arch:

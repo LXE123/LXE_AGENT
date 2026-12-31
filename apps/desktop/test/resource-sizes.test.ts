@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
 import {
   assertPackagedDesktopResources,
+  assertPackagedWindowsIcon,
   createDesktopResourceSizeReport,
   writeDesktopResourceSizeReport,
 } from "../../../scripts/report-desktop-resource-sizes";
@@ -17,6 +19,31 @@ afterEach(() => {
 });
 
 describe("desktop resource size report", () => {
+  test("checks the packaged LR group and rejects missing, stale or extra images", () => {
+    const root = mkdtempSync(join(tmpdir(), "lxe-icon-"));
+    temporaryRoots.push(root);
+    const path = join(root, "LXE Agent.exe");
+    const ico = readFileSync("apps/desktop/build/icon-win.ico");
+    const frames = Data.IconFile.from(ico).icons.map(icon => icon.data);
+    const check = (icons: typeof frames, extra = false) => {
+      const exe = NtExecutable.createEmpty(false, false);
+      const resources = NtExecutableResource.from(exe);
+      Resource.IconGroupEntry.replaceIconsForResource(resources.entries, 1, 1033, icons);
+      if (extra) {
+        resources.entries.push({ type: 3, id: 99, lang: 1033, codepage: 0, bin: new ArrayBuffer(8) });
+      }
+      resources.outputResource(exe);
+      writeFileSync(path, Buffer.from(exe.generate()));
+      assertPackagedWindowsIcon(path);
+    };
+
+    expect(() => check(frames)).not.toThrow();
+    expect(() => check(frames.slice(-1))).toThrow("one LR group");
+    expect(() => check(frames, true)).toThrow("one LR group");
+    const stale = Data.RawIconItem.from(new ArrayBuffer(8), 16, 16, 32);
+    expect(() => check([stale, ...frames.slice(1)])).toThrow("16px LR icon");
+  });
+
   test("reports Electron and managed runtime sections without double counting", () => {
     const root = mkdtempSync(join(tmpdir(), "lxe-resource-sizes-"));
     temporaryRoots.push(root);

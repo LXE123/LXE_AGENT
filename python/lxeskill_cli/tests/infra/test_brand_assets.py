@@ -45,6 +45,18 @@ def test_oauth_callback_embeds_the_lr_mark() -> None:
         assert_lr_mark(icon)
 
 
+def test_windows_application_uses_lr_at_every_icon_size() -> None:
+    with Image.open(DESKTOP_BUILD_ROOT / "icon-win.ico") as app, Image.open(
+        DESKTOP_BUILD_ROOT / "tray-win.ico"
+    ) as tray:
+        large = {(64, 64), (96, 96), (128, 128), (256, 256)}
+        assert app.ico.sizes() == tray.ico.sizes() | large
+        for size in tray.ico.sizes():
+            assert app.ico.getimage(size).tobytes() == tray.ico.getimage(size).tobytes()
+        for size in large:
+            assert_lr_mark(app.ico.getimage(size))
+
+
 def test_windows_tray_frames_preserve_color_and_antialiasing() -> None:
     with Image.open(DESKTOP_BUILD_ROOT / "tray-win.ico") as icon:
         assert icon.ico.sizes() == {(16, 16), (20, 20), (24, 24), (32, 32), (40, 40), (48, 48)}

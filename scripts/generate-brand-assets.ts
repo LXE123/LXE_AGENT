@@ -26,8 +26,7 @@ async function png(size: number, inset = 0, template = false) {
   return canvas.toBuffer("image/png");
 }
 
-async function windowsTray() {
-  const sizes = [16, 20, 24, 32, 40, 48];
+async function windowsIcon(sizes: number[]) {
   // ICO directory followed by one 32-bit RGBA PNG per display scale.
   const header = Buffer.alloc(6 + 16 * sizes.length);
   header.writeUInt16LE(1, 2);
@@ -36,7 +35,8 @@ async function windowsTray() {
   const frames = await Promise.all(sizes.map(size => png(size)));
   frames.forEach((frame, index) => {
     const entry = 6 + index * 16;
-    header[entry] = header[entry + 1] = sizes[index]!;
+    const size = sizes[index]!;
+    header[entry] = header[entry + 1] = size === 256 ? 0 : size;
     header.writeUInt16LE(1, entry + 4);
     header.writeUInt16LE(32, entry + 6);
     header.writeUInt32LE(frame.length, entry + 8);
@@ -49,7 +49,9 @@ async function windowsTray() {
 const build = "apps/desktop/build";
 await Bun.write(`${build}/icon-mac.png`, await png(1024, 100));
 await Bun.write(`${build}/icon-win.png`, await png(1024, 40));
-await Bun.write(`${build}/tray-win.ico`, await windowsTray());
+const traySizes = [16, 20, 24, 32, 40, 48];
+await Bun.write(`${build}/icon-win.ico`, await windowsIcon([...traySizes, 64, 96, 128, 256]));
+await Bun.write(`${build}/tray-win.ico`, await windowsIcon(traySizes));
 await Bun.write(`${build}/tray-macTemplate.png`, await png(16, 0, true));
 await Bun.write(`${build}/tray-macTemplate@2x.png`, await png(32, 0, true));
 // The loopback server closes after the callback, so the page needs an embedded icon.

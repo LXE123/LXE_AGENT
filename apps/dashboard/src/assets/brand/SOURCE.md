@@ -8,6 +8,7 @@ Run `bun scripts/generate-brand-assets.ts` from the repository root after editin
 The script renders each size from the vector paths and writes
 
 - `apps/desktop/build/icon-mac.png` and `icon-win.png` at 1024 px with platform-specific padding
+- `apps/desktop/build/icon-win.ico` with ten LR frames from 16 to 256 px for the Windows executable and installer
 - `apps/desktop/build/tray-win.ico` with six full-color frames from 16 to 48 px
 - `apps/desktop/build/tray-macTemplate.png` and `@2x` with the letters and wave cut out
 - `apps/agent-cli/src/assets/lxe-agent-logo.data-url.txt` for the MCP OAuth callback page

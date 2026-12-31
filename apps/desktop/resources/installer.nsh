@@ -3,8 +3,36 @@
 !include "${PROJECT_DIR}\resources\office-prerequisites.nsh"
 !include "${PROJECT_DIR}\resources\update-installer.nsh"
 !macroend
+
+!macro LxeNotifyIconChange path
+  ${If} ${FileExists} "${path}"
+    # SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSHNOWAIT
+    System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x2005, w "${path}", p 0)'
+  ${EndIf}
+!macroend
+
 !macro customInstall
   Call LxeCommitApplication
+
+  # Our shortcuts use icon 0 of $appExe. Refresh its system image list entry
+  # in place, even when the upgrade kept the same path and shortcut files.
+  System::Store S
+  !define /math LXE_SHFILEINFO_SIZE ${NSIS_PTR_SIZE} + 688
+  System::Alloc ${LXE_SHFILEINFO_SIZE}
+  Pop $0
+  ${If} $0 != 0
+    # SHGFI_SYSICONINDEX returns a borrowed image list and fills SHFILEINFOW.iIcon.
+    System::Call 'shell32::SHGetFileInfoW(w "$appExe", i 0, p r0, i ${LXE_SHFILEINFO_SIZE}, i 0x4000) p.r1'
+    ${If} $1 != 0
+      System::Call '*$0(p, i.r1)'
+      System::Call 'shell32::SHUpdateImageW(w "$appExe", i 0, i 0, i r1)'
+    ${EndIf}
+    System::Free $0
+  ${EndIf}
+  System::Store L
+  !insertmacro LxeNotifyIconChange "$appExe"
+  !insertmacro LxeNotifyIconChange "$newDesktopLink"
+  !insertmacro LxeNotifyIconChange "$newStartMenuLink"
 !macroend
 !endif
 
