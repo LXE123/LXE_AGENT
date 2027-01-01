@@ -1,11 +1,13 @@
 import {
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
 
 const MIB = 1024 ** 2;
 
@@ -169,6 +171,31 @@ export const assertPackagedDesktopResources = (report: DesktopResourceSizeReport
   }
 };
 
+// Check the finished executable read-only. A correct default icon can still
+// leave unreferenced Electron images in the Windows resource table.
+export function assertPackagedWindowsIcon(executable: string): void {
+  const ico = readFileSync(join(import.meta.dirname, "../apps/desktop/build/icon-win.ico"));
+  const expected = Data.IconFile.from(ico).icons;
+  const exe = NtExecutable.from(readFileSync(executable), { ignoreCert: true });
+  const { entries } = NtExecutableResource.from(exe);
+  const groups = Resource.IconGroupEntry.fromEntries(entries);
+  const group = groups[0];
+  const images = entries.filter(entry => entry.type === 3); // RT_ICON
+  if (!group || groups.length !== 1 || group.icons.length !== expected.length || images.length !== expected.length) {
+    throw new Error(
+      `${executable}: expected one LR group with ${expected.length} icons, ` +
+      `found ${groups.length} groups, ${group?.icons.length ?? 0} default icons and ${images.length} images`,
+    );
+  }
+  for (const { width, height, data } of expected) {
+    const frame = group.icons.find(icon => icon.width === width && icon.height === height);
+    const image = images.find(entry => entry.id === frame?.iconID && entry.lang === group.lang);
+    if (!image || !data.isRaw() || !Buffer.from(image.bin).equals(Buffer.from(data.bin))) {
+      throw new Error(`${executable}: missing or incorrect ${width || 256}px LR icon`);
+    }
+  }
+}
+
 export const writeDesktopResourceSizeReport = (
   unpackedRoot: string,
   outputPath: string,
@@ -188,6 +215,7 @@ if (import.meta.main) {
     process.argv[3] ?? join(repositoryRoot, "dist", "desktop", "desktop-resource-sizes.json"),
   );
   const report = writeDesktopResourceSizeReport(unpackedRoot, outputPath);
+  assertPackagedWindowsIcon(join(unpackedRoot, "LXE Agent.exe"));
   console.log(
     `Desktop unpacked size: ${report.total.mib} MiB; runtime: ${report.resources.runtime.total.mib} MiB`,
   );

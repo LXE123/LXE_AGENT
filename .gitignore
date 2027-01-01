@@ -12,6 +12,7 @@ build/
 !apps/desktop/build/
 apps/desktop/build/*
 !apps/desktop/build/icon-win.png
+!apps/desktop/build/icon-win.ico
 !apps/desktop/build/icon-mac.png
 !apps/desktop/build/tray-win.ico
 !apps/desktop/build/tray-macTemplate.png
